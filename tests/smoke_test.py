@@ -9,13 +9,19 @@ are needed. Custom components (lists, funnel, board, calendar) are not drawn by 
 Coverage, kept short so the check takes a few minutes (the full run of the project has more than 300 runs):
     - a new session starts with the demo workspace (decision E-050);
     - whole canton: every page, empty workspace and demo workspace, the tabs of the building page;
-    - a large city (many areas) and a small municipality (areas under 300 buildings get no number): leads, map, areas.
+    - a large city (many areas) and a small municipality (areas under 300 buildings get no number): leads, map, areas;
+    - the parts of decision E-054: the lead view "New PV nearby", the new builds switched on, the filters for buildings without
+      PV greyed out in the view "Has PV, room to expand" (and usable elsewhere), and the building page of a new build of the
+      current year, whose Facts tab must say where its grid operator, tariff and area come from.
 """
 from __future__ import annotations
 
+import json
 import sys
 import time
 from pathlib import Path
+
+import pyarrow.parquet as pq
 
 ROOT = Path(__file__).resolve().parent.parent
 # The app reads its options from sys.argv. "--workspace none" keeps the test from writing any file.
@@ -92,6 +98,47 @@ for place in ("Zürich", "Regensberg"):
                 value = at.selectbox(key=key).options[1]
             at.session_state[key] = value
             run(at, f"{place} {page}/{key}={value}")
+
+
+def fail(label: str, message: str) -> None:
+    failures.append((label, message))
+    print("FAIL", label, "|", message)
+
+
+# Decision E-054. Choosing a view sets its filters through a callback; the test sets the view through the session state, which
+# skips the callback, so it sets the view's filters itself.
+NO_PV_ONLY = ("l_recent", "l_new", "l_newpv", "l_covered")   # the filters that only apply to buildings without PV
+at = fresh(empty=True)
+at.session_state["goto"] = "leads"
+for label, values in (("view New PV nearby", {"l_view": "New PV nearby", "l_newpv": True, "l_strength": "Top 20%"}),
+                      ("new builds on", {"t_new": True}),
+                      ("view Has PV, room to expand", {"l_view": "Has PV, room to expand", "l_newpv": False, "l_strength": "Top 5%"})):
+    for key, value in values.items():
+        at.session_state[key] = value
+    run(at, f"canton leads/{label}")
+    toggles = {t.key: t for t in at.toggle if t.key in NO_PV_ONLY}
+    greyed = label.startswith("view Has PV")
+    if len(toggles) != len(NO_PV_ONLY):
+        fail(f"canton leads/{label}", f"filters for buildings without PV found: {sorted(toggles)}")
+    elif any(t.disabled != greyed for t in toggles.values()):
+        fail(f"canton leads/{label}", f"filters for buildings without PV should be {'greyed out' if greyed else 'usable'}")
+    elif greyed and not all("Only for buildings without PV" in (t.help or "") for t in toggles.values()):
+        fail(f"canton leads/{label}", "a greyed-out filter does not say why")
+
+# The building page of a new build of the current year (its building number is not printed).
+data = ROOT / "data" / "solarfinder.parquet"
+year = json.loads(pq.read_schema(data).metadata[b"solarfinder"])["new_build_facts"]["year_built"]
+rows = pq.read_table(data, columns=["egid", "stage", "year_built"]).to_pandas()
+newest = rows.loc[(rows["stage"] == "no_pv") & (rows["year_built"] == year), "egid"]
+if newest.empty:
+    fail("new build", f"no building without PV built in {year} in the data file")
+else:
+    at.session_state["egid"] = int(newest.iloc[0])
+    at.session_state["goto"] = "building"
+    at.session_state["b_tab"] = "Facts"
+    run(at, f"canton building/Facts of a new build of {year}")
+    if not any("taken from the nearest building" in str(h.value) for h in at.get("html")):
+        fail("new build", "the Facts tab does not say where the facts of a new build come from")
 
 print(f"\nDONE: {runs} runs, {len(failures)} failures")
 sys.exit(1 if failures else 0)

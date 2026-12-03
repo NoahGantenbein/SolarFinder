@@ -12,7 +12,9 @@ What it checks (each failure is printed; the script exits with code 1 if there i
     3. no column could hold address text, and the metadata says so too (decision E-048: the public file has no addresses);
     4. one row per building: the building number (egid) is present and unique;
     5. GitHub refuses files over 100 MB, so the file must stay below that;
-    6. dates, years and hit rates in the metadata are what the app computes with (the app's own function meta_problems).
+    6. dates, years and hit rates in the metadata are what the app computes with (the app's own function meta_problems);
+    7. the signal "New PV nearby" (pv_new_in_hectare, decision E-054) is a whole number from 0 for every building, as the app's
+       filter and talking points expect.
 It does not judge whether the numbers are good; notebook 04 does that.
 """
 from __future__ import annotations
@@ -23,6 +25,8 @@ import json
 import sys
 from pathlib import Path
 
+import pyarrow as pa
+import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -96,6 +100,18 @@ def check(path: Path) -> list[str]:
             problems.append(f"{int(egid.isna().sum())} rows without a building number")
         if egid.duplicated().any():
             problems.append(f"{int(egid.duplicated().sum())} building numbers appear more than once")
+    # The count of other buildings in the same 100 m square with a first PV system this year: a gap or a fraction would break the
+    # filter "New PV nearby", a negative count would be a fault in notebook 03. A missing column is reported above already.
+    if "pv_new_in_hectare" in schema.names:
+        counts = pq.read_table(path, columns=["pv_new_in_hectare"]).column("pv_new_in_hectare")
+        if not pa.types.is_integer(counts.type):   # text, decimals, yes/no: the counts are not read further
+            problems.append(f"column pv_new_in_hectare is {counts.type}, not a whole number")
+        else:
+            if counts.null_count:
+                problems.append(f"{counts.null_count} rows without a value in pv_new_in_hectare")
+            smallest = pc.min(counts).as_py()   # None when every value is missing (reported just above)
+            if smallest is not None and smallest < 0:
+                problems.append(f"pv_new_in_hectare has negative counts (smallest {smallest})")
     print(f"{path.name}: {size_mb:.1f} MB, {0 if egid is None else len(egid):,} rows, {len(schema.names)} columns, schema {meta.get('schema')}, "
           f"model {meta.get('model')}, ranking as of {meta.get('reference_date')}")
     return problems

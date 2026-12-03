@@ -1,0 +1,14 @@
+building_type,class,buildings,installed,expected,actual_per_expected
+1–2 dwellings,Top 1%,1230,79,79.95186,0.988095
+1–2 dwellings,Top 5%,4919,270,292.87444,0.921897
+1–2 dwellings,Top 10%,6149,278,381.76959,0.728188
+1–2 dwellings,Top 20%,12299,428,630.01511,0.679349
+1–2 dwellings,Other,98386,1895,2424.89153,0.781478
+1–2 dwellings,all classes,122983,2950,3809.50253,0.774379
+3+ dwellings and other,Top 1%,715,35,40.94552,0.854794
+3+ dwellings and other,Top 5%,2860,94,73.5894,1.277358
+3+ dwellings and other,Top 10%,3575,102,66.54063,1.532898
+3+ dwellings and other,Top 20%,7150,155,112.26199,1.380699
+3+ dwellings and other,Other,57200,564,483.41308,1.166704
+3+ dwellings and other,all classes,71500,950,776.75062,1.223044
+all,all classes,194483,3900,4586.25315,0.850367

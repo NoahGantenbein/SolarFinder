@@ -135,8 +135,10 @@ learns from the reference dates 2019 to 2025 and ranks the stock of November 202
    where a publisher has changed a format; the code must then be adapted.
 4. Notebook 04: move `RATE_YEARS` on by one year (the three latest complete outcome years) and run it. It measures the hit
    rates per class with models that learned only from the reference dates before each year, and writes
-   `notebooks/results/hit_rates_by_class.csv`. The final test on 2025 stays as it is: it reads its recorded predictions. The
-   checks against the project run (section 10) then report the changed rows and rates of sections 1, 2 and 4, which is expected.
+   `notebooks/results/hit_rates_by_class.csv`. The final test on 2025 stays as it is (it reads its recorded predictions),
+   except its check of the expected numbers in the app's situation (section 8), which uses the hit rates measured anew. The
+   checks against the project run (section 10) then report the changed rows and rates of sections 1, 2 and 4 and of that
+   check, which is expected.
 5. Prepare the facts per building and the carried metadata again from the new registers (see "One limit" below).
 6. Notebook 03: set `LEARN_YEARS`, `TODAY`, `AS_OF` and `DATA_VERSION` (first code cell) and run it. It writes a new
    `data/solarfinder.parquet`.

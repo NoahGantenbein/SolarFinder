@@ -67,6 +67,9 @@ Version
                        this year are leads too: their grid operator, tariff and area come from the nearest building, and they
                        have no roof data yet. A new signal, filter and saved view, "New PV nearby", show leads whose 100 m square
                        has a first PV system registered this year; the model itself does not use it.
+    4.3.1  2026-12-03  After the test of 4.3.0: in the lead view "Has PV, room to expand" the three signal filters (heating
+                       replaced recently, new ground only, new PV nearby) and "PV next to it: list last" are greyed out and say
+                       that they apply only to buildings without PV; "Hide listed buildings" now applies in that view too.
 """
 from __future__ import annotations
 
@@ -91,7 +94,7 @@ import pyarrow.parquet as pq
 import pydeck as pdk
 import streamlit as st
 
-APP_VERSION = "4.3.0"
+APP_VERSION = "4.3.1"
 HERE = Path(__file__).resolve().parent
 # The data file the app reads unless `--data` names another one. Streamlit Community Cloud always starts the app from the root
 # of the repository, so the path is built from the location of this file, not from the working directory.
@@ -2341,12 +2344,15 @@ def page_leads() -> None:
             st.selectbox("Built", BUILT, key=sticky("l_built", "Any"))
             st.multiselect("Heating (register)", c.meta["heating_groups"], key=sticky("l_heat", []), placeholder="All")
             st.number_input("Roof potential at least (kWp)", min_value=0, max_value=500, step=5, key=sticky("l_roof", 0))
-            st.toggle("Heating replaced recently", key=sticky("l_recent", False), help="Heat pump entered in the register in the last two years on a building older than 25 years.")
-            st.toggle("New ground only", key=sticky("l_new", False), help="Only buildings in a 100 m square without any PV installation yet, and without PV on the same parcel or in the same building complex.")
-            st.toggle(f"New PV nearby in {c.meta['pv_new_year']}", key=sticky("l_newpv", False), help=f"Only buildings with a neighbour in the same 100 m square who installed a first PV system in {c.meta['pv_new_year']}, "
+            # The three signal filters and "PV next to it: list last" concern buildings without PV; in the view "Has PV, room to expand" they
+            # are greyed out and say why. "Hide listed buildings" applies there too.
+            no_pv_only = "Only for buildings without PV. " if with_pv else ""
+            st.toggle("Heating replaced recently", key=sticky("l_recent", False), disabled=with_pv, help=no_pv_only + "Heat pump entered in the register in the last two years on a building older than 25 years.")
+            st.toggle("New ground only", key=sticky("l_new", False), disabled=with_pv, help=no_pv_only + "Only buildings in a 100 m square without any PV installation yet, and without PV on the same parcel or in the same building complex.")
+            st.toggle(f"New PV nearby in {c.meta['pv_new_year']}", key=sticky("l_newpv", False), disabled=with_pv, help=no_pv_only + f"Only buildings with a neighbour in the same 100 m square who installed a first PV system in {c.meta['pv_new_year']}, "
                       f"as far as the PV register of {fmt_date(c.meta['pv_register_as_of'])} shows it. The model does not know these installations.")
             st.toggle("Hide listed buildings", key=sticky("l_listed", True))
-            st.toggle("PV next to it: list last", key=sticky("l_covered", True), help="Buildings whose parcel or building complex already has PV: larger buildings in that situation hardly ever add their own installation, and buildings with PV on the same parcel installed less often in the validation years (1 or 2 dwellings: about a third as often; other residential buildings: somewhat less often).")
+            st.toggle("PV next to it: list last", key=sticky("l_covered", True), disabled=with_pv, help=no_pv_only + "Buildings whose parcel or building complex already has PV: larger buildings in that situation hardly ever add their own installation, and buildings with PV on the same parcel installed less often in the validation years (1 or 2 dwellings: about a third as often; other residential buildings: somewhat less often).")
         # Save the current filters as a named view; it becomes the chosen view on the next run (through the sticky store). A saved view can be
         # deleted again; the list then returns to "Best leads".
         with g6.popover("Save", icon=":material/bookmark:", width="stretch"):
@@ -2373,10 +2379,13 @@ def page_leads() -> None:
     # Buildings that are in the pipeline already (they have a deal).
     touched = [int(e) for e in w["deals"]]
     # Has PV, room to expand: buildings with PV and at least 10 kWp of unused roof whose roof data are not doubtful, the most room first.
-    # The signal filters (recent heating, new ground, new PV nearby) do not apply to them.
+    # The signal filters (recent heating, new ground, new PV nearby) do not apply to them; "Hide listed buildings" does: listed buildings are left out here too.
     if with_pv:
         cand = with_ranks(c.territory[c.territory["stage"] == "has_pv"])
-        cand = lead_filters(cand[(cand["expansion_kwp"] >= 10) & ~cand["doubtful_roof"]], {**f, "l_recent": False, "l_new": False, "l_newpv": False}, ranked=False).sort_values("expansion_kwp", ascending=False)
+        cand = lead_filters(cand[(cand["expansion_kwp"] >= 10) & ~cand["doubtful_roof"]], {**f, "l_recent": False, "l_new": False, "l_newpv": False}, ranked=False)
+        if f["l_listed"]:
+            cand = cand[~cand["listed"]]
+        cand = cand.sort_values("expansion_kwp", ascending=False)
     # Filter by stage: every building in that stage (or in the pipeline at all), whatever its rank; ranked ones first, the best first.
     elif f["l_status"] in STAGES or f["l_status"] == "In pipeline":
         wanted = [int(e) for e, d in w["deals"].items() if f["l_status"] == "In pipeline" or d["stage"] == f["l_status"]]
