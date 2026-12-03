@@ -1,10 +1,10 @@
 # --- Never in the repository: data with addresses (decision E-048) -------------------------------------------------------
 # The public data file data/solarfinder.parquet carries no address text. A local file with addresses may exist on a team
 # member's computer; it must never be committed. The check on every push also rejects address columns.
-*_local*.parquet
-*_lokal*.parquet
-*address*.parquet
-*adressen*.parquet
+*_local*
+*_lokal*
+*[Aa]ddress*
+*[Aa]dress*
 
 # --- Workspaces saved locally (customers, deals, activities) ------------------------------------------------------------
 workspace*.json

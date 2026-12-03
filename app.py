@@ -45,6 +45,9 @@ Version
                        the workspace stays in the browser session unless a file is named; a notice on every page says what
                        the app cannot know (decision E-048). Versions 0.1.0 to 3.8.1 (21 Nov to 3 Dec 2026) were built in the
                        project folder; docs/project_documentation.md summarises them.
+    4.1.0  2026-12-03  No page on the model (decision E-050): how good the ranking is stands in notebook 04. A new session
+                       starts with the demo workspace. Reads data files of schema 8 from notebook 03: no metadata key names
+                       the year of the final test, and the internal names of the area models are English.
 """
 from __future__ import annotations
 
@@ -69,12 +72,12 @@ import pyarrow.parquet as pq
 import pydeck as pdk
 import streamlit as st
 
-APP_VERSION = "4.0.0"
+APP_VERSION = "4.1.0"
 HERE = Path(__file__).resolve().parent
 # The data file the app reads unless `--data` names another one. Streamlit Community Cloud always starts the app from the root
 # of the repository, so the path is built from the location of this file, not from the working directory.
 DATA_FILE = HERE / "data" / "solarfinder.parquet"
-MIN_SCHEMA = 7   # the data file states its schema version in its metadata; version 7 is the first with area ranges and the evaluation block
+MIN_SCHEMA = 8   # the data file states its schema version in its metadata; version 8 (notebook 03) has year-neutral keys and English internal names
 # The data contract: every column and every metadata key the app reads. `load()` refuses a data file that lacks one of them, and the
 # check on every push (tests/check_data.py) reads these two lists from this file, so app and check can never disagree.
 REQUIRED_COLUMNS = (
@@ -349,7 +352,7 @@ def poisson_range(mean: float, coverage: float = 0.90) -> tuple[float, float]:
 
 def expected(frame: pd.DataFrame) -> tuple[float, float, float]:
     """Expected first installations in a selection: observed hit rate of each building's class, summed. Range: the selection's
-    total with the hit rates of each year of the range (2023 to 2025), lowest and highest, widened by random scatter. The totals
+    total with the hit rates of each year of the range (metadata 'rates_range_years'), lowest and highest, widened by random scatter. The totals
     are taken per year, not per building: a selection never had all its classes at their best or worst year at once."""
     # Central number: the sum of the buildings' hit rates; e.g. three buildings with rates 0.02, 0.05 and 0.01 -> 0.08 expected installations.
     e = float(frame["rate"].sum())
@@ -1532,12 +1535,13 @@ def preset_view(name: str, **more) -> None:
 def parcel_rate(segment: str) -> str:
     """How often buildings with PV on the same parcel installed in the validation years, against others of their type (data file)."""
     # Rows of the data file per segment and PV-on-parcel flag; only the row that pools all validation years is used.
-    rows_ = {(q["segment"], q["pv_on_parcel"]): q for q in (CTX.meta.get("parcel") or {}).get("validation", []) if q["reference_year"] == "zusammen"}
+    parcel = CTX.meta.get("parcel") or {}
+    rows_ = {(q["segment"], q["pv_on_parcel"]): q for q in parcel.get("validation", []) if q["reference_year"] == "all"}
     a, b = rows_.get((segment, True)), rows_.get((segment, False))
     if not a or not b or not b["per_100"]:
         return "less often than others"
-    # Reference dates 2021 to 2023, so the outcome years 2022 to 2024 are named.
-    return f"{a['per_100']:.1f} in 100 a year against {b['per_100']:.1f} for other buildings of this type ({', '.join(str(y + 1) for y in (2021, 2022, 2023))})"
+    # The validation rows are kept by reference date; a building ranked on 31 Dec 2021 installed (or not) in 2022, so the outcome years are named.
+    return f"{a['per_100']:.1f} in 100 a year against {b['per_100']:.1f} for other buildings of this type ({', '.join(str(y + 1) for y in parcel.get('validation_years', []))})"
 
 
 def talking_points(row: pd.Series) -> list[str]:
@@ -2034,7 +2038,7 @@ def tile_heating() -> None:
 
 
 def tile_expected_areas() -> None:
-    """Tile "Expected installations by area": the eight areas with the highest expected number (area model A), only areas with a forecast."""
+    """Tile "Expected installations by area": the eight areas with the highest expected number (the app's area estimate), only areas with a forecast."""
     section("Expected installations by area", "next 12 months, from the model")
     t = area_table()
     t = t[~t["small"]]   # areas under 300 buildings get no forecast (Model plan 12.11)
@@ -2382,7 +2386,7 @@ def page_map() -> None:
     # part: buildings without PV of the chosen area (the ranked pool); everything: all its residential buildings, those with PV included.
     part = c.pool if focus == "Whole territory" else c.pool[c.pool["area"] == focus]
     everything = c.territory if focus == "Whole territory" else c.territory[c.territory["area"] == focus]
-    # Whole territory: the class hit rates, as in lists. One area: area model A, as on the page Areas (decision E-046).
+    # Whole territory: the class hit rates, as in lists. One area: the app's area estimate, as on the page Areas (decision E-046).
     if focus == "Whole territory":
         e, rng = exp_text(part)
     else:   # one whole area: the area model and its range, as on the Areas page; no number under 300 buildings (Model plan 12.11)
@@ -3084,17 +3088,17 @@ def page_calendar() -> None:
 
 # ----------------------------------------------------------------------------------------------------- Marketing · Areas
 # Areas: municipalities, and the districts of the cities of Zurich and Winterthur. This section ranks them for campaigns. Whole areas
-# use area model A (the canton's expected number shared out by the model's probabilities); chosen buildings use the class hit rates.
+# use the app's area estimate (the canton's expected number shared out by the model's probabilities); chosen buildings use the class hit rates.
 # Both ways are kept on purpose, each where it was tested (decision E-046).
 def area_table(territory: pd.DataFrame | None = None) -> pd.DataFrame:
-    """One row per area of the chosen territory. Area model A (Model plan 12.11): the canton's expected number is shared out by the
+    """One row per area of the chosen territory. The app's area estimate (Model plan 12.11): the canton's expected number is shared out by the
     sum of the model's building probabilities, so the areas add up to the canton. The range per area depends on its size.
     The table always covers the current territory (CTX.pool); the argument `territory` is not used."""
     c = CTX
     pool, with_pv = c.pool, c.territory[c.territory["stage"] == "has_pv"]
     # Per area: buildings without PV, the sum of their class hit rates (replaced just below), strong leads, buildings with the heat pump signal.
     t = pool.groupby("area").agg(buildings=("egid", "size"), expected=("rate", "sum"), strong=("strong", "sum"), recent=("hp_recent", "sum"))
-    # Area model A: the area's share of the canton's summed model probabilities (p_expected) times the canton's expected number from the
+    # The app's area estimate: the area's share of the canton's summed model probabilities (p_expected) times the canton's expected number from the
     # class hit rates, with the same setting for new builds. e.g. an area with 2 % of the probabilities gets 2 % of the canton's number.
     canton = no_pv(c.df)
     weight = float(canton["p_expected"].astype("float64").sum())
@@ -3299,15 +3303,15 @@ def page_areas() -> None:
     table = pd.DataFrame({"area": t.index, "buildings_without_pv": t["buildings"].to_numpy(), "expected": t["expected"].round(1).where(~t["small"]).to_numpy(), "range_low": t["low"].round(1).to_numpy(), "range_high": t["high"].round(1).to_numpy(),
                           "per_100": t["per_100"].round(2).where(~t["small"]).to_numpy(), "already_with_pv_percent": t["share_pv"].round(1).to_numpy(), "strong_leads": t["strong"].astype(int).to_numpy()})
     p2.download_button("Export areas (CSV)", table.pipe(csv_bytes), file_name="solarfinder_areas.csv", mime="text/csv", width="stretch", icon=":material/download:")
-    # How areas are ranked, with the comparison of area models from the data file (validation years and 2025). am["names"] maps the data
-    # file's internal keys of the simple figures to the names shown.
+    # How areas are ranked, with the comparison of area models from the data file (validation years and the year of the final test).
+    # am["names"] maps the data file's internal keys of the area models and simple figures to the names shown.
     am, ar = c.meta["area_model"], c.meta["area_ranges"]
-    v_, t_ = am["validation"], am["test_2025"]
-    me, simple = am["names"]["MA"], [am["names"][k_] for k_ in ("Solaranteil", "Rate des Vorjahrs", "Rate der letzten drei Jahre")]
-    st.html(f"<div class='sf-note'>How areas are ranked: the canton's expected number is shared out by the sum of the model's probabilities for the buildings of each area (area model A). "
-            f"In the validation years it put {100 * v_[me]['misplaced']:.1f} % of the installations in other areas than expected, fewer than any simple figure ({100 * min(v_[k_]['misplaced'] for k_ in simple):.1f} % to {100 * v_[am['names']['Grösse']]['misplaced']:.1f} %) "
-            f"and no worse than three area models with more inputs. In 2025 it was again the best ({100 * t_[me]['misplaced']:.1f} %), but the share of solar roofs and the rates of past years came within the uncertainty ({100 * min(t_[k_]['misplaced'] for k_ in simple):.1f} % to {100 * max(t_[k_]['misplaced'] for k_ in simple):.1f} %). "
-            f"Among the top fifth of the areas the edge over the rate of the year before is small. Areas under {fmt_int(ar['too_small_below'])} buildings get no number: one in {round(1 / max(ar['under_300']['share_without_installation'], 0.01))} of them had no installation in a year. See Model &amp; data.</div>")
+    v_, t_ = am["validation"], am["test"]
+    me, simple = am["names"]["model_m"], [am["names"][k_] for k_ in ("solar_share", "last_year_rate", "last_three_years_rate")]
+    st.html(f"<div class='sf-note'>How areas are ranked: the canton's expected number is shared out by the sum of the model's probabilities for the buildings of each area. "
+            f"In the validation years it put {100 * v_[me]['misplaced']:.1f} % of the installations in other areas than expected, fewer than any simple figure ({100 * min(v_[k_]['misplaced'] for k_ in simple):.1f} % to {100 * v_[am['names']['size']]['misplaced']:.1f} %) "
+            f"and no worse than three area models with more inputs. In {am['test_year']} it was again the best ({100 * t_[me]['misplaced']:.1f} %), but the share of buildings with PV and the rates of past years came within the uncertainty ({100 * min(t_[k_]['misplaced'] for k_ in simple):.1f} % to {100 * max(t_[k_]['misplaced'] for k_ in simple):.1f} %). "
+            f"Among the top fifth of the areas the edge over the rate of the year before is small. Areas under {fmt_int(ar['too_small_below'])} buildings get no number: one in {round(1 / max(ar['under_300']['share_without_installation'], 0.01))} of them had no installation in a year. Details: notebook 04 of the project repository.</div>")
 
 
 # ----------------------------------------------------------------------------------------------------- Marketing · Audiences

@@ -61,10 +61,8 @@ open data (see below)           notebooks/                                data/s
 └── .github/                      the check on every push, and Dependabot for package updates
 ```
 
-> **Status (3 Dec 2026):** app, data file and checks are complete. The four notebooks and `docs/project_documentation.md` are
-> being added in the next steps; until then `notebooks/` and `docs/` hold only a placeholder. Known limit until notebook 03 is in
-> place: a few metadata keys and texts of the app still name the year of the final test (2025), so a data file for a later year
-> would need them renamed; notebook 03 will write year-neutral keys.
+> **Status (3 Dec 2026):** app, data file and checks are complete. Notebooks 03 (final model, writes the data file) and 04
+> (evaluation, charts for the slides) are in place; notebooks 01 and 02 and `docs/project_documentation.md` follow.
 
 ## Run locally
 
@@ -104,13 +102,18 @@ push whether the check passed (tab *Actions*).
 
 ## Update for a new year
 
-The app's code does not change when the model is retrained; the data file does.
+The app's code does not change when the model is retrained; the data file does. Once notebooks 01 and 02 are in place, a new
+year runs like this:
 
 1. Run `notebooks/01_raw_data_retrieval.ipynb` with downloading switched on: it fetches the current open data.
-2. Run `02_feature_engineering.ipynb` and `03_final_model.ipynb` with the new reference date (31 December of the year just
-   ended). Notebook 03 writes a new `data/solarfinder.parquet`.
-3. Run `04_evaluation.ipynb` to see how the model did on the latest year and to redraw the charts.
-4. Run `python tests/check_data.py`, then commit the new data file to `main`. Streamlit Cloud redeploys the app with it.
+2. Run `02_feature_engineering.ipynb`, then `03_final_model.ipynb` with the reference dates moved on by one year (`LEARN_YEARS`,
+   `TODAY` and `RATE_YEARS` at the top of notebook 03). `TODAY` is the latest year the PV register counts as complete; new
+   systems are reported with a delay, so this is usually not the year just ended. Notebook 03 writes a new `data/solarfinder.parquet`.
+3. Run `python tests/check_data.py`, then commit the new data file to `main`. Streamlit Cloud redeploys the app with it.
+
+Notebook 04 evaluates the final test on 2025. Testing on a later year needs predictions that are written down before the
+outcomes of that year are read. Until notebooks 01 and 02 are in place, notebook 03 reads inputs prepared from the project run,
+and some figures are taken over from that run (listed in notebook 03).
 
 Details, and how to add a data source or a feature, are in `docs/project_documentation.md`.
 
@@ -144,8 +147,11 @@ Retrieval dates, file fingerprints and the exact datasets are listed in notebook
 
 ## Privacy
 
-The public data file holds, for every residential building, its official building number (EGID), its location, its
-lead-strength class and facts from the open registers. It holds **no address text**. The building number can be looked up in the
+The public data file holds, for every residential building, its official building number (EGID), its location and facts from
+the open registers. For buildings without PV it also holds the model's estimate: the probability, the rank in the canton and
+within the building type, the lead-strength class, and the contributions of nine topics to the estimate. It holds **no address
+text**. The building number can be looked up in the
 public register of buildings, so the app is, in effect, a public map of buildings with an estimated likelihood to install. The team
 decided to publish it this way for the course (decision E-048), and to say on every page what the estimates are and are not.
-Files with addresses exist only on team computers and are kept out of the repository by `.gitignore` and by the check on every push.
+Files with addresses exist only on team computers. `.gitignore` keeps files with "address", "adress", "_local" or "_lokal" in
+their name out of git, and the check on every push refuses a data file with a column that could hold addresses.
