@@ -61,8 +61,8 @@ open data (see below)           notebooks/                                data/s
 └── .github/                      the check on every push, and Dependabot for package updates
 ```
 
-> **Status (3 Dec 2026):** app, data file and checks are complete. Notebooks 03 (final model, writes the data file) and 04
-> (evaluation, charts for the slides) are in place; notebooks 01 and 02 and `docs/project_documentation.md` follow.
+> **Status (3 Dec 2026):** app, data file, checks and the four notebooks are complete; `docs/project_documentation.md`
+> follows.
 
 ## Run locally
 
@@ -102,18 +102,32 @@ push whether the check passed (tab *Actions*).
 
 ## Update for a new year
 
-The app's code does not change when the model is retrained; the data file does. Once notebooks 01 and 02 are in place, a new
-year runs like this:
+The app's code does not change when the model is retrained; the data file does. A new year runs like this:
 
-1. Run `notebooks/01_raw_data_retrieval.ipynb` with downloading switched on: it fetches the current open data.
-2. Run `02_feature_engineering.ipynb`, then `03_final_model.ipynb` with the reference dates moved on by one year (`LEARN_YEARS`,
-   `TODAY` and `RATE_YEARS` at the top of notebook 03). `TODAY` is the latest year the PV register counts as complete; new
-   systems are reported with a delay, so this is usually not the year just ended. Notebook 03 writes a new `data/solarfinder.parquet`.
-3. Run `python tests/check_data.py`, then commit the new data file to `main`. Streamlit Cloud redeploys the app with it.
+1. In notebooks 01 and 02, set `STAND` (first code cell) to the date of the new retrieval; in notebook 01, set
+   `DOWNLOAD = True`. Notebook 01 fetches the current open data into `notebooks/data/raw/` and unpacks it.
+2. Adapt the places where the code names a year, an edition or a file of a given state:
+   - notebook 01: the hectare statistics STATPOP and GWS by year (their retrieval plans in section 3 and the archives in
+     `UNPACK`, section 4, with the asset numbers of the Federal Statistical Office in the archive names), the boundaries
+     edition (`swissboundaries3d_2026-01`), the municipality state of 1 January 2026 (`plan_q22`) and the date folder of
+     the election results (q24, retrieved on 1 December 2026);
+   - notebook 02: the STATPOP and GWS file lists (section 4.3) and the check that only the 2025 edition has the column
+     `NOLOC` (section 4.4), the municipality files (section 4.9), `TODAY` and `REFERENCE_YEARS` (section 5), the years of
+     new PV systems added in section 5.2 (`for year in (2025, 2026)`), and `MODELL if J <= 2023 else HEUTE`, which reads
+     the reference dates built before and after the final test from two folders;
+   - notebook 03: `LEARN_YEARS`, `TODAY` and `RATE_YEARS` at the top.
+3. Run `02_feature_engineering.ipynb`. Its comparisons with the project run then report differences, which is expected.
+   Its checks of the data's form (expected files and columns, readable dates) stop the run where a publisher has changed a
+   format; the code must then be adapted.
+4. Run `03_final_model.ipynb` with the reference dates moved on by one year. `TODAY` is the latest year the PV register
+   counts as complete; new systems are reported with a delay, so this is usually not the year just ended. Notebook 03 writes
+   a new `data/solarfinder.parquet`.
+5. Run `python tests/check_data.py`, then commit the new data file to `main`. Streamlit Cloud redeploys the app with it.
 
-Notebook 04 evaluates the final test on 2025. Testing on a later year needs predictions that are written down before the
-outcomes of that year are read. Until notebooks 01 and 02 are in place, notebook 03 reads inputs prepared from the project run,
-and some figures are taken over from that run (listed in notebook 03).
+Two limits. Notebook 03 still takes the facts per building, the reasons per building and some further figures over from the
+project run (listed in its first cell); for a new year these must be rebuilt with the project's scripts, which are not in
+this repository. Notebook 04 evaluates the final test on 2025; testing on a later year needs predictions that are written
+down before the outcomes of that year are read.
 
 Details, and how to add a data source or a feature, are in `docs/project_documentation.md`.
 
@@ -137,8 +151,11 @@ All sources are open government data of Switzerland and the canton of Zurich, us
 | Population and building statistics per hectare (STATPOP, GWS) | Federal Statistical Office | neighbourhood | open use, attribution (some years: commercial use on request) |
 | Register of electricity production plants | Swiss Federal Office of Energy | existing PV, the target of the model | open use, attribution |
 | Sonnendach (suitability of roofs for solar energy) | Swiss Federal Office of Energy | roof area, suitability, yield | open use, attribution |
-| Zoning, heritage and townscape inventories | Canton of Zurich (and ISOS, Federal Office of Culture) | location, protection | open use (ISOS: attribution, commercial use on request) |
+| Zoning, heritage and townscape inventories | Canton of Zurich | location, protection | open use |
 | Official survey, grid areas | Canton of Zurich | footprints, parcels, grid operator | open use, attribution |
+| Heat planning and thermal networks | Canton of Zurich; Swiss Federal Office of Energy | distance to district heating | open use (networks: attribution) |
+| Energie Reporter | geoimpact AG and EnergieSchweiz | type of municipality | open use, attribution (CC BY 4.0) |
+| Register of municipalities (mergers since 1999) | Federal Statistical Office | today's municipality for older figures | open use |
 | Electricity tariffs | ElCom | price per kWh | open use |
 | National Council elections, party shares by municipality | Federal Statistical Office | shown as a fact in the area profile, not in the model | open use, attribution (2019: commercial use on request) |
 | Boundaries | swisstopo | maps | open use, attribution |

@@ -1,33 +1,27 @@
 # Packages of the pipeline (notebooks 01 to 04). Not installed by Streamlit Cloud: the app needs only ../requirements.txt.
 # Pinned to the versions the results were produced with (Python 3.12, 3 Dec 2026). Install in a separate environment:
 #   python -m venv .venv-pipeline && source .venv-pipeline/bin/activate && pip install -r notebooks/requirements.txt
-# On macOS, xgboost also needs the OpenMP library: brew install libomp
 
 # Tables and large files
 pandas==3.1.1
 numpy==2.5.5
-pyarrow==26.0.1
-duckdb==2.0.0
+pyarrow==26.0.1        # Parquet files, and the fast reading of the hectare statistics in notebook 02
 
-# Geodata (roofs, heritage objects, parcels, boundaries)
+# Geodata (roof surfaces, building footprints, zoning, protected areas, heat networks)
 geopandas==1.2.0
 pyogrio==0.13.0
 shapely==2.2.0
-pyproj==3.8.0
+pyproj==3.8.0          # coordinate systems, used by geopandas
 
-# Downloading and file formats
+# Downloading (notebook 01)
 requests==2.34.2
-openpyxl==3.1.5
 
-# Models and explanations (scikit-learn and xgboost as in the course; shap for the reasons per building)
+# Model (scikit-learn as in the course)
 scikit-learn==1.9.1
 scipy==1.18.1          # rank correlation in notebook 04 (scikit-learn needs it anyway)
-xgboost==3.4.1
-shap==0.54.1
 
 # Charts (as in the course)
 matplotlib==3.11.2
-seaborn==0.13.2
 
 # Running the notebooks (in Jupyter, or from the command line: jupyter nbconvert --to notebook --execute --inplace <notebook>)
 ipykernel==7.4.0
