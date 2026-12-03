@@ -14,8 +14,9 @@ How it works
     `load()` checks the file against the data contract below (REQUIRED_COLUMNS, REQUIRED_META) and stops with a clear message if
     something is missing; tests/check_data.py runs the same check on every push.
 
-    A new year changes the data file, not this code: run notebooks 01 to 03 with the new reference date, commit the new
-    data/solarfinder.parquet to the main branch, and Streamlit Community Cloud redeploys the app with it.
+    A new year changes the data file, not this code: run the notebooks in the order the README gives (01, 02, 04, then 03, with
+    the facts per building prepared again; "Update for a new year"), commit the new data/solarfinder.parquet to the main branch,
+    and Streamlit Community Cloud redeploys the app with it.
 
 What users enter
     Customers, deals, activities, campaigns, audiences and saved views form the "workspace". By default it lives in the browser
@@ -60,6 +61,12 @@ Version
                        1 kWp; the installations per year end with the latest
                        complete year of the PV register itself (the year before its date); the data contract also checks
                        the two building types, the new-build window and that hit rates lie between 0 and 100.
+    4.3.0  2026-12-03  Decision E-054. Reads data files of schema 9 from notebook 03. Expected installations use the hit
+                       rates notebook 04 measured in the app's own situation ("one year old": classes formed by a model that
+                       learned up to two years before the ranking). Buildings finished
+                       this year are leads too: their grid operator, tariff and area come from the nearest building, and they
+                       have no roof data yet. A new signal, filter and saved view, "New PV nearby", show leads whose 100 m square
+                       has a first PV system registered this year; the model itself does not use it.
 """
 from __future__ import annotations
 
@@ -84,12 +91,12 @@ import pyarrow.parquet as pq
 import pydeck as pdk
 import streamlit as st
 
-APP_VERSION = "4.2.2"
+APP_VERSION = "4.3.0"
 HERE = Path(__file__).resolve().parent
 # The data file the app reads unless `--data` names another one. Streamlit Community Cloud always starts the app from the root
 # of the repository, so the path is built from the location of this file, not from the working directory.
 DATA_FILE = HERE / "data" / "solarfinder.parquet"
-MIN_SCHEMA = 8   # the data file states its schema version in its metadata; version 8 (notebook 03) has year-neutral keys and English internal names
+MIN_SCHEMA = 9   # the data file states its schema version in its metadata; version 9 (notebook 03) adds the first PV systems of the current year per hectare
 # The data contract: every column and every metadata key the app reads. `load()` refuses a data file that lacks one of them, and the
 # check on every push (tests/check_data.py) reads these two lists from this file, so app and check can never disagree.
 REQUIRED_COLUMNS = (
@@ -99,10 +106,10 @@ REQUIRED_COLUMNS = (
     "heating_system", "heating_source", "heating_group", "heating_year", "protected",
     "townscape", "core_zone", "tariff_rp_kwh", "pv_first_year", "pv_kwp", "expansion_kwp", "segment", "pct_segment", "class_segment",
     "r01", "r02", "r03", "r04", "r05", "r06", "r07", "r08", "r09", "ha_id", "ha_lon", "ha_lat", "year_estimated", "hp_recent", "pv_in_complex",
-    "roof_shared", "protected_location", "tariff_change_1y_pct", "tariff_change_3y_pct", "pv_on_parcel")
+    "roof_shared", "protected_location", "tariff_change_1y_pct", "tariff_change_3y_pct", "pv_on_parcel", "pv_new_in_hectare")
 REQUIRED_META = (
     "area_model", "area_outlines", "area_ranges", "election", "facts_as_of", "final_test", "has_reasons", "heating_groups", "kwp_per_m2",
-    "level", "model", "municipality_outlines", "new_build_years", "outcome_year", "parcel", "planned_by_area", "pv_register_as_of", "rates",
+    "level", "model", "municipality_outlines", "new_build_facts", "new_build_years", "outcome_year", "parcel", "planned_by_area", "pv_new_year", "pv_register_as_of", "rates",
     "rates_expected_year", "rates_range_years", "reason_levels", "reasons_compared_with", "reference_date", "schema", "segments", "tariff",
     "themes", "typical_kwp", "typical_kwp_year",
 )
@@ -447,6 +454,11 @@ def meta_problems(meta: dict) -> list[str]:
         segments = []
     if not (whole(meta.get("new_build_years")) and meta.get("new_build_years") >= 1):
         problems.append("'new_build_years' is not a whole number of 1 or more")
+    if not whole(meta.get("pv_new_year")):
+        problems.append("'pv_new_year' is not a whole number")
+    facts_new = meta.get("new_build_facts")
+    if not (isinstance(facts_new, dict) and whole(facts_new.get("year_built")) and isinstance(facts_new.get("from_nearest_building"), list)):
+        problems.append("'new_build_facts' does not name the construction year and the facts taken from the nearest building")
     rows = meta.get("rates")
     # A hit rate is a count per 100 buildings: a number from 0 to 100 (the comparison also refuses NaN and infinity).
     good = isinstance(rows, list) and len(rows) > 0 and all(
@@ -613,7 +625,7 @@ def ranked_pool(path: str, modified: float, include_new: bool, column: str, chos
 
 
 def no_pv(frame: pd.DataFrame, everything: bool = False) -> pd.DataFrame:
-    """Buildings without PV. New builds are left out unless the user includes them: roof data are often still missing for them."""
+    """Buildings without PV. New builds are left out unless the user includes them: the solar roof cadastre has no roof data for them yet."""
     return frame[frame["stage"] == "no_pv"] if everything or CTX.include_new else frame[(frame["stage"] == "no_pv") & ~frame["new_build"]]
 
 
@@ -718,7 +730,7 @@ def workspace_rules(heating: list[str]) -> dict:
         "audiences": {"types": ([], _some_of(TYPES)), "built": ([], _some_of(BUILT[1:])), "heating": ([], _some_of(heating)), "strength": ("All", _among(STRENGTHS)),
                       "roof_min": (0, _whole(0, 500)), "new_ground": flag, "recent_heating": flag, "demo": flag},
         "views": {"l_strength": ("Top 5%", _among(STRENGTHS)), "l_type": ([], _some_of(TYPES)), "l_status": ("Any", _among(LEAD_STATUS)), "l_built": ("Any", _among(BUILT)),
-                  "l_heat": ([], _some_of(heating)), "l_roof": (0, _whole(0, 500)), "l_new": flag, "l_recent": flag, "l_listed": (True, flag[1]), "l_covered": (True, flag[1]),
+                  "l_heat": ([], _some_of(heating)), "l_roof": (0, _whole(0, 500)), "l_new": flag, "l_recent": flag, "l_newpv": flag, "l_listed": (True, flag[1]), "l_covered": (True, flag[1]),
                   "l_order": (ORDERS[0], _among(ORDERS))},
     }
 
@@ -1265,12 +1277,17 @@ def signals(row: pd.Series) -> list[str]:
         if row["hp_recent"]:
             out.append(f"Heat pump {int(row['heating_year'])}" if known(row["heating_year"]) else "Heat pump, recent")
         # The PV situation around the building, only the closest that applies: same building complex, same parcel, same 100 m square.
+        # First PV systems of this year in the same 100 m square, as far as the PV register shows them (not known to the model); such a
+        # square is no longer new ground.
+        new_pv = known(row["pv_new_in_hectare"]) and int(row["pv_new_in_hectare"]) > 0
         if row["covered"]:
             out.append("Probably covered")
         elif row.get("pv_on_parcel", False):
             out.append("PV on the parcel")
-        elif known(row["pv_in_hectare"]):
+        elif known(row["pv_in_hectare"]) and (int(row["pv_in_hectare"]) > 0 or not new_pv):
             out.append("PV next door" if int(row["pv_in_hectare"]) > 0 else "New ground")
+        if new_pv:
+            out.append(f"New PV nearby {CTX.meta['pv_new_year']}")
         if row["new_build"]:
             out.append("New build")
     if row["listed"]:
@@ -1612,6 +1629,12 @@ def parcel_rate(segment: str) -> str:
     return f"{a['per_100']:.1f} in 100 a year against {b['per_100']:.1f} for other buildings of this type ({', '.join(str(y + 1) for y in parcel.get('validation_years', []))})"
 
 
+def parcel_pv_elsewhere(row: pd.Series) -> bool:
+    """True when the PV on the same parcel must stand in a neighbouring 100 m square: the building's own square has no other
+    building with PV, neither up to the end of last year (pv_in_hectare) nor among this year's first systems (pv_new_in_hectare)."""
+    return all(known(row[c]) and int(row[c]) == 0 for c in ("pv_in_hectare", "pv_new_in_hectare"))
+
+
 def talking_points(row: pd.Series) -> list[str]:
     """Up to six sentences for a sales conversation: recent heat pump, roof, PV on or around the building, heating, PV share of the
     municipality, electricity price, heritage protection. Built only from facts of the data file."""
@@ -1632,9 +1655,14 @@ def talking_points(row: pd.Series) -> list[str]:
     elif row["covered"]:
         out.append("Another building of the same complex already has PV. This roof may be covered by that system: ask before you offer.")
     elif row.get("pv_on_parcel", False):
-        out.append(f"Another building on the same parcel already has PV{' (it lies in a neighbouring 100 m square)' if known(row['pv_in_hectare']) and int(row['pv_in_hectare']) == 0 else ''}, perhaps a barn or garage of the same owner. Buildings like this installed {parcel_rate(row['segment'])}: ask what the existing system covers.")
-    elif known(row["pv_in_hectare"]):
-        out.append(f"{int(row['pv_in_hectare'])} PV installation{'s' if int(row['pv_in_hectare']) != 1 else ''} within the same 100 m square." if int(row["pv_in_hectare"]) > 0 else "No PV within the same 100 m square yet: new ground.")
+        out.append(f"Another building on the same parcel already has PV{' (it lies in a neighbouring 100 m square)' if parcel_pv_elsewhere(row) else ''}, perhaps a barn or garage of the same owner. Buildings like this installed {parcel_rate(row['segment'])}: ask what the existing system covers.")
+    elif known(row["pv_in_hectare"]) and (int(row["pv_in_hectare"]) > 0 or not (known(row["pv_new_in_hectare"]) and int(row["pv_new_in_hectare"]) > 0)):
+        out.append(f"{int(row['pv_in_hectare'])} PV installation{'s' if int(row['pv_in_hectare']) != 1 else ''} within the same 100 m square by the end of {c.meta['pv_new_year'] - 1}." if int(row["pv_in_hectare"]) > 0 else "No PV within the same 100 m square yet: new ground.")
+    # A neighbour who has just installed: first PV systems of this year in the same 100 m square, registered so far.
+    if row["stage"] == "no_pv" and known(row["pv_new_in_hectare"]) and int(row["pv_new_in_hectare"]) > 0:
+        n, year = int(row["pv_new_in_hectare"]), c.meta["pv_new_year"]
+        out.append(f"{'A neighbour' if n == 1 else f'{n} neighbours'} in the same 100 m square installed PV in {year} (registered by {fmt_date(c.meta['pv_register_as_of'])}; "
+                   "more are still being reported): ask about their experience.")
     # Heating from the register, unless the heat pump point above already covers it.
     if not row["hp_recent"] and known(row["heating_group"]) and row["heating_group"] not in ("Other or unknown",):
         out.append(f"Heating according to the register: {str(row['heating_group']).lower()}" + (f", entered {int(row['heating_year'])}." if known(row["heating_year"]) else "."))
@@ -1685,8 +1713,11 @@ def reason_fact(theme: str, row: pd.Series) -> str:
     if theme == "Building type and size":
         return str(row["building_type"]) + (f", {int(row['dwellings'])} dwellings" if known(row["dwellings"]) and int(row["dwellings"]) > 2 else "")
     if theme == "Solar installations nearby" and known(row["pv_in_hectare"]):
-        n = int(row["pv_in_hectare"])
-        return f"{n} installation{'s' if n != 1 else ''} within the same 100 m square" if n else "none within the same 100 m square yet"
+        # The model counts the installations up to the end of the last complete year; this year's are a signal of their own.
+        n, year = int(row["pv_in_hectare"]), CTX.meta["pv_new_year"] - 1
+        if n:
+            return f"{n} installation{'s' if n != 1 else ''} within the same 100 m square by the end of {year}"
+        return f"none within the same 100 m square by the end of {year}" if known(row["pv_new_in_hectare"]) and int(row["pv_new_in_hectare"]) > 0 else "none within the same 100 m square yet"
     if theme == "Solar uptake in the municipality":
         share = CTX.extras["pv_share_municipality"].get(row["municipality"])
         return f"{100 * share:.0f} % of the residential buildings in {row['municipality']} have PV" if share is not None else ""
@@ -2238,9 +2269,11 @@ def page_mhome() -> None:
 # stage computed from the roof, not a forecast.
 #
 # Built-in views: the filters each one sets on top of LEAD_DEFAULTS. Views the user saves live in the workspace.
-VIEWS = {"Best leads": {}, "Qualified leads": {"l_recent": True, "l_strength": "Top 20%"}, "Heating replaced recently": {"l_recent": True, "l_strength": "All"}, "New ground": {"l_new": True}, "Has PV, room to expand": {}}
+VIEWS = {"Best leads": {}, "Qualified leads": {"l_recent": True, "l_strength": "Top 20%"}, "Heating replaced recently": {"l_recent": True, "l_strength": "All"}, "New PV nearby": {"l_newpv": True, "l_strength": "Top 20%"},
+         "New ground": {"l_new": True}, "Has PV, room to expand": {}}
 # Default value of every lead filter, keyed by its widget key.
-LEAD_DEFAULTS = {"l_strength": "Top 5%", "l_type": [], "l_status": "Any", "l_built": "Any", "l_heat": [], "l_roof": 0, "l_new": False, "l_recent": False, "l_listed": True, "l_covered": True, "l_order": ORDERS[0]}
+LEAD_DEFAULTS = {"l_strength": "Top 5%", "l_type": [], "l_status": "Any", "l_built": "Any", "l_heat": [], "l_roof": 0, "l_new": False, "l_recent": False, "l_newpv": False, "l_listed": True, "l_covered": True,
+                 "l_order": ORDERS[0]}
 # Status filter: any building, not in the pipeline, in the pipeline, or one stage.
 LEAD_STATUS = ["Any", "Untouched", "In pipeline"] + STAGES
 
@@ -2268,10 +2301,12 @@ def lead_filters(base: pd.DataFrame, f: dict, ranked: bool = True) -> pd.DataFra
         base = base[base["heating_group"].isin(f["l_heat"])]
     if f["l_roof"]:
         base = base[base["roof_potential_kwp"] >= f["l_roof"]]
-    if f["l_new"]:   # no PV in the 100 m square, and none on the same parcel or in the same building complex (as the signal "New ground")
-        base = base[(base["pv_in_hectare"] == 0) & ~base["set_back"]]
+    if f["l_new"]:   # no PV in the 100 m square (not even this year's), and none on the same parcel or in the same building complex (as the signal "New ground")
+        base = base[(base["pv_in_hectare"] == 0) & (base["pv_new_in_hectare"] == 0) & ~base["set_back"]]
     if f["l_recent"]:
         base = base[base["hp_recent"]]
+    if f.get("l_newpv"):   # a first PV system of this year in the same 100 m square (signal "New PV nearby"); audiences do not use it
+        base = base[base["pv_new_in_hectare"] > 0]
     return base
 
 
@@ -2286,6 +2321,9 @@ def page_leads() -> None:
     with_pv = view == "Has PV, room to expand"
     if view == "Qualified leads":   # two signals at once: the model and a fact from the register
         st.html("<div class='sf-note' style='margin:-4px 0 8px'>Two signals at once: among the best 20 % of the model, and a heat pump entered in the register recently.</div>")
+    if view == "New PV nearby":   # the model and a fact it does not know
+        st.html(f"<div class='sf-note' style='margin:-4px 0 8px'>Two signals at once: among the best 20 % of the model, and a neighbour in the same 100 m square who installed PV in {c.meta['pv_new_year']}. "
+                f"The model learns only from complete years and does not know these installations; the PV register of {fmt_date(c.meta['pv_register_as_of'])} still misses many of them.</div>")
     # Filter bar, in two rows of columns.
     with st.container(border=True):
         f1, f2, g2 = st.columns([3.4, 2.4, 1.8], vertical_alignment="bottom")
@@ -2305,6 +2343,8 @@ def page_leads() -> None:
             st.number_input("Roof potential at least (kWp)", min_value=0, max_value=500, step=5, key=sticky("l_roof", 0))
             st.toggle("Heating replaced recently", key=sticky("l_recent", False), help="Heat pump entered in the register in the last two years on a building older than 25 years.")
             st.toggle("New ground only", key=sticky("l_new", False), help="Only buildings in a 100 m square without any PV installation yet, and without PV on the same parcel or in the same building complex.")
+            st.toggle(f"New PV nearby in {c.meta['pv_new_year']}", key=sticky("l_newpv", False), help=f"Only buildings with a neighbour in the same 100 m square who installed a first PV system in {c.meta['pv_new_year']}, "
+                      f"as far as the PV register of {fmt_date(c.meta['pv_register_as_of'])} shows it. The model does not know these installations.")
             st.toggle("Hide listed buildings", key=sticky("l_listed", True))
             st.toggle("PV next to it: list last", key=sticky("l_covered", True), help="Buildings whose parcel or building complex already has PV: larger buildings in that situation hardly ever add their own installation, and buildings with PV on the same parcel installed less often in the validation years (1 or 2 dwellings: about a third as often; other residential buildings: somewhat less often).")
         # Save the current filters as a named view; it becomes the chosen view on the next run (through the sticky store). A saved view can be
@@ -2333,10 +2373,10 @@ def page_leads() -> None:
     # Buildings that are in the pipeline already (they have a deal).
     touched = [int(e) for e in w["deals"]]
     # Has PV, room to expand: buildings with PV and at least 10 kWp of unused roof whose roof data are not doubtful, the most room first.
-    # The two signal filters (recent heating, new ground) do not apply to them.
+    # The signal filters (recent heating, new ground, new PV nearby) do not apply to them.
     if with_pv:
         cand = with_ranks(c.territory[c.territory["stage"] == "has_pv"])
-        cand = lead_filters(cand[(cand["expansion_kwp"] >= 10) & ~cand["doubtful_roof"]], {**f, "l_recent": False, "l_new": False}, ranked=False).sort_values("expansion_kwp", ascending=False)
+        cand = lead_filters(cand[(cand["expansion_kwp"] >= 10) & ~cand["doubtful_roof"]], {**f, "l_recent": False, "l_new": False, "l_newpv": False}, ranked=False).sort_values("expansion_kwp", ascending=False)
     # Filter by stage: every building in that stage (or in the pipeline at all), whatever its rank; ranked ones first, the best first.
     elif f["l_status"] in STAGES or f["l_status"] == "In pipeline":
         wanted = [int(e) for e, d in w["deals"].items() if f["l_status"] == "In pipeline" or d["stage"] == f["l_status"]]
@@ -2789,7 +2829,7 @@ def page_building() -> None:
                 # No rank: a new build while new builds are left out, or no rank in the current selection.
                 elif not known(row["pct"]):
                     section("Where the model ranks it")
-                    st.html("<div class='sf-note'>" + ("A new build: left out of the ranking unless you include new builds (sidebar). Roof data are often still missing for them." if row["new_build"]
+                    st.html("<div class='sf-note'>" + ("A new build: left out of the ranking unless you include new builds (sidebar). The solar roof cadastre has no roof data for new builds yet." if row["new_build"]
                                                        else "No rank for this building in the current selection.") + "</div>")
                 else:
                     section("Where the model ranks it")
@@ -2845,9 +2885,13 @@ def page_building() -> None:
                        ("Heating", ("No heating" if str(row["heating_system"]) == "None" else str(row["heating_system"])) if known(row["heating_system"]) else "–", heating), ("Protection", protection, "heritage and townscape inventories")])
                 # Notes on doubtful or special data: shared roof, roof data much larger than the footprint, PV in the same complex or on the same parcel.
                 notes = (["Shared roof: only the part above this building's footprint is counted, so the roof figures are about a seventh lower than for a building with a roof of its own."] if row["roof_shared"] and known(row["roof_area_m2"]) else []) + \
+                        ([f"The PV register links a system from {int(row['pv_first_year'])} to this building, which was built in {int(row['year_built'])}: the system may have stood on a building this one replaced."]
+                         if row["stage"] == "has_pv" and known(row["pv_first_year"]) and known(row["year_built"]) and not row["year_estimated"] and int(row["pv_first_year"]) < int(row["year_built"]) else []) + \
                         ([f"Check on site: the roof data cover {float(row['roof_to_footprint']):.1f} times the footprint and probably include neighbouring roofs."] if row["doubtful_roof"] else []) + \
+                        ([f"Built in {nb_year}: the solar roof cadastre has no roof data for it yet. Its grid operator, tariff and area are taken from the nearest building in {row['municipality']}, because the data behind this app do not link buildings this new to them."]
+                         if known(row["year_built"]) and int(row["year_built"]) == (nb_year := c.meta["new_build_facts"]["year_built"]) else []) + \
                         (["Another building of the same complex already has PV; larger buildings in that situation hardly ever add their own installation."] if row["covered"] else
-                         ([f"Another building on the same parcel already has PV (register of electricity production plants{', in a neighbouring 100 m square' if known(row['pv_in_hectare']) and int(row['pv_in_hectare']) == 0 else ''}). Buildings like this installed {parcel_rate(row['segment'])}; the model does not know this."]
+                         ([f"Another building on the same parcel already has PV (register of electricity production plants{', in a neighbouring 100 m square' if parcel_pv_elsewhere(row) else ''}). Buildings like this installed {parcel_rate(row['segment'])}; the model does not know this."]
                           if row.get("pv_on_parcel", False) and row["stage"] == "no_pv" else []))
                 if notes:
                     st.html("<div class='sf-note' style='margin-top:8px'>" + "<br>".join(notes) + "</div>")
@@ -3818,8 +3862,9 @@ with st.sidebar:
     if column:
         CTX.territory, CTX.has_territory = df[df[column].isin(chosen)], True
         CTX.territory_name = chosen[0] if len(chosen) == 1 else f"{len(chosen)} {'municipalities' if column == 'municipality' else 'grid areas'}"
-    CTX.include_new = st.toggle("Include new builds", key=sticky("t_new", False), help=f"Buildings built in the last {meta.get('new_build_years', NEW_BUILD_YEARS)} years ({fmt_int(extras['new_builds'])} in the canton). The model ranks them very high, "
-                                "but roof data are often still missing for them, so they are left out of leads, areas and campaigns unless you switch this on.")
+    CTX.include_new = st.toggle("Include new builds", key=sticky("t_new", False), help=f"Buildings built in the last {meta.get('new_build_years', NEW_BUILD_YEARS)} years ({fmt_int(extras['new_builds'])} without PV in the canton). The model ranks them very high, "
+                                "but the solar roof cadastre has no roof data for them yet, so they are left out of leads, areas and campaigns unless you switch this on. "
+                                f"Those built in {meta['new_build_facts']['year_built']} take their grid operator, tariff and area from the nearest building.")
     # Search: up to five buildings and up to four customers; a click opens them.
     query = st.text_input("Search", key=sticky("q", ""), placeholder="Building, address or customer" if "address" in df.columns else "Building number or customer", label_visibility="collapsed", icon=":material/search:").strip()
     if query:

@@ -7,7 +7,7 @@ Run them from this folder, in an environment built from `requirements.txt` in th
 | 1 | `01_raw_data_retrieval.ipynb` | Lists the 21 open data sources, checks the files against their recorded fingerprints (or downloads them again), unpacks the archives | `data/raw/`, `reference/` | `data/raw/` (only when downloading), `data/unpacked/` |
 | 2 | `02_feature_engineering.ipynb` | Cleans and types the sources, links them over the building, builds the target and the 55 features at each reference date (31 Dec 2019 to 2024) and for today's stock (reference year 2026), checks the table against the project run | `data/raw/`, `data/unpacked/`, `reference/` | `data/work/`, `data/model/feature_table.parquet`, `data/model/feature_list.csv` |
 | 3 | `04_evaluation.ipynb` | The hit rates per class for the app, the final test against five benchmarks (from its recorded predictions), the charts for the slides | `data/model/`, `data/evaluation/`, `reference/` | `results/hit_rates_by_class.csv`, `../docs/figures/` |
-| 4 | `03_final_model.ipynb` | Fits the final model on the reference dates 2019 to 2024, ranks today's buildings, explains each prediction, writes the app's data file | `data/model/`, `results/`, `../tests/check_data.py` | `../data/solarfinder.parquet`, `data/model/reasons_cache/` |
+| 4 | `03_final_model.ipynb` | Fits the final model on the reference dates 2019 to 2024, ranks today's buildings, builds the facts of the buildings built this year and the signal of this year's first PV systems nearby, explains each prediction, writes the app's data file | `data/model/`, `data/work/`, `results/`, `../tests/check_data.py` | `../data/solarfinder.parquet`, `data/model/reasons_cache/` |
 
 Notebook 04 runs before notebook 03 because notebook 03 reads the hit rates per class that notebook 04 measures. The numbers
 follow the story (the model, then its evaluation), the order of running follows the files.
@@ -39,11 +39,13 @@ Two folders are in the repository:
   (the hit rates per class the project measured) and the frozen results of the final test and its repetition
   (`wiederholung_2025_*.csv`, German column names as written then; notebook 04).
 - `results/hit_rates_by_class.csv`: the hit rates per class, written by notebook 04 and read by notebook 03. One row per
-  view (fresh, one year old), outcome year, building type and class, with counts only; no building.
+  view (fresh, one year old), outcome year, building type, class and group (all buildings of the class, its new builds, its
+  other buildings), with counts only; no building. Notebook 03 uses the one-year-old view.
 
 Notebooks 01 and 02 take their paths from environment variables: `SOLARFINDER_RAW`, `SOLARFINDER_UNPACKED`,
-`SOLARFINDER_WORK` and `SOLARFINDER_MODEL`. The project ran them with these pointing to its own folders. Notebooks 03 and 04
-always read `data/model/` and `data/evaluation/` in this folder.
+`SOLARFINDER_WORK` and `SOLARFINDER_MODEL`. The project ran them with these pointing to its own folders. Notebook 03 reads
+five tables of notebook 02 from `SOLARFINDER_WORK` as well (default `data/work/`). Notebooks 03 and 04 always read
+`data/model/` and `data/evaluation/` in this folder.
 
 ## Reproducing the project's results
 
@@ -70,8 +72,11 @@ partly reported.
 unpacked and a few minutes otherwise (a new download about five more minutes); the unpacked files take about 8 GB, and
 before unpacking an archive it checks that twice the size of the files still to unpack is free. Notebook 02 takes about
 three minutes and up to 8 GB of memory, notebook 04 about five minutes. Notebook 03 takes about two hours the first time,
-almost all of it for the reasons per building (12 processes); a second run with the same predictions reads them from
-`data/model/reasons_cache/` and takes about two minutes.
+almost all of it for the reasons per building (12 processes). It keeps them in `data/model/reasons_cache/`, one file per block
+of 1'000 leads in the order of the building number, and computes a block again only when its leads or their predictions
+change; a second run with the same predictions takes about two minutes. New leads shift the blocks after them, so they cost
+nearly a full run. For the version with the new builds of 2026 the project filled the cache beforehand with the reasons of
+its previous run for the unchanged leads; notebook 03 then computed the 11 blocks that hold new builds, in ten minutes.
 
 ## What the notebooks take over from the project run
 
@@ -81,7 +86,9 @@ rates, typical system sizes, election results, planned buildings, tariffs, area 
 quotes, and the dates `facts_as_of` and `pv_register_as_of`) come from the project run's scripts, which are not in this
 repository; notebook 03 lists them in its first cell and checks their fingerprints. The project prepared the facts for its
 ranking of 31 Dec 2025: the residential buildings of the register of 18 Nov 2026 built up to 2025, with their PV status of
-12 Nov 2026. Today's rows built in 2026 have no facts; notebook 03 counts them, and the app does not show them.
+12 Nov 2026. Notebook 03 builds the facts of the buildings built in 2026 itself, from the tables of notebook 02 with the
+rules of the project's scripts; it first checks each rule against the facts of the buildings already there (section 3.1,
+decision E-054).
 
 Notebook 04 fits the app's model itself. The benchmarks were fitted again on 3 December 2026 from the same reference dates
 and measured on 2025 a second time; notebook 04 reads their recorded predictions and the area estimates from

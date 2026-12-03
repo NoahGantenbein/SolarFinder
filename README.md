@@ -30,7 +30,7 @@ measures who is likely to install, not whether contacting them changes anything.
 
 ```
 open data (see below)           notebooks/                                data/solarfinder.parquet           app.py
-──────────────────────►  01 raw data retrieval                ──►  one row per building (219'969),  ──►  reads the file once,
+──────────────────────►  01 raw data retrieval                ──►  one row per building (220'814),  ──►  reads the file once,
                          02 feature engineering                     ranking, lead-strength class,        filters, sums, draws.
                          04 evaluation   ─ hit rates, charts         facts, reasons; metadata with        Runs no model:
                          03 final model  ─ writes the data file ─►  hit rates and area ranges            fast for users.
@@ -38,12 +38,16 @@ open data (see below)           notebooks/                                data/s
 
 - **The model works in the backend, the app only reads results.** Notebook 03 fits the model on every year with a known
   outcome, ranks today's residential buildings without PV and writes everything the app shows into one data file. The app
-  loads it once into memory for all visitors and never trains or predicts. Buildings built in 2026 are not in the data file
-  yet: the facts per building come from the project run, which prepared them for the stock of 31 Dec 2025 (see "One limit").
+  loads it once into memory for all visitors and never trains or predicts. Buildings built in 2026 are in the data file too:
+  notebook 03 builds their facts from the tables of notebook 02; they have no roof data yet (see "One limit").
 - **The evaluation keeps its own years.** Notebook 04 tests the model on 2025 with models that learned only from the years
-  before, and measures the hit rates per class that the app turns into expected numbers. It runs before notebook 03. The rates
-  are measured with a model that learned up to the year before the ranking; the app's model learned up to two years before,
-  and its top classes then hit less often (notebook 04, section 4; notebook 03 shows the expected numbers both ways).
+  before, and measures the hit rates per class that the app turns into expected numbers. It runs before notebook 03. The app
+  uses the rates measured in its own situation: its model learned up to two years before the ranking, because the PV register
+  counts a year as complete only in the course of the next one (notebook 04, section 4; notebook 03 shows the expected numbers
+  with the rates of a model that learned up to the year before, for comparison).
+- **A recent signal next to the model.** The PV register already lists first installations of the current year, though not
+  all yet. The app shows them as a signal and a filter ("New PV nearby": a neighbour in the same 100 m square installed PV this
+  year); the model does not use them, because the year is not complete (decision E-054).
 - **A data contract keeps app and data in step.** `app.py` lists every column and metadata key it reads (`REQUIRED_COLUMNS`,
   `REQUIRED_META`). The app refuses a file that lacks one, and the check on every push does the same before a file goes live.
 - **Users' entries stay with the user.** Customers, deals, activities and campaigns (the *workspace*) live in the browser
@@ -142,10 +146,13 @@ learns from the reference dates 2019 to 2025 and ranks the stock of November 202
 One limit. Notebook 03 takes the facts per building that the app shows (register, roof, heating, tariff, flags), the area
 ranges and some further figures over from the project run (listed in its first cell, among them the dates the app's footer
 shows). The project prepared them for its ranking of 31 Dec 2025: the residential buildings of the register of 18 Nov 2026
-built up to 2025, each with its PV status of 12 Nov 2026. So the app does not show the 845 residential buildings built in 2026
-(631 without PV, 214 with PV). For a new year the facts must be rebuilt with the project's scripts, which are not in this
-repository. With the old facts, notebook 03 stops at its check that every building without PV in the facts still has a row
-today (some have got PV or were demolished since), and the footer would keep the dates of 2026.
+built up to 2025, each with its PV status of 12 Nov 2026. The 845 residential buildings built in 2026 (631 without PV, 214
+with PV) are not among them. Notebook 03 builds their facts itself from the tables of notebook 02, with the rules of the
+project's scripts, after checking those rules against the facts of the buildings already there. Their city district, area,
+grid operator and tariff come from the nearest building of the same municipality, and they have no roof data yet: the solar
+roof cadastre does not cover buildings this new. For a new year the facts must still be rebuilt with the project's scripts,
+which are not in this repository. With the old facts, notebook 03 stops at its check that every building without PV in the
+facts still has a row today (some have got PV or were demolished since), and the footer would keep the dates of 2026.
 
 Details, and how to add a data source or a feature, are in `docs/project_documentation.md`.
 
@@ -182,7 +189,7 @@ Retrieval dates, file fingerprints and the exact datasets are listed in notebook
 
 ## Privacy
 
-The public data file holds, for every residential building built up to 2025, its official building number (EGID), its
+The public data file holds, for every residential building of the register of 18 Nov 2026, its official building number (EGID), its
 location and facts from the open registers. For buildings without PV it also holds the model's estimate: the probability, the
 rank in the canton and within the building type, the lead-strength class, and the contributions of nine topics to the
 estimate. It holds **no address text**. The building number can be looked up in the public register of buildings, so the app is, in effect, a public map of buildings with an estimated likelihood to install. The team
