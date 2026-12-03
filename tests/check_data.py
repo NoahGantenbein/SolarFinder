@@ -11,12 +11,14 @@ What it checks (each failure is printed; the script exits with code 1 if there i
     2. every column and metadata key the app reads is there (the lists are read from app.py, so the two never disagree);
     3. no column could hold address text, and the metadata says so too (decision E-048: the public file has no addresses);
     4. one row per building: the building number (egid) is present and unique;
-    5. GitHub refuses files over 100 MB, so the file must stay below that.
+    5. GitHub refuses files over 100 MB, so the file must stay below that;
+    6. dates, years and hit rates in the metadata are what the app computes with (the app's own function meta_problems).
 It does not judge whether the numbers are good; notebook 04 does that.
 """
 from __future__ import annotations
 
 import ast
+import datetime as dt
 import json
 import sys
 from pathlib import Path
@@ -28,16 +30,23 @@ ROOT = Path(__file__).resolve().parent.parent
 ADDRESS_WORDS = ("address", "adresse", "street", "strasse", "house_number", "hausnummer", "deinr", "strname", "plz", "zip")
 
 
-def contract() -> tuple[int, tuple[str, ...], tuple[str, ...]]:
-    """Reads MIN_SCHEMA, REQUIRED_COLUMNS and REQUIRED_META from app.py without running the app (no Streamlit needed)."""
+def contract() -> tuple[int, tuple[str, ...], tuple[str, ...], object]:
+    """Reads MIN_SCHEMA, REQUIRED_COLUMNS, REQUIRED_META and the function meta_problems from app.py without running the app (no
+    Streamlit needed). meta_problems is compiled on its own, with every constant of app.py that is a plain literal (CLASSES,
+    RATE_YEAR_COLUMNS, …) and the module dt, so it is the app's own check."""
     tree = ast.parse((ROOT / "app.py").read_text(encoding="utf-8"))
-    found = {}
+    found, function = {}, None
     for node in tree.body:
         if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
-            name = node.targets[0].id
-            if name in ("MIN_SCHEMA", "REQUIRED_COLUMNS", "REQUIRED_META"):
-                found[name] = ast.literal_eval(node.value)
-    return found["MIN_SCHEMA"], tuple(found["REQUIRED_COLUMNS"]), tuple(found["REQUIRED_META"])
+            try:
+                found[node.targets[0].id] = ast.literal_eval(node.value)
+            except (ValueError, TypeError, SyntaxError, MemoryError, RecursionError):
+                pass   # not a plain literal (a path, a call); meta_problems must not need it
+        elif isinstance(node, ast.FunctionDef) and node.name == "meta_problems":
+            function = node
+    space = {**found, "dt": dt}
+    exec(compile(ast.Module(body=[function], type_ignores=[]), "app.py", "exec"), space)
+    return found["MIN_SCHEMA"], tuple(found["REQUIRED_COLUMNS"]), tuple(found["REQUIRED_META"]), space["meta_problems"]
 
 
 def check(path: Path) -> list[str]:
@@ -61,13 +70,20 @@ def check(path: Path) -> list[str]:
         return problems + ["the Solarfinder metadata are not valid JSON"]
     if not isinstance(meta, dict):
         return problems + ["the Solarfinder metadata are not a JSON object"]
-    min_schema, columns, keys = contract()
+    min_schema, columns, keys, meta_problems = contract()
     # The schema must be a whole number (a text such as "7" would break the app's comparison).
     version = meta.get("schema", 0)
     if not isinstance(version, int) or isinstance(version, bool) or version < min_schema:
         problems.append(f"schema {version!r}, the app needs a whole number of {min_schema} or later")
     problems += [f"missing column: {c}" for c in columns if c not in schema.names]
-    problems += [f"missing metadata key: {k}" for k in keys if k not in meta]
+    missing = [k for k in keys if k not in meta]
+    problems += [f"missing metadata key: {k}" for k in missing]
+    # Like the app's load(): the values are checked once every key is there, so a missing key is reported once, not twice.
+    if not missing:
+        try:
+            problems += [f"metadata {p}" for p in meta_problems(meta)]
+        except NameError as problem:   # meta_problems in app.py uses a name that is not a plain constant there
+            problems.append(f"tests/check_data.py cannot run meta_problems from app.py ({problem}); give it that name in contract()")
     risky = [c for c in schema.names if any(w in c.lower() for w in ADDRESS_WORDS)]
     problems += [f"column that may hold addresses: {c}" for c in risky]
     if meta.get("has_addresses", True) is not False:   # missing, true or a text such as "false" all fail

@@ -1,8 +1,8 @@
 # Solarfinder
 
 **Which homes in the canton of Zurich will install solar panels next, and where does a campaign pay off?**
-Solarfinder is a Streamlit app for the sales and marketing teams of solar installers and utilities. It ranks every residential
-building without solar panels by how likely its owners are to install a first PV system within the next 12 months, and turns
+Solarfinder is a Streamlit app for the sales and marketing teams of solar installers and utilities. It ranks the residential
+buildings without solar panels by how likely its owners are to install a first PV system within the next 12 months, and turns
 that ranking into lead lists, maps, a sales pipeline and campaign plans. It uses open government data only.
 
 **Live app:** _add the link here after deploying (see [Deploy](#deploy-on-streamlit-community-cloud))_
@@ -37,10 +37,13 @@ open data (see below)           notebooks/                                data/s
 ```
 
 - **The model works in the backend, the app only reads results.** Notebook 03 fits the model on every year with a known
-  outcome, ranks every building of today's stock and writes everything the app shows into one data file. The app loads it once
-  into memory for all visitors and never trains or predicts.
+  outcome, ranks today's residential buildings without PV and writes everything the app shows into one data file. The app
+  loads it once into memory for all visitors and never trains or predicts. Buildings built in 2026 are not in the data file
+  yet: the facts per building come from the project run, which prepared them for the stock of 31 Dec 2025 (see "One limit").
 - **The evaluation keeps its own years.** Notebook 04 tests the model on 2025 with models that learned only from the years
-  before, and measures the hit rates per class that the app turns into expected numbers. It runs before notebook 03.
+  before, and measures the hit rates per class that the app turns into expected numbers. It runs before notebook 03. The rates
+  are measured with a model that learned up to the year before the ranking; the app's model learned up to two years before,
+  and its top classes then hit less often (notebook 04, section 4; notebook 03 shows the expected numbers both ways).
 - **A data contract keeps app and data in step.** `app.py` lists every column and metadata key it reads (`REQUIRED_COLUMNS`,
   `REQUIRED_META`). The app refuses a file that lacks one, and the check on every push does the same before a file goes live.
 - **Users' entries stay with the user.** Customers, deals, activities and campaigns (the *workspace*) live in the browser
@@ -106,8 +109,9 @@ push whether the check passed (tab *Actions*).
 ## Update for a new year
 
 The app's code does not change when the model is retrained; the data file does. The app always ranks the stock of the day the
-data were retrieved. Each source enters with its latest complete year, and the model learns from every reference date whose
-outcome year the PV register counts as complete. New PV systems are reported with a delay, so the latest complete year is
+data were retrieved. Each source enters with its latest usable state (the PV register with its latest complete year, the
+hectare statistics with their newest edition, the registers and the Energie Reporter as retrieved), and the model learns from
+every reference date whose outcome year the PV register counts as complete. New PV systems are reported with a delay, so the latest complete year is
 usually the year before the one just ended: with a retrieval in November 2027, the register counts 2026 as complete, the model
 learns from the reference dates 2019 to 2025 and ranks the stock of November 2027. A new year runs like this:
 
@@ -127,16 +131,21 @@ learns from the reference dates 2019 to 2025 and ranks the stock of November 202
    where a publisher has changed a format; the code must then be adapted.
 4. Notebook 04: move `RATE_YEARS` on by one year (the three latest complete outcome years) and run it. It measures the hit
    rates per class with models that learned only from the reference dates before each year, and writes
-   `notebooks/results/hit_rates_by_class.csv`. The final test on 2025 stays as it is.
-5. Notebook 03: set `LEARN_YEARS`, `TODAY`, `AS_OF` and `DATA_VERSION` (first code cell) and run it. It writes a new
+   `notebooks/results/hit_rates_by_class.csv`. The final test on 2025 stays as it is: it reads its recorded predictions. The
+   checks against the project run (section 10) then report the changed rows and rates of sections 1, 2 and 4, which is expected.
+5. Prepare the facts per building and the carried metadata again from the new registers (see "One limit" below).
+6. Notebook 03: set `LEARN_YEARS`, `TODAY`, `AS_OF` and `DATA_VERSION` (first code cell) and run it. It writes a new
    `data/solarfinder.parquet`.
-6. Run `python tests/check_data.py` and `python tests/smoke_test.py`, then commit the new data file and
+7. Run `python tests/check_data.py` and `python tests/smoke_test.py`, then commit the new data file and
    `notebooks/results/hit_rates_by_class.csv` to `main`. Streamlit Cloud redeploys the app with them.
 
-One limit. Notebook 03 takes the facts per building that the app shows, the area ranges and some further figures over from
-the project run (listed in its first cell). For a new year these must be rebuilt with the project's scripts, which are not in
-this repository; until then, buildings that are new in the register have no facts and are left out of the app (notebook 03
-counts them).
+One limit. Notebook 03 takes the facts per building that the app shows (register, roof, heating, tariff, flags), the area
+ranges and some further figures over from the project run (listed in its first cell, among them the dates the app's footer
+shows). The project prepared them for its ranking of 31 Dec 2025: the residential buildings of the register of 18 Nov 2026
+built up to 2025, each with its PV status of 12 Nov 2026. So the app does not show the 845 residential buildings built in 2026
+(631 without PV, 214 with PV). For a new year the facts must be rebuilt with the project's scripts, which are not in this
+repository. With the old facts, notebook 03 stops at its check that every building without PV in the facts still has a row
+today (some have got PV or were demolished since), and the footer would keep the dates of 2026.
 
 Details, and how to add a data source or a feature, are in `docs/project_documentation.md`.
 
@@ -173,11 +182,10 @@ Retrieval dates, file fingerprints and the exact datasets are listed in notebook
 
 ## Privacy
 
-The public data file holds, for every residential building, its official building number (EGID), its location and facts from
-the open registers. For buildings without PV it also holds the model's estimate: the probability, the rank in the canton and
-within the building type, the lead-strength class, and the contributions of nine topics to the estimate. It holds **no address
-text**. The building number can be looked up in the
-public register of buildings, so the app is, in effect, a public map of buildings with an estimated likelihood to install. The team
+The public data file holds, for every residential building built up to 2025, its official building number (EGID), its
+location and facts from the open registers. For buildings without PV it also holds the model's estimate: the probability, the
+rank in the canton and within the building type, the lead-strength class, and the contributions of nine topics to the
+estimate. It holds **no address text**. The building number can be looked up in the public register of buildings, so the app is, in effect, a public map of buildings with an estimated likelihood to install. The team
 decided to publish it this way for the course (decision E-048), and to say on every page what the estimates are and are not.
 Files with addresses exist only on team computers. `.gitignore` keeps files with "address", "adress", "_local" or "_lokal" in
 their name out of git, and the check on every push refuses a data file with a column that could hold addresses.

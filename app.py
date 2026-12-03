@@ -51,6 +51,15 @@ Version
     4.2.0  2026-12-03  Ranks today's buildings (decision E-053): the footer names the date of the building register that was
                        ranked instead of a 31 December, and the installations per year end with the latest complete year of
                        the PV register.
+    4.2.1  2026-12-03  After the independent test: the installations per year show years without installations as zero
+                       and say that the current year is still being reported; "Roof" and "Heritage" no longer read as a
+                       reason where the building has no roof data or no protection; no "0 % less" from rounding; the data
+                       contract also checks dates, years and hit rates (meta_problems).
+    4.2.2  2026-12-03  After the follow-up test: the quick view next to lists and maps says when "Roof" rests on missing
+                       roof data; a roof under 1 kWp has its own fact and shows as "under 1 kWp", not rounded up to
+                       1 kWp; the installations per year end with the latest
+                       complete year of the PV register itself (the year before its date); the data contract also checks
+                       the two building types, the new-build window and that hit rates lie between 0 and 100.
 """
 from __future__ import annotations
 
@@ -75,7 +84,7 @@ import pyarrow.parquet as pq
 import pydeck as pdk
 import streamlit as st
 
-APP_VERSION = "4.2.0"
+APP_VERSION = "4.2.2"
 HERE = Path(__file__).resolve().parent
 # The data file the app reads unless `--data` names another one. Streamlit Community Cloud always starts the app from the root
 # of the repository, so the path is built from the location of this file, not from the working directory.
@@ -233,6 +242,12 @@ def style(theme: str) -> None:
 def fmt_int(x) -> str:
     """Whole number with the Swiss thousands separator, e.g. 9387.4 -> "9'387"."""
     return f"{int(round(float(x))):,}".replace(",", "'")
+
+
+def fmt_roof_kwp(x) -> str:
+    """Roof potential of one building in whole kWp; below 1 kWp as "under 1 kWp", because 0.8 would round to "1 kWp" while the
+    reasons call it less than 1 kWp; "–" if the roof has no data."""
+    return "–" if not known(x) else (f"{float(x):.0f} kWp" if float(x) >= 1 else "under 1 kWp")
 
 
 def fmt_count(x: float, like: float | None = None) -> str:
@@ -409,6 +424,53 @@ def data_path() -> Path:
     return DATA_FILE
 
 
+def meta_problems(meta: dict) -> list[str]:
+    """Checks the metadata values the app computes with: dates, years and hit rates. Returns one line per problem, none if all is well.
+    tests/check_data.py runs this same function (it reads it from this file), so the app and the check on every push cannot disagree.
+    Why: a year written as text, or an expected year without hit rates, would otherwise give zeros on every page or fail on some page later."""
+    def whole(v) -> bool:
+        return isinstance(v, int) and not isinstance(v, bool)
+
+    def iso_date(v) -> bool:
+        try:
+            return isinstance(v, str) and dt.date.fromisoformat(v).isoformat() == v
+        except ValueError:
+            return False
+
+    problems = [f"'{k}' is not a date such as 2026-11-18" for k in ("reference_date", "pv_register_as_of", "facts_as_of") if not iso_date(meta.get(k))]
+    if not whole(meta.get("outcome_year")):
+        problems.append("'outcome_year' is not a whole number")
+    # The model ranks two building types, 1–2 dwellings and 3 and more; the app reads the first and the second by position.
+    segments = meta.get("segments")
+    if not (isinstance(segments, list) and len(segments) == 2 and all(isinstance(s, str) for s in segments) and segments[0] != segments[1]):
+        problems.append("'segments' is not a list of the two building types the model ranks")
+        segments = []
+    if not (whole(meta.get("new_build_years")) and meta.get("new_build_years") >= 1):
+        problems.append("'new_build_years' is not a whole number of 1 or more")
+    rows = meta.get("rates")
+    # A hit rate is a count per 100 buildings: a number from 0 to 100 (the comparison also refuses NaN and infinity).
+    good = isinstance(rows, list) and len(rows) > 0 and all(
+        isinstance(r, dict) and isinstance(r.get("segment"), str) and isinstance(r.get("class"), str) and whole(r.get("outcome_year"))
+        and isinstance(r.get("per_100"), (int, float)) and not isinstance(r.get("per_100"), bool) and 0 <= r["per_100"] <= 100 for r in rows)
+    if not good:
+        return problems + ["'rates' is not a list of hit rates, each with segment, class, outcome_year and per_100 from 0 to 100"]
+    # Every year the app computes with needs the rate of the whole class (new builds included) for every building type and class;
+    # a missing one would count as zero expected installations.
+    have = {(r["segment"], r["class"], r["outcome_year"]) for r in rows if r.get("new_build") is None}
+    expected, span = meta.get("rates_expected_year"), meta.get("rates_range_years")
+    if not whole(expected):
+        problems.append(f"'rates_expected_year' ({expected!r}) is not a whole number")
+    if not (isinstance(span, list) and 1 <= len(span) <= len(RATE_YEAR_COLUMNS) and all(whole(y) for y in span)):
+        problems.append(f"'rates_range_years' is not a list of 1 to {len(RATE_YEAR_COLUMNS)} whole numbers")
+        span = []
+    # Without valid building types there is nothing to check the rates against; that problem is already listed.
+    for y in sorted({expected} | set(span) if whole(expected) else set(span)) if segments else []:
+        gaps = [f"{s} {c}" for s in segments for c in CLASSES if (s, c, y) not in have]
+        if gaps:
+            problems.append(f"the hit rates of {y} lack " + ", ".join(gaps[:3]) + (" …" if len(gaps) > 3 else ""))
+    return problems
+
+
 @st.cache_resource(show_spinner="Loading data …")
 def load(path: str, modified: float) -> tuple[pd.DataFrame, dict, dict]:
     """Reads the data file and prepares it for all pages. Returns the buildings (one row per building, index = building number), the
@@ -434,6 +496,9 @@ def load(path: str, modified: float) -> tuple[pd.DataFrame, dict, dict]:
     missing = [c for c in REQUIRED_COLUMNS if c not in table.schema.names] + [f"metadata '{k}'" for k in REQUIRED_META if k not in meta]
     if missing:
         raise ValueError("This data file lacks what the app reads: " + ", ".join(missing[:12]) + (" …" if len(missing) > 12 else ""))
+    wrong = meta_problems(meta)
+    if wrong:
+        raise ValueError("This data file has metadata the app cannot compute with: " + "; ".join(wrong[:6]) + (" …" if len(wrong) > 6 else ""))
     frame = table.to_pandas()
     # Pages look a building up by its number and expect one row back, so the numbers must be filled in and unique.
     if frame.empty or frame["egid"].isna().any() or frame["egid"].duplicated().any():
@@ -1610,6 +1675,11 @@ def reason_fact(theme: str, row: pd.Series) -> str:
     neighbourhood have no single fact in the file."""
     if theme == "Roof" and known(row["roof_potential_kwp"]) and row["roof_potential_kwp"] >= 1:
         return f"{fmt_int(row['roof_area_m2'])} m² suitable, room for up to {row['roof_potential_kwp']:.0f} kWp"
+    # Newer buildings often have no roof data in Sonnendach yet; the model then weighs the missing data, not a good roof.
+    if theme == "Roof" and not known(row["roof_potential_kwp"]):
+        return "no roof data for this building yet"
+    if theme == "Roof":
+        return "little suitable roof, room for less than 1 kWp"
     if theme == "Building age" and known(row["year_built"]):
         return f"built {'around ' if row.get('year_estimated') else ''}{int(row['year_built'])}"
     if theme == "Building type and size":
@@ -1620,8 +1690,8 @@ def reason_fact(theme: str, row: pd.Series) -> str:
     if theme == "Solar uptake in the municipality":
         share = CTX.extras["pv_share_municipality"].get(row["municipality"])
         return f"{100 * share:.0f} % of the residential buildings in {row['municipality']} have PV" if share is not None else ""
-    if theme == "Heritage protection" and row["listed"]:
-        return "listed building"
+    if theme == "Heritage protection":
+        return "listed building" if row["listed"] else "no protection recorded"
     return ""
 
 
@@ -1644,7 +1714,8 @@ def price_change(row: pd.Series, year: int) -> str:
     for column, back in (("tariff_change_1y_pct", 1), ("tariff_change_3y_pct", 3)):
         if column in row.index and known(row[column]):
             v = float(row[column])
-            parts.append(f"{abs(v):.0f} % {'more' if v > 0 else 'less'} than in {year - back}" if abs(v) >= 0.5 else f"the same as in {year - back}")
+            shown = f"{abs(v):.0f}"   # rounded as shown: 0.5 rounds to 0, which reads as "the same"
+            parts.append(f"{shown} % {'more' if v > 0 else 'less'} than in {year - back}" if shown != "0" else f"the same as in {year - back}")
     return ": " + ", ".join(parts) if parts else ""
 
 
@@ -1699,13 +1770,19 @@ def preview(egid: int, key: str) -> None:
     st.markdown(f"**{row['label']}**")
     st.html(f"<div class='sf-note' style='margin:-8px 0 8px'>{esc(row['municipality'])}{' · ' + esc(row['district']) if row['district'] else ''} · {esc(row['building_type'])}{' · built ' + str(int(row['year_built'])) if known(row['year_built']) else ''}</div><div class='sf-chips'>{lead_pills(row)}</div>")
     # Two facts: the roof potential, and the hit rate of buildings like it (no PV) or the installed system (PV).
-    facts([("Roof potential", f"{row['roof_potential_kwp']:.0f} kWp" if known(row["roof_potential_kwp"]) else "–", "solar capacity the roof can carry"),
+    facts([("Roof potential", fmt_roof_kwp(row["roof_potential_kwp"]), "solar capacity the roof can carry"),
            ("Hit rate", f"{100 * row['rate']:.1f} in 100" if known(row["rate"]) else "–", "buildings like it, per year") if row["stage"] == "no_pv" else ("Installed", f"{row['pv_kwp']:.1f} kWp", f"since {int(row['pv_first_year'])}")])
     # The first three talking points, and the themes that lift the model's likelihood.
     st.html("".join(f"<div class='sf-point'><b>›</b><div>{p}</div></div>" for p in talking_points(row)[:3]))
     lifts = reasons(row)[0]
     if lifts:
-        st.html("<div class='sf-note' style='margin:2px 0 8px'>Model: " + " · ".join(f"▲ {esc(n)}" for n, _, _ in lifts) + "</div>")
+        # Names only, to stay short; but a roof reason without roof data or with a very small roof is no good roof, so it carries its fact.
+        good_roof = known(row["roof_potential_kwp"]) and row["roof_potential_kwp"] >= 1
+
+        def name(n: str) -> str:
+            return f"{n} ({reason_fact(n, row)})" if n == "Roof" and not good_roof else n
+
+        st.html("<div class='sf-note' style='margin:2px 0 8px'>Model: " + " · ".join(f"▲ {esc(name(n))}" for n, _, _ in lifts) + "</div>")
     # Actions without leaving the page: open the building page, add it to the pipeline or change its stage, log a call, schedule a meeting.
     b1, b2 = st.columns(2)
     b1.button("Open", key=f"{key}_open_{egid}", on_click=open_building, args=(int(egid),), type="primary", width="stretch", icon=":material/open_in_new:")
@@ -1943,13 +2020,25 @@ def bars_with_labels(data: pd.DataFrame, x: str, y: str, height: int = 230, colo
     chart(base.mark_bar(color=colour or ACCENT[CTX.theme], cornerRadiusEnd=4, size=22) + base.mark_text(dy=-8, fontSize=11).encode(text=alt.Text(f"{y}:Q", format=",.0f")), height)
 
 
+def installations_per_year(buildings: pd.DataFrame) -> pd.DataFrame:
+    """First installations per year among the buildings: the ten years up to the latest complete year of the PV register, a year
+    without an installation as 0, so that every area shows the same ten years. Systems of the current year are still being
+    reported, so its bar would look like a drop; it is left out and named in the subtitle."""
+    last = CTX.complete_year
+    seen = buildings.loc[buildings["stage"] == "has_pv", "pv_first_year"].dropna().astype(int)
+    return seen.value_counts().reindex(pd.RangeIndex(last - 9, last + 1, name="year"), fill_value=0).reset_index(name="installations")
+
+
+def installations_note() -> str:
+    """Subtitle of the installation charts: which years they show and why the current year is missing."""
+    return f"first installations {CTX.complete_year - 9} to {CTX.complete_year}; {CTX.complete_year + 1} is still being reported"
+
+
 def tile_market() -> None:
     """Tile "Installations per year": first installations in the territory per year, the ten years up to the latest complete year
-    of the PV register (systems of the current year are still being reported, so its bar would look like a drop)."""
-    c = CTX
-    section("Installations per year", "first installations in your territory")
-    seen = c.territory[c.territory["stage"] == "has_pv"]["pv_first_year"].dropna().astype(int)
-    bars_with_labels(seen[(seen >= c.complete_year - 9) & (seen <= c.complete_year)].value_counts().sort_index().rename_axis("year").reset_index(name="installations"), "year", "installations")
+    of the PV register."""
+    section("Installations per year", installations_note() + " (your territory)")
+    bars_with_labels(installations_per_year(CTX.territory), "year", "installations")
 
 
 def tile_strength() -> None:
@@ -2693,7 +2782,7 @@ def page_building() -> None:
                 if has_pv:
                     section("Room to expand")
                     if known(row["roof_potential_kwp"]):
-                        facts([("Installed", f"{row['pv_kwp']:.1f} kWp", f"since {int(row['pv_first_year'])}"), ("Roof potential", f"{row['roof_potential_kwp']:.0f} kWp", f"{c.meta['kwp_per_m2']} kWp per m² of suitable roof"),
+                        facts([("Installed", f"{row['pv_kwp']:.1f} kWp", f"since {int(row['pv_first_year'])}"), ("Roof potential", fmt_roof_kwp(row["roof_potential_kwp"]), f"{c.meta['kwp_per_m2']} kWp per m² of suitable roof"),
                                ("Unused", f"{row['expansion_kwp']:.0f} kWp", "upper limit, not a forecast")])
                     else:
                         st.write("No roof data for this building.")
@@ -3248,8 +3337,8 @@ def page_areas() -> None:
         with st.expander("What the area consists of"):
             compare_bars(composition(part, c.pool), (str(chosen), "Territory"), c.theme, 330)
         with st.expander("Installations per year"):
-            seen = c.territory[(c.territory["area"] == chosen) & (c.territory["stage"] == "has_pv")]["pv_first_year"].dropna().astype(int)
-            bars_with_labels(seen[(seen >= c.complete_year - 9) & (seen <= c.complete_year)].value_counts().sort_index().rename_axis("year").reset_index(name="installations"), "year", "installations", 180)
+            st.caption(installations_note().capitalize() + ".")
+            bars_with_labels(installations_per_year(c.territory[c.territory["area"] == chosen]), "year", "installations", 180)
         # Median electricity price of the area's buildings and its change; party shares of the area's municipality (for a city district, the city).
         with st.expander("Electricity price and voting here"):
             if "tariff_change_1y_pct" in part.columns and part["tariff_rp_kwh"].notna().any():
@@ -3678,9 +3767,10 @@ theme = "dark" if getattr(getattr(st.context, "theme", None), "type", None) == "
 style(theme)
 # CTX holds what every page needs in this run. The sidebar and the lines after it fill in territory, territory_name, include_new,
 # has_territory, scope, ranks and pool.
-# complete_year: the latest complete year of the PV register, the year of the hit rates behind the expected numbers (decision E-042).
+# complete_year: the latest complete year of the PV register, the year before the date of the register (the project counts a year
+# as complete only in the course of the next year, because systems are reported late). The installation charts end with it.
 CTX = SimpleNamespace(df=df, meta=meta, extras=extras, theme=theme, ref_year=int(meta["reference_date"][:4]), outcome_year=int(meta["outcome_year"]),
-                      complete_year=int(meta["rates_expected_year"]), territory=df, territory_name="Whole canton", include_new=False, has_territory=False,
+                      complete_year=int(meta["pv_register_as_of"][:4]) - 1, territory=df, territory_name="Whole canton", include_new=False, has_territory=False,
                       scope="canton", ranks=None, pool=None)
 
 STAGE_COLOURS, SIG = STAGE_PALETTE[theme], SIGNAL_PALETTE[theme]   # one colour concept, in the palette of the theme
