@@ -70,6 +70,8 @@ Version
     4.3.1  2026-12-03  After the test of 4.3.0: in the lead view "Has PV, room to expand" the three signal filters (heating
                        replaced recently, new ground only, new PV nearby) and "PV next to it: list last" are greyed out and say
                        that they apply only to buildings without PV; "Hide listed buildings" now applies in that view too.
+    4.3.2  2026-12-04  In the lead view "Has PV, room to expand" the button "Save" is greyed out too: a saved view reopens the
+                       list of buildings without PV with its filters, not this view.
 """
 from __future__ import annotations
 
@@ -94,7 +96,7 @@ import pyarrow.parquet as pq
 import pydeck as pdk
 import streamlit as st
 
-APP_VERSION = "4.3.1"
+APP_VERSION = "4.3.2"
 HERE = Path(__file__).resolve().parent
 # The data file the app reads unless `--data` names another one. Streamlit Community Cloud always starts the app from the root
 # of the repository, so the path is built from the location of this file, not from the working directory.
@@ -2354,10 +2356,12 @@ def page_leads() -> None:
             st.toggle("Hide listed buildings", key=sticky("l_listed", True))
             st.toggle("PV next to it: list last", key=sticky("l_covered", True), disabled=with_pv, help=no_pv_only + "Buildings whose parcel or building complex already has PV: larger buildings in that situation hardly ever add their own installation, and buildings with PV on the same parcel installed less often in the validation years (1 or 2 dwellings: about a third as often; other residential buildings: somewhat less often).")
         # Save the current filters as a named view; it becomes the chosen view on the next run (through the sticky store). A saved view can be
-        # deleted again; the list then returns to "Best leads".
-        with g6.popover("Save", icon=":material/bookmark:", width="stretch"):
+        # deleted again; the list then returns to "Best leads". A saved view reopens the list of buildings without PV with its filters, so
+        # it cannot be saved from "Has PV, room to expand" (it would come back as a different list); the button is greyed out and says why.
+        with g6.popover("Save", icon=":material/bookmark:", width="stretch", disabled=with_pv,
+                        help="Only for buildings without PV: a saved view always reopens the list of buildings without PV, not this one." if with_pv else None):
             name = st.text_input("Save these filters as a view", placeholder="e.g. Oil-heated houses in Uster")
-            if st.button("Save view", disabled=not name.strip() or name.strip() in VIEWS, width="stretch"):
+            if st.button("Save view", disabled=with_pv or not name.strip() or name.strip() in VIEWS, width="stretch"):   # locked here too, not only by the browser
                 w["views"][name.strip()] = {k: st.session_state.get(k, v) for k, v in LEAD_DEFAULTS.items()}
                 save()
                 st.session_state["_sticky"]["l_view"] = name.strip()

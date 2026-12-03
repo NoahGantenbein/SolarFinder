@@ -11,12 +11,16 @@ Coverage, kept short so the check takes a few minutes (the full run of the proje
     - whole canton: every page, empty workspace and demo workspace, the tabs of the building page;
     - a large city (many areas) and a small municipality (areas under 300 buildings get no number): leads, map, areas;
     - the parts of decision E-054: the lead view "New PV nearby", the new builds switched on, the filters for buildings without
-      PV greyed out in the view "Has PV, room to expand" (and usable elsewhere), and the building page of a new build of the
-      current year, whose Facts tab must say where its grid operator, tariff and area come from.
+      PV and the button "Save" greyed out in the view "Has PV, room to expand" (and usable elsewhere), and the building page of a
+      new build of the current year, whose Facts tab must say where its grid operator, tariff and area come from;
+    - that "Hide listed buildings" acts in "Has PV, room to expand": the number of buildings shown, with the switch on and off,
+      against a count from the data file.
 """
 from __future__ import annotations
 
+import ast
 import json
+import re
 import sys
 import time
 from pathlib import Path
@@ -105,6 +109,20 @@ def fail(label: str, message: str) -> None:
     print("FAIL", label, "|", message)
 
 
+def popovers(node, found: dict) -> dict:
+    """The popover buttons on the page, by label: (greyed out, help). The test runner has no accessor for them, so the page's
+    tree is walked and each block asked for its type."""
+    try:
+        kind = node.proto.WhichOneof("type")
+    except (AttributeError, ValueError):   # an element, a block the runner wraps (column, tab, ...) or the root: not a popover
+        kind = None
+    if kind == "popover":
+        found[node.proto.popover.label] = (node.proto.popover.disabled, node.proto.popover.help)
+    for child in getattr(node, "children", {}).values():
+        popovers(child, found)
+    return found
+
+
 # Decision E-054. Choosing a view sets its filters through a callback; the test sets the view through the session state, which
 # skips the callback, so it sets the view's filters itself.
 NO_PV_ONLY = ("l_recent", "l_new", "l_newpv", "l_covered")   # the filters that only apply to buildings without PV
@@ -124,9 +142,52 @@ for label, values in (("view New PV nearby", {"l_view": "New PV nearby", "l_newp
         fail(f"canton leads/{label}", f"filters for buildings without PV should be {'greyed out' if greyed else 'usable'}")
     elif greyed and not all("Only for buildings without PV" in (t.help or "") for t in toggles.values()):
         fail(f"canton leads/{label}", "a greyed-out filter does not say why")
+    # A saved view reopens the list of buildings without PV, so "Save" is greyed out in "Has PV, room to expand" as well.
+    save = popovers(at.main, {}).get("Save")
+    if save is None:
+        fail(f"canton leads/{label}", "the button Save was not found")
+    elif save[0] != greyed:
+        fail(f"canton leads/{label}", f"the button Save should be {'greyed out' if greyed else 'usable'}")
+    elif greyed and "Only for buildings without PV" not in save[1]:
+        fail(f"canton leads/{label}", "the greyed-out button Save does not say why")
+
+# "Hide listed buildings" must act in "Has PV, room to expand" too. The number of buildings the view shows, with the switch on and
+# off, against a count from the data file by the rule of that view: PV, at least 10 kWp of unused roof, roof data not above
+# ROOF_FACTOR times the footprint (read from app.py); listed buildings are left out only with the switch on.
+data = ROOT / "data" / "solarfinder.parquet"
+
+
+def constant(name: str):
+    """A constant of app.py that is a plain literal, with or without a type annotation, read without running the app; None if
+    there is none."""
+    for node in ast.parse((ROOT / "app.py").read_text(encoding="utf-8")).body:
+        target = node.targets[0] if isinstance(node, ast.Assign) and len(node.targets) == 1 else getattr(node, "target", None)
+        if isinstance(target, ast.Name) and target.id == name and getattr(node, "value", None) is not None:
+            try:
+                return ast.literal_eval(node.value)
+            except ValueError:
+                return None
+    return None
+
+
+roof_factor = constant("ROOF_FACTOR")
+if not isinstance(roof_factor, (int, float)):
+    fail("canton leads/view Has PV", "ROOF_FACTOR in app.py is not a plain number; the count from the data file needs it")
+else:
+    pv = pq.read_table(data, columns=["stage", "expansion_kwp", "roof_to_footprint", "protected", "protected_location"]).to_pandas()
+    pv = pv[(pv["stage"] == "has_pv") & (pv["expansion_kwp"] >= 10) & ~(pv["roof_to_footprint"].astype("float64") > roof_factor)]
+    listed = (pv["protected"].fillna(False).astype(bool) | pv["protected_location"].fillna(False).astype(bool)).to_numpy()
+    for hide in (True, False):
+        at.session_state["l_listed"] = hide
+        run(at, f"canton leads/view Has PV, hide listed={hide}")
+        shown = [m.group(1) for h in at.get("html") if (m := re.search(r"<div class='l'>Buildings</div><div class='v'[^>]*>([0-9']+)<", str(h.value)))]
+        wanted = f"{int((~listed).sum()) if hide else len(listed):,}".replace(",", "'")
+        if not shown:
+            fail(f"canton leads/view Has PV, hide listed={hide}", "the key figure Buildings was not found")
+        elif shown != [wanted]:
+            fail(f"canton leads/view Has PV, hide listed={hide}", f"the view shows {', '.join(shown)} buildings, the data file gives {wanted}")
 
 # The building page of a new build of the current year (its building number is not printed).
-data = ROOT / "data" / "solarfinder.parquet"
 year = json.loads(pq.read_schema(data).metadata[b"solarfinder"])["new_build_facts"]["year_built"]
 rows = pq.read_table(data, columns=["egid", "stage", "year_built"]).to_pandas()
 newest = rows.loc[(rows["stage"] == "no_pv") & (rows["year_built"] == year), "egid"]
