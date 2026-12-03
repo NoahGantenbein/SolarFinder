@@ -3,7 +3,8 @@
 What it does
     Sales sees which residential buildings without solar panels are most likely to install a first PV system within the next
     12 months: leads, map, building page, customers, pipeline and calendar. Marketing sees where a campaign is worth it: areas,
-    audiences and campaigns. The page "Model & data" says how good the ranking is, how to read it and where its limits are.
+    audiences and campaigns. How good the ranking is, and its limits, is shown in notebook 04 and the project documentation,
+    not in the app (decision E-050).
 
 How it works
     The app runs no model. Notebook 03 fits the model, ranks every residential building and writes the results into one data
@@ -36,7 +37,6 @@ Structure of this file (sections are marked by a line "# ---- name")
     Home               one dashboard for sales, one for marketing, each with tiles to choose
     Sales              leads, map, building, customers, pipeline, calendar
     Marketing          areas, audiences, campaigns
-    Model & data       how good the ranking is, how to read it, data and limits
     shell              page setup, loading, sidebar (territory, search, navigation, workspace), then the chosen page runs
 
 Version
@@ -86,13 +86,11 @@ REQUIRED_COLUMNS = (
     "r01", "r02", "r03", "r04", "r05", "r06", "r07", "r08", "r09", "ha_id", "ha_lon", "ha_lat", "year_estimated", "hp_recent", "pv_in_complex",
     "roof_shared", "protected_location", "tariff_change_1y_pct", "tariff_change_3y_pct", "pv_on_parcel")
 REQUIRED_META = (
-    "area_model", "area_outlines", "area_ranges", "election", "evaluation", "expected_canton", "facts_as_of", "final_test",
-    "gain_curves", "gain_curves_established", "generated", "has_reasons", "heating_groups", "hp_recent_rule", "installed_since_reference_date",
-    "kwp_per_m2", "learned_on", "level", "level_actual_to_expected", "level_check_2025", "lift_by_segment", "lift_by_segment_established", "looks",
-    "main_measure_established_validation", "model", "model_features", "model_text", "municipality_outlines", "new_build_years",
-    "outcome_year", "parcel", "performance", "planned_by_area", "pv_register_as_of", "rates", "rates_expected_year", "rates_range_years",
-    "reason_levels", "reasons_compared_with", "reference_date", "removed_demolished", "reporting_delay", "schema", "segments", "tariff",
-    "test_years", "test_years_by_segment", "themes", "top_of_list", "typical_kwp", "typical_kwp_year")
+    "area_model", "area_outlines", "area_ranges", "election", "facts_as_of", "final_test", "has_reasons", "heating_groups", "kwp_per_m2",
+    "level", "model", "municipality_outlines", "new_build_years", "outcome_year", "parcel", "planned_by_area", "pv_register_as_of", "rates",
+    "rates_expected_year", "rates_range_years", "reason_levels", "reasons_compared_with", "reference_date", "schema", "segments", "tariff",
+    "themes", "typical_kwp", "typical_kwp_year",
+)
 # The five lead strength classes, strongest first. class_of() turns a building's percentile within its building type into one of them.
 CLASSES = ["Top 1%", "Top 5%", "Top 10%", "Top 20%", "Other"]
 STRENGTHS = {"Top 1%": 0.01, "Top 5%": 0.05, "Top 10%": 0.10, "Top 20%": 0.20, "All": 1.0}   # cumulative: Top 10% contains Top 5% and Top 1%
@@ -155,8 +153,6 @@ CLASS_COLOURS = {"light": {"Top 1%": "#0d366b", "Top 5%": "#1c5cab", "Top 10%": 
                  "dark": {"Top 1%": "#cde2fb", "Top 5%": "#86b6ef", "Top 10%": "#3987e5", "Top 20%": "#1c5cab", "Other": "#898781"}}
 # Five steps of blue for maps that show "fewer" to "more" (hotspot squares, areas); steps_legend() draws the matching legend.
 RAMP = {"light": ["#86b6ef", "#5598e7", "#2a78d6", "#1c5cab", "#0d366b"], "dark": ["#1c5cab", "#3987e5", "#6da7ec", "#9ec5f4", "#cde2fb"]}
-# Three blues for up to three series side by side (years, horizons, groups of buildings), mostly on the page "Model & data".
-YEAR_COLOURS = {"light": ["#86b6ef", "#2a78d6", "#0d366b"], "dark": ["#1c5cab", "#6da7ec", "#cde2fb"]}
 # ACCENT: the blue of single-series charts, links and highlights. SUN: yellow for PV and for the chosen building. GREY: context.
 ACCENT = {"light": "#2a78d6", "dark": "#3987e5"}
 SUN = "#f2b632"
@@ -3189,7 +3185,7 @@ def page_areas() -> None:
     shared = float(t["expected"].sum())
     if len(big) and c.meta.get("area_ranges") and by_class > 0 and abs(shared / by_class - 1) > 0.05:
         st.html(f"<div class='sf-note'>Lists, the map of the whole territory and campaigns count {fmt_count(by_class)} for the same buildings. They add up the hit rate of each building's class; this page shares out the canton's number "
-                f"by the model's probabilities, the way chosen and tested for whole areas (see How to read it on Model &amp; data). For the whole canton both give the same number.</div>")
+                f"by the model's probabilities, the way chosen and tested for whole areas. For the whole canton both give the same number.</div>")
     # The area in the profile: the one clicked last if it is still shown, else the first of the ranking.
     chosen = st.session_state.get("a_area") if st.session_state.get("a_area") in set(t.index) else t.index[0]
     # Map colours: up to five equal groups by rank (quantiles); the first colour of RAMP for the lowest group, the last for the highest,
@@ -3261,7 +3257,7 @@ def page_areas() -> None:
                 hbars(shares, "party", "percent", c.theme, fmt=".1f", height=170)
                 st.html(f"<div class='sf-note'>Share of votes in {esc(place)} at the National Council election of {election['year']} (Federal Statistical Office). A fact about the municipality, useful for the tone of a campaign; "
                         "it says nothing about a single owner and is not shown at a building.</div>")
-            st.html("<div class='sf-note'>Both were tested as inputs of the model and left out (see Model & data). They describe the place and the year, not the building.</div>")
+            st.html("<div class='sf-note'>Both were tested as inputs of the model and left out. They describe the place and the year, not the building.</div>")
         # Which ready-made audiences have the highest expected rate in this area.
         with st.expander("Whom to address here"):
             found = best_audiences(part)
@@ -3651,539 +3647,6 @@ def page_campaigns() -> None:
                 st.rerun()
 
 
-# ----------------------------------------------------------------------------------------------------- Model & data
-# The page "Model & data": how good the ranking is, how to read it, and the data and its limits. The figures about the model's quality
-# come from the metadata of the data file; the app does not measure anything again. The helpers below draw the larger blocks of the
-# section "How good is it".
-def with_range(d: dict, digits: int = 2, unit: str = "×") -> str:
-    """A value with its 95 % range: '2.89× (2.62 to 3.17)'."""
-    return f"{d['value']:.{digits}f}{unit} <small>({d['low']:.{digits}f} to {d['high']:.{digits}f})</small>"
-
-
-def ahead_by(x: list | None) -> str:
-    """Model of the app minus another one, with the 95 % range of the paired difference."""
-    if not x:
-        return "–"
-    return f"{x[0]:+.2f} <small>({x[1]:+.2f} to {x[2]:+.2f})</small>" + ("" if x[1] > 0 or x[2] < 0 else "<br><small>cannot be told apart</small>")
-
-
-def top_part() -> str:
-    """The lists at the top of the ranking are counted with and without new builds; the app shows the one that matches the sidebar."""
-    return "with_new_builds" if CTX.include_new else "without_new_builds"
-
-
-def top_sentence(tl: dict, period: str) -> str:
-    """One sentence on the very top of the list: from which list length the model is provably ahead of the logistic regression and of the rule of thumb."""
-    part, app_, contacts = top_part(), "Model of the app", tl["contacts"]
-    # The table of the period and the random pick, with or without new builds.
-    rows, rnd = tl[period][part], tl["random_2025" if period == "test_2025" else "random_validation"][part]
-    me = rows[app_][str(contacts[0])]
-
-    def clause(name: str, label: str) -> str:
-        """Half a sentence on one other model: at which list lengths the model of the app is provably ahead of it."""
-        # List lengths at which the lower end of the 95 % range of the difference is above 0 (v22_minus: [difference, low, high], model of the
-        # app minus this one).
-        won = [n for n in contacts if (rows.get(name, {}).get(str(n), {}).get("v22_minus") or [0, 0, 0])[1] > 0]
-        if not won:
-            return f"against {label} no difference can be proven at any list length from {fmt_int(contacts[0])} to {fmt_int(contacts[-1])}"
-        # Ahead at every length from the first one on, or only at some lengths.
-        if won == contacts[contacts.index(won[0]):]:
-            return f"against {label} the model is provably ahead from {fmt_int(won[0])} contacts on"
-        return f"against {label} the model is provably ahead only at {', '.join(fmt_int(n) for n in won)} contacts"
-    first = clause("Logistic regression", "the logistic regression")
-    return (f"At the very top, among the first {fmt_int(contacts[0])} buildings of the canton, the model found {fmt_count(me['value'])} installers ({fmt_count(me['low'], me['value'])} to {fmt_count(me['high'], me['value'])}), "
-            f"a random pick about {fmt_count(rnd[str(contacts[0])])}. {first[0].upper() + first[1:]}; {clause('Rule of thumb', 'the rule of thumb')}.")
-
-
-def model_final_test(ft: dict) -> None:
-    """The final test on the year that stayed locked until the model was fixed, with 95 % ranges from drawing whole areas."""
-    c, m = CTX, CTX.meta
-    seg_a, seg_b = m["segments"]
-    years = sorted(m["lift_by_segment"])
-    # Mean of a dict {year: value} over its years.
-    mean = lambda d: float(np.mean(list(d.values())))  # noqa: E731
-    y, delay = ft["outcome_year"], m.get("reporting_delay") or {}
-    ev, tl, lc, looks = m.get("evaluation"), m.get("top_of_list"), m.get("level_check_2025") or {}, m.get("looks") or {}
-    # The row of the top 5 % of one list of all residential buildings.
-    top5 = next(x for x in ft["cuts"] if x["group"] == "All residential buildings" and x["top_percent"] == 5)
-    with st.container(border=True):
-        section(f"The final test: the ranking of 31 Dec {ft['reference_date'][:4]} against the installations of {y}",
-                f"first run on {fmt_date(ft['run_on'])}" + (f" · ranges: 95 % of {fmt_int(ev['draws'])} draws of whole areas" if ev else ""))
-        left, right = st.columns([1.2, 1], gap="medium")
-        est, lv = m.get("lift_by_segment_established"), m.get("level_actual_to_expected") or {}
-        with left:
-            # Left: the validation years against the final test, from the evaluation block of the data file.
-            if ev:
-                app_ = ev["order"][0]
-                v_, t_ = ev["validation"]["models"][app_], ev["test_2025"]["models"][app_]
-                table = [("Lift in the top 5 % of one list of all buildings (the course measure)", with_range(v_["lift_top5_all"]), f"<b>{with_range(t_['lift_top5_all'])}</b>"),
-                         ("The same, model one year old", "not measured", with_range(t_["lift_top5_all_one_year_old"])),
-                         ("Mean of the lifts within both building types", with_range(v_["h"]), with_range(t_["h"])),
-                         ("The same, model one year old", with_range(v_["h_one_year_old"]), with_range(t_["h_one_year_old"])),
-                         (f"Lift by type: {seg_a} · {seg_b}", f"{mean({k: m['lift_by_segment'][k][seg_a] for k in years}):.2f}× · {mean({k: m['lift_by_segment'][k][seg_b] for k in years}):.2f}×", f"{ft['lift_by_segment'][seg_a]:.2f}× · {ft['lift_by_segment'][seg_b]:.2f}×"),
-                         ("Mean of both types, new builds left out", f"{m['main_measure_established_validation']:.2f}×" if m.get("main_measure_established_validation") else (f"{mean({k: mean(est[k]) for k in years}):.2f}×" if est else "–"), f"{ft['main_measure_established']:.2f}×"),
-                         ("Lift in the top 1 % · 10 % · 20 % of all buildings", "–", f"{t_['lift_1']:.2f}× · {t_['lift_10']:.2f}× · {t_['lift_20']:.2f}×"),
-                         ("AUC", " · ".join(f"{v_['auc_by_year'][k]:.2f}" for k in sorted(v_["auc_by_year"])), f"{t_['auc']:.2f}"),
-                         ("Installed per 100 in the top 5 % of all buildings", "–", f"{top5['per_100']:.1f} (all buildings: {ft['base_rate_per_100']:.1f})"),
-                         ("Share of the newly installed kWp in the top 5 %", "–", f"{100 * ft['share_of_new_kwp_in_top5']:.1f} %"),
-                         ("Installed ÷ expected: model probabilities scaled to the level of the year before", " · ".join(f"{lv[k]:.2f}" for k in sorted(lv)) if lv else "–", f"{ft['actual_to_expected']['all']:.2f}"),
-                         ("Installed ÷ expected: hit rate of each class in the year before (the app's method)", "–", f"{lc['ratio']:.2f}" if lc else "–")]
-                vy = ev["validation"]["years"]
-                st.html(f"<table class='sf-table'><tr><th></th><th>Validation {vy[0]} to {vy[-1]}</th><th>Final test {y}</th></tr>" + "".join(f"<tr><td>{a_}</td><td>{b_}</td><td>{c_}</td></tr>" for a_, b_, c_ in table) + "</table>")
-        with right:
-            # How much the market fell: installations of the final-test year (without demolished buildings) against the year before.
-            fell = 100 * (1 - ft["installed_without_demolished"] / m["test_years"][str(y - 1)]["installed"])
-            # Right: the main points of the final test in sentences.
-            points = []
-            if ev:
-                t_ = ev["test_2025"]["models"]
-                me, rule = t_[ev["order"][0]]["lift_top5_all"]["value"], t_["Rule of thumb"]["lift_top5_all"]["value"]
-                old = t_[ev["order"][0]]["lift_top5_all_one_year_old"]
-                points.append(f"In one list of all {fmt_int(ft['buildings'])} residential buildings without PV, the best-ranked 5 % ({fmt_int(top5['contacted'])}) installed <b>{me:.1f} times as often as the average</b> "
-                              f"({top5['per_100']:.1f} against {ft['base_rate_per_100']:.1f} in 100) and <b>{me / rule:.1f} times as often as the top 5 % of the rule of thumb</b> of the proposal.")
-                if tl:
-                    points.append(top_sentence(tl, "test_2025"))
-                points.append(f"In use the list is up to a year old. A model one year old reached {old['value']:.2f}× ({old['low']:.2f} to {old['high']:.2f}): that is the figure to expect, not the fresh one.")
-                uses = looks.get("uses_of_2025") or []
-                points.append(f"The installations of {y} stayed locked until the model was fixed. They were opened " + (" and ".join(f"on {fmt_date(u['date'])} ({u['what']})" for u in uses) if uses else "once") + "; the model was not changed after either.")
-            points.append(f"The ranking in this app comes from the same recipe, fitted once more on {m.get('learned_on', 'one more year')}. Its quality is taken from this test and is not measured again.")
-            if lc:
-                points.append(f"The level was off. The app's own method (the hit rate of each class in {lc['rates_year']}) expected {fmt_int(lc['expected'])} first installations; {fmt_int(lc['installed'])} came, {lc['ratio']:.2f} for each one expected. "
-                              f"The market fell by {fell:.0f} %; the order of the classes held.")
-            else:
-                points.append(f"The level was off: {ft['actual_to_expected']['all']:.2f} installed for each one expected. The market fell by {fell:.0f} %, which explains most of the gap. The order held.")
-            if delay.get("share_registered_2025"):
-                points.append(f"The register of {y} is still filling up (about {100 * delay['share_registered_2025']:.0f} % complete, an estimate), so the true hit rates are a little higher than counted here.")
-            st.html("".join(f"<div class='sf-point'><b>›</b><div>{x}</div></div>" for x in points))
-        # Below: installed per 100 buildings in the top 1, 5, 10 and 20 % of all buildings and of each building type, dashed the average of all
-        # buildings; next to it the top of the list (model_top_of_list).
-        left, right = st.columns([1.2, 1], gap="medium")
-        with left:
-            groups = ["All residential buildings", seg_a, seg_b]
-            data = pd.DataFrame([{"list": f"Top {x['top_percent']} %", "buildings": x["group"], "per 100": x["per_100"], "installed": x["hits"], "contacted": x["contacted"]} for x in ft["cuts"]])
-            base = alt.Chart(data).encode(x=alt.X("list:N", sort=[f"Top {k} %" for k in (1, 5, 10, 20)], title=None, axis=alt.Axis(labelAngle=0)), xOffset=alt.XOffset("buildings:N", sort=groups), y=alt.Y("per 100:Q", title=f"Installed in {y} per 100 buildings"),
-                                          tooltip=["buildings:N", "list:N", alt.Tooltip("per 100:Q", format=".1f"), alt.Tooltip("installed:Q", format=",.0f"), alt.Tooltip("contacted:Q", format=",.0f", title="buildings in the list")])
-            bars = base.mark_bar(cornerRadiusEnd=3).encode(color=alt.Color("buildings:N", sort=groups, scale=alt.Scale(domain=groups, range=YEAR_COLOURS[c.theme]), legend=alt.Legend(orient="top", title=None)))
-            rule_ = alt.Chart(pd.DataFrame({"at": [ft["base_rate_per_100"]]})).mark_rule(color=GREY, strokeDash=[4, 3], strokeWidth=1.5).encode(y="at:Q")
-            chart(bars + base.mark_text(dy=-7, fontSize=10).encode(text=alt.Text("per 100:Q", format=".1f")) + rule_, 260)
-            st.html(f"<div class='sf-note'>Dashed: all buildings ({ft['base_rate_per_100']:.1f} in 100). The top 5 % of a building type are taken within that type.</div>")
-        with right:
-            if tl:
-                model_top_of_list(tl, y)
-
-
-def model_top_of_list(tl: dict, y: int) -> None:
-    """Installers among the first 100 to 2'000 buildings of one list of the canton: model, logistic regression, rule of thumb and a random pick."""
-    part = top_part()
-    period = st.segmented_control("Period", [f"Final test {y}", "Validation, mean per year"], key=sticky("mo_top_period", f"Final test {y}"), label_visibility="collapsed") or f"Final test {y}"
-    key_ = "test_2025" if period.startswith("Final") else "validation"
-    # The chosen period, with or without new builds as set in the sidebar.
-    rows, rnd = tl[key_][part], tl["random_2025" if key_ == "test_2025" else "random_validation"][part]
-    names = [n for n in ("Model of the app", "Logistic regression", "Rule of thumb") if n in rows]
-    # A cell: the number of installers and, in small type, its 95 % range.
-    cell = lambda d: f"{fmt_count(d['value'])}<br><small>{fmt_count(d['low'], d['value'])}–{fmt_count(d['high'], d['value'])}</small>"  # noqa: E731
-    st.html("<table class='sf-table'><tr><th>Installers among the first …</th>" + "".join(f"<th>{fmt_int(n)}</th>" for n in tl["contacts"]) + "</tr>" +
-            "".join(f"<tr><td>{n}</td>" + "".join(f"<td>{cell(rows[n][str(k)])}</td>" for k in tl["contacts"]) + "</tr>" for n in names) +
-            "<tr><td>Random pick</td>" + "".join(f"<td>{fmt_count(rnd[str(k)])}</td>" for k in tl["contacts"]) + "</tr></table>")
-    st.html(f"<div class='sf-note' style='margin-top:6px'>One list of the whole canton with both building types together, {'new builds included' if CTX.include_new else 'new builds left out'} as set in the sidebar. The lead list ranks within each building type, so its first 100 are not the same buildings. Small: 95 % range. "
-            + top_sentence(tl, key_) + "</div>")
-
-
-def model_benchmarks(ev: dict) -> None:
-    """The model of the app against simpler rules and models, with paired 95 % ranges."""
-    order, desc = ev["order"], ev["descriptions"]
-    v_, t_, y, vy = ev["validation"]["models"], ev["test_2025"]["models"], ev["test_2025"]["outcome_year"], ev["validation"]["years"]
-    with st.container(border=True):
-        section("Against simpler rules and models", f"lift in the top 5 % against a random pick · 95 % ranges from {fmt_int(ev['draws'])} draws of the {ev['areas_drawn']} areas")
-        st.html(f"<table class='sf-table'><tr><th></th><th>One list of all buildings, validation {vy[0]} to {vy[-1]}</th><th>The same, final test {y}</th><th>Model of the app ahead by</th>"
-                f"<th>Mean within both building types, {y}</th><th>Model of the app ahead by</th><th>AUC {y}</th></tr>" +
-                "".join(f"<tr><td><b>{n}</b><br><small>{desc[n]}</small></td><td>{with_range(v_[n]['lift_top5_all'])}</td><td>{with_range(t_[n]['lift_top5_all'])}</td><td>{ahead_by(t_[n]['lift_top5_all'].get('v22_minus'))}</td>"
-                        f"<td>{with_range(t_[n]['h'])}</td><td>{ahead_by(t_[n]['h'].get('v22_minus'))}</td><td>{t_[n]['auc']:.2f}</td></tr>" for n in order) + "</table>")
-        # The figures the note below talks about.
-        app_, lr, two, tree, rule = (t_[n] for n in (order[0], "Logistic regression", "Two-feature rule", "Decision tree", "Rule of thumb"))
-        d_all, d_h = lr["lift_top5_all"]["v22_minus"], lr["h"]["v22_minus"]
-        # single_feature_validation: per validation year, the name of the strongest single feature; the note groups the years by part of the name.
-        single = ev.get("single_feature_validation") or {}
-        st.html("<div class='sf-note' style='margin-top:8px'>"
-                f"The logistic regression comes closest. In one list of all buildings the model of the app is ahead by {d_all[0]:.2f} ({d_all[1]:.2f} to {d_all[2]:.2f}); within the building types the difference is {d_h[0]:+.2f} ({d_h[1]:+.2f} to {d_h[2]:+.2f})"
-                + (", which cannot be told apart" if d_h[1] <= 0 <= d_h[2] else "") + ". The advantage lies in the one list of all buildings, not within the types. "
-                f"Two facts already go a long way: the two-feature rule reaches {two['lift_top5_all']['value']:.2f}×, the decision tree of the course {tree['lift_top5_all']['value']:.2f}×. The rule of thumb of the proposal is the weakest ({rule['lift_top5_all']['value']:.2f}×). "
-                + (f"The strongest single feature was the share of buildings with PV in the hectare in {' and '.join(k for k, v in sorted(single.items()) if 'anteil' in v)}, the zone of the building in {' and '.join([k for k, v in sorted(single.items()) if 'zone' in v] + [str(y)])}. " if single else "")
-                + "Ranges: whole areas are drawn with replacement, because installations cluster in space; drawing single buildings would make them too narrow. "
-                f"The two-feature rule was picked after looking at the data, which flatters it; the strength of the logistic regression (C = {ev.get('logistic_c', 1):g}) was chosen by grid search over the validation years.</div>")
-
-
-def model_areas(am: dict, ar: dict | None) -> None:
-    """How the number per area is made: eight ways compared, and the range per area by size."""
-    # Validation years from the evaluation block, else 2022 to 2024.
-    vy = (CTX.meta.get("evaluation") or {}).get("validation", {}).get("years", [2022, 2023, 2024])
-    order = list(am["validation"])
-    with st.container(border=True):
-        section("Areas: how the number per area is made", "share of the first installations that fell in other areas than forecast · lower is better")
-        left, right = st.columns([1.4, 1], gap="medium")
-        with left:
-            pct = lambda d: f"{100 * d['misplaced']:.1f} % <small>({100 * d['low']:.1f} to {100 * d['high']:.1f})</small>"  # noqa: E731
-            st.html(f"<table class='sf-table'><tr><th>Way to forecast</th><th>Misplaced, validation {vy[0]} to {vy[-1]}</th><th>Misplaced, {CTX.meta['evaluation']['test_2025']['outcome_year'] if CTX.meta.get('evaluation') else 2025}</th><th>Top fifth of the areas, lift {CTX.meta['evaluation']['test_2025']['outcome_year'] if CTX.meta.get('evaluation') else 2025}</th></tr>" +
-                    "".join(f"<tr><td>{'<b>' + n + '</b> · used in the app' if i == 0 else n}</td><td>{pct(am['validation'][n])}</td><td>{pct(am['test_2025'][n])}</td><td>{am['test_2025'][n]['lift_top_fifth']:.2f}×</td></tr>" for i, n in enumerate(order)) + "</table>")
-        with right:
-            if ar:
-                # The data file names the size classes in German; this maps them to English for the check of 2025.
-                label = {"unter 300": "under 300", "300 bis 999": "300 to 999", "1'000 bis 2'999": "1'000 to 2'999", "ab 3'000": "3'000 and more"}
-                rows_ = "".join(f"<tr><td>{(fmt_int(b['from']) + ' to ' + fmt_int(b['to'])) if b['to'] else fmt_int(b['from']) + ' and more'}</td><td>{b['low']:.2f} to {b['high']:.2f} times</td><td>{100 * b['inside']:.0f} %</td></tr>" for b in ar["classes"])
-                st.html(f"<table class='sf-table'><tr><th>Buildings in the area</th><th>Range around the expected number</th><th>Inside, {ar['years'][0] + 1} to {ar['years'][-1] + 1}</th></tr>{rows_}"
-                        f"<tr><td>under {fmt_int(ar['too_small_below'])}</td><td colspan='2'>no number: {100 * ar['under_300']['share_without_installation']:.0f} % of them had no installation at all in a year</td></tr></table>")
-                chk = " · ".join(f"{label.get(x['class'], x['class'])}: {x['ratio']:.2f}" for x in ar.get("check_2025", []))
-                st.html(f"<div class='sf-note' style='margin-top:6px'>The range is the 10th to 90th percentile of installed ÷ expected in areas of this size, measured in {ar['years'][0] + 1} to {ar['years'][-1] + 1}; "
-                        f"the app widens it by the spread of the market level. In 2025, installed ÷ expected by size: {chk}.</div>")
-        # The note: whether the app's way was clearly ahead of the simple figures in the validation years (lower end of the difference above
-        # 0 for each), and how many other ways came within the uncertainty in 2025.
-        m_ = am["test_2025"][order[0]]
-        simple = [n for n in ("Share of buildings with PV", "Rate of the year before", "Rate of the last three years") if n in am["validation"]]
-        clearly = bool(simple) and all((am["validation"][n].get("minus_model") or [0, 0, 0])[1] > 0 for n in simple)
-        close = [n for n in order[1:] if (am["test_2025"][n].get("minus_model") or [0, 0, 1])[1] <= 0]
-        st.html(f"<div class='sf-note' style='margin-top:8px'>The app shares the expected number of the canton out to the areas by the sum of the model's probabilities (first row). In the validation years it misplaced the fewest installations"
-                + (", clearly fewer than simple figures such as the share of buildings with PV or last year's rate" if clearly else "") + ". "
-                f"In 2025 it was again lowest ({100 * m_['misplaced']:.1f} %), but {len(close)} of the {len(order) - 1} other ways came within the uncertainty. "
-                "For ranking whole areas, simple figures do almost as well; the model is built to order buildings.</div>")
-
-
-def model_payoff() -> None:
-    """The course's 'expected value of models': profit by length of the list, with example figures the user replaces with their own (not measured; open point OP-97 of the project)."""
-    c = CTX
-    # The ranked buildings of the territory, best first (the order of CTX.pool).
-    pool = c.pool[c.pool["pct"].notna()] if "pct" in c.pool.columns else c.pool
-    with st.container(border=True):
-        section("Does a contact pay?", f"expected value of the list, as in the course · {c.territory_name}, best-ranked first")
-        if len(pool) < 10:
-            st.html("<div class='sf-note'>Too few ranked buildings in this territory.</div>")
-            return
-        a, b, d_ = st.columns(3)
-        value = a.number_input("Contribution per installation won (CHF)", min_value=0, step=250, key=sticky("mo_ev_value", 3000), help="Example value, not measured: what one installation earns you after its own costs. Set your own.")
-        won = b.number_input("Share of likely installers you win (%)", min_value=0, max_value=100, step=5, key=sticky("mo_ev_won", 20), help="Example value, not measured: of the owners who install, how many buy from you.")
-        cost = d_.number_input("Cost per contact (CHF)", min_value=0.0, step=1.0, key=sticky("mo_ev_cost", 15.0), help="Example value, not measured: letter, call or visit.")
-        # Expected profit of each contact = hit rate × share won × contribution − cost, summed down the list.
-        # e.g. rate 0.05, 20 % won, CHF 3'000 -> CHF 30 expected contribution, minus CHF 15 -> CHF 15.
-        gain = np.nan_to_num(pool["rate"].to_numpy(dtype="float64")) * float(value) * float(won) / 100 - float(cost)
-        profit = np.cumsum(gain)
-        n = len(pool)
-        # A random pick: every contact has the average hit rate.
-        flat = float(np.nanmean(pool["rate"].to_numpy(dtype="float64"))) * float(value) * float(won) / 100 - float(cost)
-        # The list length with the highest cumulative profit (0 if no length makes a profit); the chart shows the curve around it.
-        best = int(np.argmax(profit)) + 1 if profit.max() > 0 else 0
-        upto = int(min(n, max(int(2.5 * best), 2000)))   # the part of the curve around the best length, not the whole territory
-        idx = np.unique(np.linspace(1, upto, 200).astype(int))
-        data = pd.concat([pd.DataFrame({"contacts": idx, "profit": profit[idx - 1], "pick": "Best-ranked first"}), pd.DataFrame({"contacts": idx, "profit": idx * flat, "pick": "Random pick"})])
-        lines = alt.Chart(data).mark_line(strokeWidth=2).encode(x=alt.X("contacts:Q", title="Contacts"), y=alt.Y("profit:Q", title="Expected profit (CHF)"),
-                                                                 strokeDash=alt.StrokeDash("pick:N", legend=None, scale=alt.Scale(domain=["Best-ranked first", "Random pick"], range=[[1, 0], [4, 3]])),
-                                                                 color=alt.Color("pick:N", scale=alt.Scale(domain=["Best-ranked first", "Random pick"], range=[ACCENT[c.theme], GREY]), legend=alt.Legend(orient="top", title=None)),
-                                                                 tooltip=["pick:N", alt.Tooltip("contacts:Q", format=",.0f"), alt.Tooltip("profit:Q", format=",.0f")])
-        zero = alt.Chart(pd.DataFrame({"at": [0.0]})).mark_rule(color=GREY, strokeWidth=1).encode(y="at:Q")
-        layers = lines + zero
-        if best:
-            layers += alt.Chart(pd.DataFrame({"contacts": [best], "profit": [float(profit[best - 1])], "label": ["most profit"]})).mark_point(size=120, filled=True, color=SUN, stroke=TOKENS[c.theme]["card"], strokeWidth=2).encode(x="contacts:Q", y="profit:Q", tooltip=["label:N"])
-        chart(layers, 260)
-        # A contact pays when its hit rate exceeds cost ÷ (share won × contribution); e.g. 15 ÷ (0.2 × 3'000) = 2.5 in 100.
-        threshold = 100 * float(cost) / max(1e-9, float(value) * float(won) / 100)
-        if best:
-            text = (f"With these figures a contact pays when its hit rate is above {threshold:.1f} in 100. The expected profit is highest after the best-ranked {fmt_int(best)} buildings: "
-                    f"CHF {fmt_int(profit[best - 1])}; a random pick of the same size would " + (f"make CHF {fmt_int(best * flat)}." if best * flat >= 0 else f"lose CHF {fmt_int(-best * flat)}."))
-        else:
-            text = "With these figures no contact pays: the expected contribution of even the best-ranked building does not exceed the cost of a contact."
-        st.html(f"<div class='sf-note' style='margin-top:6px'>{text} Expected profit = hit rate × share won × contribution − cost, summed down the list. "
-                "The three figures are examples to replace with your own, not measured; the hit rates are those of the expected numbers, which assume the next year is like the last. "
-                "The model does not say whether a contact changes an owner's mind.</div>")
-
-
-def model_looks(looks: dict) -> None:
-    """How often configurations were compared on the same years, and how often the locked year was opened."""
-    with st.container(border=True):
-        section("How often we looked", "the more configurations are compared on the same years, the more the best one is flattered by chance")
-        uses = looks.get("uses_of_2025") or []
-        facts([("Compared in versions 1 to 3", fmt_int(looks["versions_1_to_3_configurations"]), "configurations on the same three validation years"),
-               ("Compared in version 4", fmt_int(looks["version_4_configurations"]), f"configurations in {fmt_int(looks['version_4_runs'])} runs, plan frozen before the first"),
-               ("The locked year opened", str(len(uses)), " · ".join(fmt_date(u["date"]) for u in uses))])
-        by = looks.get("version_4_by_round") or {}
-        st.html("<div class='sf-note' style='margin-top:6px'>Version 4 by round: " + ", ".join(f"{'areas' if k == 'M' else 'round ' + k}: {v}" for k, v in by.items()) + ". "
-                "That is why the figure to quote is the final test on a year that stayed locked, not the best validation result. "
-                + " ".join(f"On {fmt_date(u['date'])}: {u['what']}." for u in uses) + " The model of the app was not changed after either.</div>")
-
-
-def page_model() -> None:
-    """Page "Model & data" in three sections: "How good is it", "How to read it" and "Data and limits"."""
-    c, m = CTX, CTX.meta
-    head("Model & data", "How well the ranking finds future installers, how to read it, and where the data come from.")
-    tab = st.segmented_control("Section", ["How good is it", "How to read it", "Data and limits"], key=sticky("mo_tab", "How good is it"), required=True, label_visibility="collapsed")
-    seg_a, seg_b = m["segments"]
-    years = sorted(m["lift_by_segment"])
-    mean = lambda d: float(np.mean(list(d.values())))  # noqa: E731
-    # Section "How good is it": key figures, final test, benchmarks, gain curves, lift by type, hit rates over three years, hits and misses,
-    # expected value, the level of the expected numbers, areas, and how often configurations were compared.
-    if tab == "How good is it":
-        # Lifts and gain curves with or without new builds, as set in the sidebar.
-        part = "" if c.include_new else "_established"
-        lifts, curves = m["lift_by_segment" + part], m["gain_curves" + part]
-        scope = "all buildings" if c.include_new else "new builds left out"
-        ft, ev = m["final_test"], m["evaluation"]
-        t_, v_ = ev["test_2025"]["models"], ev["validation"]["models"]
-        me, old, val, rule = t_[ev["order"][0]]["lift_top5_all"], t_[ev["order"][0]]["lift_top5_all_one_year_old"], v_[ev["order"][0]]["lift_top5_all"], t_["Rule of thumb"]["lift_top5_all"]["value"]
-        vy = ev["validation"]["years"]
-        # Four key figures: the final test, against the rule of thumb of the proposal, the model one year old, and the validation years.
-        kpis([(f"Final test {ft['outcome_year']}", f"{me['value']:.1f}×", f"top 5 % of one list of all buildings against a random pick · range {me['low']:.1f} to {me['high']:.1f} · data locked until the model was fixed", "model"),
-              ("Against the rule of thumb", f"{me['value'] / rule:.1f}×", f"the rule of the proposal reaches {rule:.2f}× a random pick in its top 5 %", "model"),
-              ("The same, model one year old", f"{old['value']:.1f}×", f"range {old['low']:.1f} to {old['high']:.1f} · the age the list has in use", "model"),
-              (f"Validation {vy[0]} to {vy[-1]}", f"{val['value']:.1f}×", f"range {val['low']:.1f} to {val['high']:.1f} · used to choose the model", "model")])
-        model_final_test(ft)
-        model_benchmarks(ev)
-        # Gain curve: the share of future installers among the best-ranked x %, one line per validation year; the diagonal is a random pick.
-        # Next to it: the lift in the top 5 % per building type and year.
-        left, right = st.columns(2, gap="medium")
-        with left, st.container(border=True):
-            section("Share of future installers found", "validation years" if ft else "")
-            which = st.segmented_control("Buildings", list(curves), default=list(curves)[0], key="p_seg", label_visibility="collapsed") or list(curves)[0]
-            data = pd.concat([pd.DataFrame({"contacted": np.arange(1, 101), "found": 100 * np.array(v), "year": y}) for y, v in curves[which].items()])
-            lines = alt.Chart(data).mark_line(strokeWidth=2).encode(x=alt.X("contacted:Q", title="Best-ranked buildings contacted (%)"), y=alt.Y("found:Q", title="Future installers among them (%)"),
-                                                                   color=alt.Color("year:N", scale=alt.Scale(domain=years, range=YEAR_COLOURS[c.theme]), legend=alt.Legend(orient="top", title="Outcome year")), tooltip=["year:N", "contacted:Q", alt.Tooltip("found:Q", format=".1f")])
-            diagonal = alt.Chart(pd.DataFrame({"contacted": [0, 100], "found": [0, 100]})).mark_line(color=GREY, strokeDash=[4, 3], strokeWidth=1.5).encode(x="contacted:Q", y="found:Q")
-            chart(diagonal + lines, 300)
-            st.html(f"<div class='sf-note'>Dashed: a random pick. Shown: {scope}.</div>")
-        with right, st.container(border=True):
-            section("Lift by building type and year", "top 5 % against a random pick" + (" · validation years" if ft else ""))
-            counts = m.get("test_years_by_segment", {})
-            data = pd.DataFrame([{"year": y, "type": s, "lift": lifts[y][s], "installations": counts.get(y, {}).get(s, {}).get("installed")} for y in years for s in (seg_a, seg_b)])
-            base = alt.Chart(data).encode(x=alt.X("year:N", title="Outcome year", axis=alt.Axis(labelAngle=0)), xOffset=alt.XOffset("type:N", sort=[seg_a, seg_b]), y=alt.Y("lift:Q", title="Lift"),
-                                          tooltip=["type:N", "year:N", alt.Tooltip("lift:Q", format=".2f"), alt.Tooltip("installations:Q", format=",.0f", title="First installations")])
-            bars = base.mark_bar(cornerRadiusEnd=3).encode(color=alt.Color("type:N", sort=[seg_a, seg_b], scale=alt.Scale(domain=[seg_a, seg_b], range=[ACCENT[c.theme], GREY]), legend=alt.Legend(orient="top", title=None)))
-            chart(bars + base.mark_text(dy=-7, fontSize=11).encode(text=alt.Text("lift:Q", format=".1f")), 300)
-            if counts:
-                st.html("<div class='sf-note'>First installations behind each bar: " + "; ".join(f"{y}: {fmt_int(counts[y][seg_a]['installed'])} and {fmt_int(counts[y][seg_b]['installed'])}" for y in years) +
-                        f" ({seg_a}, {seg_b}). The lift of larger buildings rests on few installations in the early years.</div>")
-        # Hit rates of the classes within one, two and three years of a ranking, and hits and misses of the top 5 % per year.
-        perf, level = m.get("performance"), m.get("level_actual_to_expected")
-        if perf:
-            left, right = st.columns(2, gap="medium")
-            with left, st.container(border=True):
-                section("How often a top lead installs", "first installations per 100 buildings")
-                ref = min(x["reference_year"] for x in perf["over_years"])   # the only ranking with three known years
-                horizons = {"1": "within 1 year", "2": "within 2 years", "3": "within 3 years"}
-                names = {"Top 1%": "Top 1 %", "Top 5%": "Top 5 %", "Top 10%": "Top 10 %", "Top 20%": "Top 20 %", "All": "All buildings"}
-                data = pd.DataFrame([{"lead strength": names[x["class"]], "horizon": horizons[n_], "per 100": v_} for x in perf["over_years"] if x["reference_year"] == ref for n_, v_ in x["per_100"].items()])
-                base = alt.Chart(data).encode(x=alt.X("lead strength:N", sort=list(names.values()), title=None, axis=alt.Axis(labelAngle=0)), xOffset=alt.XOffset("horizon:N", sort=list(horizons.values())), y=alt.Y("per 100:Q", title="Per 100 buildings"),
-                                              tooltip=["lead strength:N", "horizon:N", alt.Tooltip("per 100:Q", format=".1f")])
-                bars = base.mark_bar(cornerRadiusEnd=3).encode(color=alt.Color("horizon:N", sort=list(horizons.values()), scale=alt.Scale(domain=list(horizons.values()), range=YEAR_COLOURS[c.theme]), legend=alt.Legend(orient="top", title=None)))
-                chart(bars + base.mark_text(dy=-7, fontSize=10).encode(text=alt.Text("per 100:Q", format=".1f")), 300)
-                st.html(f"<div class='sf-note'>Ranking of 31 Dec {ref}, the only one with three known years. A top lead rarely installs in the first year, but about twice as often as any building, year after year: the list is early, not wrong.</div>")
-            with right, st.container(border=True):
-                section("Hits and misses in the top 5 %", "the year after each ranking, whole canton")
-                st.html("<table class='sf-table'><tr><th>Outcome year</th><th>Hits</th><th>False alarms</th><th>Missed</th><th>Precision</th><th>Recall</th></tr>" +
-                        "".join(f"<tr><td>{x['outcome_year']}</td><td>{fmt_int(x['hits'])}</td><td>{fmt_int(x['false_alarms'])}</td><td>{fmt_int(x['missed'])}</td><td>{100 * x['precision']:.1f} %</td><td>{100 * x['recall']:.1f} %</td></tr>" for x in perf["top5"] + ([{**ft["top5"], "outcome_year": f"{ft['outcome_year']} · final test"}] if ft else [])) + "</table>")
-                # The accuracy of the forecast "nobody installs" against that of the top-5-% cut shows why accuracy is not used as a measure.
-                last = perf["top5"][-1]
-                st.html("<div class='sf-note' style='margin-top:8px'>Here the top 5 % are taken within each building type, as the app ranks, without buildings demolished since. Hits: top-5-% buildings that installed. False alarms: top-5-% buildings that did not. Missed: installers outside the top 5 %. "
-                        "Precision is the share of the top 5 % that installed; recall the share of all installers that were in it.<br><br>"
-                        f"Accuracy is of no use here: only about {100 - 100 * last['accuracy_nobody']:.1f} in 100 buildings install in a year, so the forecast “nobody installs” is right for {100 * last['accuracy_nobody']:.1f} % of buildings, "
-                        f"more than the top-5-% cut ({100 * last['accuracy']:.1f} %), and finds no lead at all.</div>")
-        model_payoff()
-        # Installed ÷ expected per year: the validation years, the final test, and (marked *) the app's own method in the final-test year.
-        if level:
-            with st.container(border=True):
-                section("Where the expected numbers are off", "installed ÷ expected: 1.0 would be exact")
-                l_, r_ = st.columns([1, 1.7], gap="medium")
-                rule = alt.Chart(pd.DataFrame({"at": [1.0]})).mark_rule(color=GREY, strokeDash=[4, 3], strokeWidth=1.5)
-                lc = m.get("level_check_2025") or {}
-                if ft:
-                    level = {**level, str(ft["outcome_year"]): ft["actual_to_expected"]["all"]}
-                    if lc:
-                        level[f"{lc['outcome_year']}*"] = lc["ratio"]
-                with l_:
-                    data = pd.DataFrame({"outcome year": list(level), "ratio": list(level.values())})
-                    base = alt.Chart(data).encode(x=alt.X("outcome year:N", sort=None, title="Outcome year, whole canton", axis=alt.Axis(labelAngle=0)), y=alt.Y("ratio:Q", title=None, scale=alt.Scale(domain=[0, max(2.0, max(level.values()) * 1.15)])), tooltip=["outcome year:N", alt.Tooltip("ratio:Q", format=".2f")])
-                    chart(base.mark_bar(color=ACCENT[c.theme], cornerRadiusEnd=4, size=30) + base.mark_text(dy=-8, fontSize=11).encode(text=alt.Text("ratio:Q", format=".2f")) + rule.encode(y="at:Q"), 250)
-                    if ft:
-                        st.html(f"<div class='sf-note'>Model probabilities scaled to the level of the year before, the method of the validation and of the final test {ft['outcome_year']}."
-                                + (f" {lc['outcome_year']}*: the app's own method, the hit rate of each class in {lc['rates_year']}." if lc else "") + "</div>")
-                with r_:
-                    # How the level of the expected numbers was set: the plain rates of one year (factor 1, decision E-042) or a factor from a recent
-                    # window; how the method worked last time; and what the reporting delay says about the coming months.
-                    if m.get("level"):
-                        lv, ec, delay = m["level"], m.get("expected_canton") or {}, m.get("reporting_delay") or {}
-                        year_ = m["rates_expected_year"]
-                        points = [f"Today's expected numbers use the hit rate each lead-strength class showed in {year_}" +
-                                  (f", multiplied by {lv['factor']:.2f}. That is the level of {fmt_date(lv['window'][0])} to {fmt_date(lv['window'][1])}: the last twelve months to which the register added less than {100 * (1 - lv['threshold']):.0f} % within eight weeks. "
-                                   "Taking the last twelve fully reported months was fixed before the final test; where to draw that line was not, and the factor depends on it"
-                                   + (f" ({min(x['factor'] for x in lv['alternatives']):.2f} to {max(x['factor'] for x in lv['alternatives']):.2f})." if lv.get("alternatives") else ".") if lv["factor"] != 1 else f", by building type; {year_} is the latest complete calendar year.")]
-                        if lc:
-                            spread = {s_: [x["ratio"] for x in lc["by_class"] if x["segment"] == s_] for s_ in (seg_a, seg_b)}
-                            points.append(f"How well this worked last time: in {lc['outcome_year']} the same method, with the rates of {lc['rates_year']}, expected {fmt_int(lc['expected'])} first installations, and {fmt_int(lc['installed'])} came: "
-                                          f"{lc['ratio']:.2f} for each one expected. The ratio was similar in almost every class (" + ", ".join(f"{s_} {min(v_):.2f} to {max(v_):.2f}" for s_, v_ in spread.items() if v_) +
-                                          "): the classes stayed apart, the whole market fell.")
-                        # With factor 1: say that this departs from the plan fixed before the final test, and which thresholds would have given which factor.
-                        if lv["factor"] == 1 and lv.get("decision") and lv.get("alternatives"):
-                            readings = sorted(lv["alternatives"], key=lambda x: x["threshold"])
-                            strict, rest, same = readings[-1], readings[:-1], next((x for x in readings if x["factor"] == 1), None)
-                            start, decided = dt.date.fromisoformat(strict["window"][0]), dt.date.fromisoformat(lv["decided"])
-                            points.append("This departs from the plan. Before the final test we had fixed the level as the last twelve fully reported months. Which months count as fully reported was to follow from comparing two snapshots of the register, "
-                                          f"but no threshold was set. We first set {100 * strict['threshold']:.0f} %, before the delay was measured; it gives {strict['factor']:.2f} times the level of {year_}, because that window starts in {start:%B %Y} "
-                                          f"and reaches back into {year_ - 1}, a stronger year. "
-                                          + (f"Thresholds of {100 * rest[0]['threshold']:.0f} to {100 * rest[-1]['threshold']:.0f} % give {min(x['factor'] for x in rest):.2f} to {max(x['factor'] for x in rest):.2f}. " if rest else "")
-                                          + f"On {decided.day} {decided:%B %Y}, knowing these figures, we chose the plain year {year_}" + (f"; it equals the {100 * same['threshold']:.0f} % reading and is the lowest of these." if same else "."))
-                        # The canton's expected number, and what it would be with the rates of the other years of the range.
-                        if ec and lv["factor"] == 1:
-                            other_ = [(y_, ec[f"at_rates_{y_}"]) for y_ in sorted(ec.get("range_years") or [year_ - 1], reverse=True) if y_ != year_ and f"at_rates_{y_}" in ec]
-                            points.append(f"For the whole canton this gives {fmt_int(ec['central'])} first installations in twelve months ({fmt_int(ec['without_new_builds'])} without new builds, which the app leaves out by default). "
-                                          + (f"With the rates of {other_[0][0]} it would be {fmt_int(other_[0][1])}" + "".join(f", with those of {y_} {fmt_int(v_)}" for y_, v_ in other_[1:]) + ". " if other_ else "")
-                                          + f"The range the app shows spans the rates of these {({2: 'two', 3: 'three', 4: 'four'}).get(len(other_) + 1, len(other_) + 1)} years plus random scatter, so it extends almost only upwards.")
-                        elif ec:
-                            points.append(f"For the whole canton this gives about {fmt_int(ec['central'])} first installations in twelve months ({fmt_int(ec['without_new_builds'])} without new builds, which the app leaves out by default). With the plain rates of {year_} it would be {fmt_int(ec['at_rates_2025'])}, with those of {year_ - 1} {fmt_int(ec['at_rates_2024'])}; the range the app shows spans these.")
-                        # The reporting delay: recent months, corrected for late entries, against a year earlier; net_level estimates where the next twelve
-                        # months may land.
-                        trend = delay.get("trend")
-                        if trend:
-                            net = delay.get("net_level") or {}
-                            text = (f"Later months are still being reported. Corrected for that delay, {dt.date.fromisoformat(trend['months'][0] + '-01'):%B} to {dt.date.fromisoformat(trend['months'][1] + '-01'):%B %Y} lie about "
-                                    f"{abs(100 * trend['change']):.0f} % {'below' if trend['change'] < 0 else 'above'} the same months a year earlier (a rough estimate). ")
-                            if lv["factor"] != 1 or not delay.get("share_registered_2025"):
-                                text += "Read the expected numbers as an upper estimate."
-                            else:
-                                text += f"The year {year_} itself is about {100 * delay['share_registered_2025']:.0f} % reported, which works the other way; this, too, is an estimate from the two snapshots of the register. "
-                                if net and ec and net["factor"] < 1:
-                                    below = net["canton"] < ec["central"] - 1.645 * ec["central"] ** 0.5   # under the lower end of the range of the canton (random scatter only)
-                                    text += (f"Taken together, and if these {({2: 'two', 3: 'three', 4: 'four', 5: 'five', 6: 'six'}).get(net['months'], net['months'])} months are a guide, the coming twelve months come out about {100 * (1 - net['factor']):.0f} % below the expected numbers: "
-                                             f"{fmt_int(net['canton'])} instead of {fmt_int(ec['central'])} for the canton" + (", which is below the range the app shows." if below else "."))
-                                else:
-                                    text += "Taken together the expected numbers are still more likely too high than too low."
-                            points.append(text)
-                        st.html("".join(f"<div class='sf-point'><b>›</b><div>{x}</div></div>" for x in points))
-                st.html("<div class='sf-note'>The market nearly doubled from 2022 to 2023, stood still in 2024 and fell in 2025: last year's level says little about the next, which is why expected numbers carry a range. "
-                        "The order of the list comes from the model, the expected number from the hit rate of each lead-strength class; for groups picked by heating or building period it can be off by a third or more.</div>")
-        # How the number per area is made, and how often configurations were compared.
-        if m.get("area_model"):
-            model_areas(m["area_model"], m.get("area_ranges"))
-        if m.get("looks"):
-            model_looks(m["looks"])
-    # Section "How to read it": what the model predicts, lead strength, expected numbers and ranges, signals next to the ranking, what it
-    # cannot tell, and what is left out on purpose.
-    elif tab == "How to read it":
-        left, right = st.columns(2, gap="medium")
-        with left:
-            with st.container(border=True):
-                section("What it predicts")
-                st.write(f"For each residential building without solar panels: how likely is a first installation within the next 12 months? The model ({m['model_text']}, {m['model_features']} features) learns from earlier years only and is tested on the following year."
-                         + (f" The ranking shown here uses the same recipe, fitted once more on {m['learned_on']} after the final test; its quality is taken from that test." if m.get("final_test") else ""))
-                section("Lead strength")
-                st.write("Buildings are ranked among buildings of the same type (1–2 dwellings; 3 and more), because the two groups behave differently. Top 5 % means the best twentieth, and includes the Top 1 %. "
-                         "You choose what it refers to: your territory, so that a city has strong leads too, or the canton. Expected numbers always use the class in the canton, because hit rates are measured for it.")
-                section("Expected numbers and ranges")
-                ar_ = m["area_ranges"]   # ranges per area, measured on the validation years (written by notebook 03)
-                level_ = float((m.get("level") or {}).get("factor", 1.0))
-                st.write(f"The hit rate each class showed in {m['rates_expected_year']}" + (f", multiplied by {level_:.2f} (the market level of {fmt_date(m['level']['window'][0])} to {fmt_date(m['level']['window'][1])})" if level_ != 1 else "") + f", summed over the selection. The range spans the selection's totals with the rates of {', '.join(str(y_) for y_ in m['rates_range_years'][:-1])} and {m['rates_range_years'][-1]} plus random scatter. "
-                         + f"For a single area it comes from how far areas of the same size were off in {ar_['years'][0] + 1} to {ar_['years'][-1] + 1}: about {round(10 * min(b_['inside'] for b_ in ar_['classes']))} in 10 lay within it. "
-                         f"Areas under {fmt_int(ar_['too_small_below'])} buildings get no number: {100 * ar_['under_300']['share_without_installation']:.0f} % of them had no installation at all in a year, and their scatter says nothing about the next.")
-                st.write("Whole areas are counted a second way: the canton's number is shared out by the sum of the model's probabilities for the buildings of each area (area model A). "
-                         "It was chosen and tested for whole areas (see How good is it), so the Areas page and the map, when one area is chosen, use it. Lists, the map of a whole territory, audiences and campaigns "
-                         "add up the class rates, because they count chosen buildings. For the canton both give the same number; for one area or a city they can differ, and the Areas page then shows both. "
-                         "We keep both on purpose: each is used where it was tested. The sum of the class rates per area was not part of the comparison of area models, and the spans per area are measured for area model A.")
-            # Signals next to the ranking (not inputs of the model), each with its count in the territory and what was observed.
-            with st.container(border=True):
-                section("Signals next to the ranking", "facts from the register, not part of the model")
-                pool = c.pool
-                lines = []
-                ql, rule_ = (m.get("final_test") or {}).get("qualified_leads"), m.get("hp_recent_rule") or {}
-                if pool["hp_recent"].any():
-                    lines.append(f"<b>Heating replaced recently</b> ({fmt_int(pool['hp_recent'].sum())} buildings): heat pump entered in the register since {rule_.get('entry_years', [c.ref_year - 1])[0]}, building older than {rule_.get('older_than_years', 25)} years."
-                                 + (f" In the final test the signal meant an entry in the two years before the ranking ({fmt_int(ql['signal_buildings'])} buildings in the canton): {ql['signal_per_100']:.1f} in 100 of them installed PV, against {m['final_test']['base_rate_per_100']:.1f} in 100 of all; "
-                                    f"among those also in the top 20 % of the model, {ql['per_100']:.1f} in 100 ({fmt_int(ql['buildings'])} buildings, so a small group). "
-                                    f"Today the canton counts {fmt_int(int((c.df['hp_recent'] & (c.df['stage'] == 'no_pv')).sum()))} buildings with the signal, more than then; whether that is the market or the upkeep of the register is not checked, and the entry date is sometimes set after the fact." if ql else ""))
-                if pool["covered"].any():
-                    lines.append(f"<b>Probably covered</b> ({fmt_int(pool['covered'].sum())} buildings): larger buildings whose building complex already has PV. In the years 2022 to 2024 they hardly ever added their own. They are listed last.")
-                # The text for PV on the parcel uses an immediately called lambda: q_ maps (segment, PV on parcel) to the row that pools the
-                # validation years, and the figures appear only if all four rows exist.
-                if pool["pv_on_parcel"].any():
-                    lines.append(f"<b>PV on the parcel</b> ({fmt_int(pool['pv_on_parcel'].sum())} buildings): another building on the same parcel already has PV, perhaps a barn or a garage of the same owner. "
-                                 + (lambda q_: f"In the validation years 2022 to 2024 such buildings installed {q_[(seg_a, True)]['per_100']:.1f} in 100 a year among {seg_a.lower()} (other buildings of this type: {q_[(seg_a, False)]['per_100']:.1f}) "
-                                    f"and {q_[(seg_b, True)]['per_100']:.1f} in 100 among {seg_b.lower()} (others: {q_[(seg_b, False)]['per_100']:.1f}). " if len(q_) == 4 else "")(
-                                     {(x["segment"], x["pv_on_parcel"]): x for x in (m.get("parcel") or {}).get("validation", []) if x["reference_year"] == "zusammen"})
-                                 +
-                                 "Parcels come from the official survey. Like the buildings probably covered, they are listed last while “PV next to it: list last” is on.")
-                lines.append(f"<b>New builds</b> ({fmt_int(c.extras['new_builds'])} in the canton): built in the last {m.get('new_build_years', NEW_BUILD_YEARS)} years. The model ranks them very high, but roof data are often still missing; they are left out unless you include them in the sidebar.")
-                st.html("".join(f"<div class='sf-point'><b>›</b><div>{x}</div></div>" for x in lines))
-        # What the model cannot tell, and what was left out on purpose.
-        with right, st.container(border=True):
-            section("What it cannot tell you")
-            st.html("".join(f"<div class='sf-point'><b>›</b><div>{p}</div></div>" for p in [
-                "It finds owners who are likely to install. It does not measure whether contacting them changes anything.",
-                *(["The reasons at a building say what the model weighs, compared with randomly drawn buildings. They are not causes, and themes that go together share their weight."] if m.get("has_reasons") else []),
-                ("It is built to rank buildings. For whole areas the sum of its probabilities misplaced the fewest installations of eight ways tested, but in "
-                 f"{m['evaluation']['test_2025']['outcome_year']} simple figures such as the share of solar roofs came within the uncertainty." if m.get("area_model") and m.get("evaluation") else
-                 "It ranks buildings, not areas: for whole areas the plain share of solar roofs ranks about as well."),
-                "The order is reliable, the level is not: the market grew by 80 % in 2023 and by 5 % in 2024" + (f", and fell by {100 * (1 - m['final_test']['installed_without_demolished'] / m['test_years'][str(m['final_test']['outcome_year'] - 1)]['installed']):.0f} % in {m['final_test']['outcome_year']}" if m.get("final_test") else "") + ". Expected numbers therefore carry a range.",
-                "A model loses accuracy as it ages. In use it is up to a year old; this page shows that figure next to the one of a fresh model.",
-                *([f"The hit rates behind the expected numbers were measured for the calendar year right after a ranking. This ranking dates from 31 Dec {c.ref_year}; used later, and without the buildings that have registered PV since, "
-                   "its hit rates per class are not measured."]),
-                "It favours neighbourhoods where solar panels already exist. Use 'New ground only' to look elsewhere.",
-                "Two of its inputs, the age mix of the neighbourhood, also reflect how densely it is populated; the source rounds small counts.",
-                "Expected numbers are right for lists by lead strength. For groups chosen by heating or building period they can be off by a third or more: the model does not use the heating, and old buildings install less often than their class says.",
-                "Lead strength within a small territory rests on a few dozen buildings. Across the larger municipalities the top 5 % installed about twice as often as the rest in the test year, but in single municipalities one year decides little.",
-                "Facts on building, roof and heating show today's state. Roof potential is an upper limit; under a shared roof it counts only the part above the building.",
-                "Owners are not in open data. Customers are what you enter yourself."]))
-            section("What is left out on purpose")
-            st.write("The heating fields of the building register as a model input (the app shows them as facts and as a signal), the share of foreign nationals in the neighbourhood, and information that is only known in hindsight, such as later demolition.")
-    # Section "Data and limits": sources, versions, the market, where the user's entries live, and what the model assumes about timing.
-    else:
-        left, right = st.columns(2, gap="medium")
-        with left, st.container(border=True):
-            section("Data: open data only, Canton of Zurich")
-            sources = [("Register of buildings and dwellings", "Federal Statistical Office", "Buildings, dwellings, heating, coordinates"), ("Population and building statistics per hectare", "Federal Statistical Office", "Neighbourhood"),
-                       ("Register of electricity production plants", "Swiss Federal Office of Energy", "Existing PV, target"), ("Sonnendach", "Swiss Federal Office of Energy", "Roof area, suitability, yield"),
-                       ("Zoning, heritage and townscape inventories", "Canton of Zurich", "Location, protection"), ("Official survey, grid areas", "Canton of Zurich", "Footprints, parcels, grid operator"),
-                       ("Electricity tariffs", "ElCom", "Price per kWh"), ("Boundaries", "swisstopo", "Maps")]
-            st.html("<table class='sf-table'><tr><th>Source</th><th>Publisher</th><th>Used for</th></tr>" + "".join(f"<tr><td>{a}</td><td>{b}</td><td>{c_}</td></tr>" for a, b, c_ in sources) + "</table>")
-            st.html("<div class='sf-note'>Tested and left out of the model: the Energiestadt label (Swiss Federal Office of Energy) and municipal indicators of the Statistical Office of the Canton of Zurich "
-                    "(income, wealth, electric cars, vote on the Energy Act 2017). Without them the ranking was as good within the uncertainty of the three validation years, and the model is simpler. "
-                    "Also tested and left out: party shares of the last National Council election by municipality (Federal Statistical Office), median income by city quarter (City of Zurich) and the change of the "
-                    "electricity tariff by grid area. Four configurations with them ranked no better than the model of the app, one clearly worse. The app shows the tariff and the party shares as facts instead.</div>")
-            # Versions: date of the ranking, date of the building facts, data file and app.
-            facts([("Ranking as of", f"31 Dec {c.ref_year}", m.get("learned_on", "").replace("reference dates", "learned on")), ("Building facts as of", fmt_date(m["facts_as_of"]), f"{fmt_int(m.get('removed_demolished', 0))} demolished buildings removed"),
-                   ("Data file", fmt_date(m["generated"][:10]), f"model {m['model']} · schema {m['schema']}"), ("App", APP_VERSION, "reads finished values; runs no model")])
-        with right:
-            with st.container(border=True):
-                section("The market", "first installations per year in your territory")
-                # First installations per year in the territory, the ten years up to the reference year; later ones are counted in a note, not drawn.
-                with_pv = c.territory[c.territory["stage"] == "has_pv"]
-                seen = with_pv["pv_first_year"].dropna().astype(int)
-                data = seen[(seen >= c.ref_year - 9) & (seen <= c.ref_year)].value_counts().sort_index().rename_axis("year").reset_index(name="installations")
-                base = alt.Chart(data).encode(x=alt.X("year:O", title=None, axis=alt.Axis(labelAngle=0)), y=alt.Y("installations:Q", title=None, axis=alt.Axis(labels=False, ticks=False, domain=False, grid=False)), tooltip=["year:O", "installations:Q"])
-                chart(base.mark_bar(color=ACCENT[c.theme], cornerRadiusEnd=4, size=22) + base.mark_text(dy=-8, fontSize=11).encode(text=alt.Text("installations:Q", format=",.0f")), 220)
-                if int((seen > c.ref_year).sum()):
-                    st.html(f"<div class='sf-note'>Not shown: {fmt_int(int((seen > c.ref_year).sum()))} first installations of {c.ref_year + 1} registered so far (register of {fmt_date(m['pv_register_as_of'])}); that year is incomplete. "
-                            f"These buildings are listed as having PV.</div>")
-            with st.container(border=True):
-                section("Your entries")
-                # Where the entries live: in the workspace file if one is named, else in the browser session only.
-                where = workspace_path()
-                st.write("Customers, deals, activities, campaigns, audiences and views are yours. " + (f"They are saved in the file “{where.name}” and never become part of the data file." if where else "They live in this browser session only and never reach the data file or other visitors; export the workspace in the sidebar to keep it."))
-                st.write("Distances are straight lines. No map service and nothing else is loaded from the internet.")
-            # Timing: when an installation counts, the delay from contract to operation, and the delay from operation to the register.
-            with st.container(border=True):
-                section("Timing: what the model assumes")
-                points = ["A first installation counts in the year in which it went into operation, as the register of electricity production plants records it. The model predicts the 12 months after the reference date.",
-                          "From contract to operation: this delay is in no open data set and is not measured here. An owner who has already signed still counts as a future installer, so some top leads are already taken."]
-                delay = m.get("reporting_delay")
-                # The measured reporting delay: shares registered after 4, 10 and 16 months, and the curve below.
-                if delay:
-                    share = {x["months"]: x["share"] for x in delay["curve"]}
-                    points.append(f"From operation to the register: measured from two files of the register (dated {fmt_date(delay['snapshots'][0])} and {fmt_date(delay['snapshots'][1])}; months are counted up to the date of the file). About {100 * share[4]:.0f} % of a month's installations are registered after 4 months, "
-                                  f"{100 * share[10]:.0f} % after 10 and {100 * share[16]:.0f} % after 16 (an estimate that assumes the pattern is stable). The year {c.ref_year} is about {100 * delay['share_registered_2025']:.0f} % complete; its true number of installations is somewhat higher than counted here.")
-                    if m.get("installed_since_reference_date"):
-                        points.append(f"Since the ranking of 31 Dec {c.ref_year}, {fmt_int(m['installed_since_reference_date'])} buildings on it have registered PV; they are listed as having PV. Others will have installed without being in the register yet.")
-                points.append("Facts about the surroundings lag as they would in use: population and buildings per hectare by one year, tax data by four years.")
-                st.html("".join(f"<div class='sf-point'><b>›</b><div>{x}</div></div>" for x in points))
-                if delay:
-                    data = pd.DataFrame([{"months": x["months"], "registered": 100 * x["share"]} for x in delay["curve"]])
-                    base = alt.Chart(data).encode(x=alt.X("months:Q", title="Months from the month of commissioning to the date of the register file", scale=alt.Scale(domain=[1, 24])), y=alt.Y("registered:Q", title="In the register (%)", scale=alt.Scale(domain=[0, 100])),
-                                                  tooltip=[alt.Tooltip("months:Q", title="months"), alt.Tooltip("registered:Q", format=".0f", title="in the register (%)")])
-                    chart(base.mark_line(color=ACCENT[c.theme], strokeWidth=2) + base.mark_point(color=ACCENT[c.theme], filled=True, size=40), 200)
-
-
 # ----------------------------------------------------------------------------------------------------- shell
 # The shell runs from top to bottom on every interaction: page setup, data, theme, page registry, sidebar (territory, new builds,
 # search, menu, workspace), the ranks for the chosen territory, and then the chosen page.
@@ -4223,11 +3686,10 @@ PAGES = {"home": st.Page(page_home, title="Home", icon=":material/dashboard:", u
          "areas": st.Page(page_areas, title="Areas", icon=":material/travel_explore:", url_path="areas"),
          "audiences": st.Page(page_audiences, title="Audiences", icon=":material/groups:", url_path="audiences"),
          "campaigns": st.Page(page_campaigns, title="Campaigns", icon=":material/campaign:", url_path="campaigns"),
-         "model": st.Page(page_model, title="Model & data", icon=":material/monitoring:", url_path="model"),
          "building": st.Page(page_building, title="Building", icon=":material/home_work:", url_path="building"),
          "customer": st.Page(page_customer, title="Customer", icon=":material/person:", url_path="customer")}
 # The menu in the sidebar: page keys under their headings.
-NAV = [("Sales", ["home", "leads", "map", "customers", "pipeline", "calendar"]), ("Marketing", ["mhome", "areas", "audiences", "campaigns"]), ("Insights", ["model"])]
+NAV = [("Sales", ["home", "leads", "map", "customers", "pipeline", "calendar"]), ("Marketing", ["mhome", "areas", "audiences", "campaigns"])]
 # Streamlit's own menu is hidden; the sidebar draws the menu of NAV instead.
 current = st.navigation(list(PAGES.values()), position="hidden")
 # A page asked to switch (go, open_building, open_customer): switch before anything is drawn.
@@ -4313,7 +3775,11 @@ CTX.scope = "territory" if CTX.has_territory and setting("scope", "My territory"
 CTX.ranks = ranks(str(path), path.stat().st_mtime, bool(CTX.include_new), column, tuple(chosen))
 CTX.pool = ranked_pool(str(path), path.stat().st_mtime, bool(CTX.include_new), column, tuple(chosen), CTX.scope)
 # Demo data are placed on the best buildings of the pool, so they are loaded once the pool exists; the sidebar button only sets a flag.
-if st.session_state.pop("do_demo", False):
+# A new session starts with the demo workspace (decision E-050), so that the dashboards show at once how the app is used: only on the
+# session's first run and only into an empty workspace. A workspace file with entries is left alone, and "Remove demo data" stays done.
+first_run = "demo_checked" not in st.session_state
+st.session_state["demo_checked"] = True
+if st.session_state.pop("do_demo", False) or (first_run and not any(ws()[part] for part in ("customers", "deals", "activities", "campaigns"))):
     load_demo()
     st.rerun()
 # Finally the chosen page draws itself.

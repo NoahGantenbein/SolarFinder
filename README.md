@@ -19,7 +19,9 @@ Group project of group 2 in the course *Business Analytics & Data Science Applic
 | Sales | Building, Customers, Pipeline, Calendar | Working a lead: owner, stage, activities, a first calculation for the owner, a trip with nearby leads |
 | Marketing | Home, Areas | Which municipalities or city districts to target, with expected first installations and their range |
 | Marketing | Audiences, Campaigns | Whom to address in an area, what a campaign costs and whether it is likely to pay off |
-| Everyone | Model & data | How good the ranking is (final test on a year the model never saw), how to read it, sources and limits |
+
+How good the ranking is (final test on a year the model never saw), how to read it, and its sources and limits are in
+`notebooks/04_evaluation.ipynb` and `docs/project_documentation.md`, not in the app (decision E-050).
 
 The app shows **estimates from open data on buildings**. It knows nothing about the plans or wishes of individual owners, and it
 measures who is likely to install, not whether contacting them changes anything.
@@ -30,8 +32,8 @@ measures who is likely to install, not whether contacting them changes anything.
 open data (see below)           notebooks/                                data/solarfinder.parquet           app.py
 ──────────────────────►  01 raw data retrieval                ──►  one row per building (219'969),  ──►  reads the file once,
                          02 feature engineering                     ranking, lead-strength class,        filters, sums, draws.
-                         03 final model  ─ writes the data file ─►  facts; metadata with hit rates,      Runs no model:
-                         04 evaluation   ─ charts for the slides     test results, area ranges           fast for users.
+                         03 final model  ─ writes the data file ─►  facts; metadata with hit rates       Runs no model:
+                         04 evaluation   ─ charts for the slides     and area ranges                     fast for users.
 ```
 
 - **The model works in the backend, the app only reads results.** Notebook 03 fits the model, ranks every building and writes
@@ -41,6 +43,9 @@ open data (see below)           notebooks/                                data/s
 - **Users' entries stay with the user.** Customers, deals, activities and campaigns (the *workspace*) live in the browser
   session. The sidebar exports them as a JSON file and imports them again. An imported file is checked field by field; a file
   the app cannot use is refused, and the current workspace stays as it is.
+- **A new session starts with demo data.** Invented customers, deals, appointments and campaigns are placed on top-ranked
+  buildings, so the dashboards show at once how the app is used. *Remove demo data* in the sidebar clears them for the rest of
+  the session; *Load demo data* brings them back.
 
 ## Repository map
 
