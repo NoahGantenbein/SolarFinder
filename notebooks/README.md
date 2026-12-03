@@ -4,8 +4,8 @@ Run in this order, from this folder, in an environment built from `requirements.
 
 | Notebook | What it does | Reads | Writes |
 |---|---|---|---|
-| `01_raw_data_retrieval.ipynb` | Lists the 21 open data sources, checks the files against their recorded fingerprints (or downloads them again), unpacks the archives | `data/raw/` | `data/raw/` (only when downloading), `data/unpacked/` |
-| `02_feature_engineering.ipynb` | Cleans and types the sources, links them over the building, builds the target and the 55 features at each reference date (31 Dec 2019 to 2025), checks the table against the project run | `data/raw/`, `data/unpacked/` | `data/work/`, `data/model/features_2019_2025.parquet`, `data/model/features.csv` |
+| `01_raw_data_retrieval.ipynb` | Lists the 21 open data sources, checks the files against their recorded fingerprints (or downloads them again), unpacks the archives | `data/raw/`, `reference/` | `data/raw/` (only when downloading), `data/unpacked/` |
+| `02_feature_engineering.ipynb` | Cleans and types the sources, links them over the building, builds the target and the 55 features at each reference date (31 Dec 2019 to 2025), checks the table against the project run | `data/raw/`, `data/unpacked/`, `reference/` | `data/work/`, `data/model/features_2019_2025.parquet`, `data/model/features.csv` |
 | `03_final_model.ipynb` | Fits the final model, ranks today's buildings and writes `../data/solarfinder.parquet` for the app | `data/model/`, `data/evaluation/`, `../tests/check_data.py` | `../data/solarfinder.parquet` |
 | `04_evaluation.ipynb` | Final test, benchmarks and the charts for the slides | `data/evaluation/`, `reference/` | `../docs/figures/` |
 
@@ -40,9 +40,9 @@ always read `data/model/` and `data/evaluation/` in this folder.
 ## Reproducing the project's results
 
 With the files of the project's retrieval (18 November 2026) in `data/raw/`, notebook 01 reports all 76 files as identical,
-and notebook 02 rebuilds the feature table exactly: its last cell compares every column with the project run and prints
-`ALL CHECKS PASSED`. Notebook 03 then checks that its inputs, predictions, ranks, classes and hit rates are the same as in
-the project run.
+and notebook 02 rebuilds the feature table exactly (verified in the project folder): its last cell compares every column
+with the project run and prints `ALL CHECKS PASSED`. Notebook 03 then checks that its inputs, predictions, ranks, classes
+and hit rates are the same as in the project run.
 
 A new download (`DOWNLOAD = True` in notebook 01) gives a newer state of the data, because the publishers update most
 sources, some daily. Notebook 02 then no longer rebuilds the project's table: its comparisons with the project run report
@@ -53,16 +53,17 @@ repository's README). Notebook 04 is not affected: it reads the frozen results o
 commissioned from 1 January 2025, nor at the Energie Reporter's states from that day on. It split them off on disk before
 anyone read the data and kept them in a separate folder (`SOLARFINDER_LOCKED`); in the project folder the notebooks read
 only the visible part of the Energie Reporter. A reader gets the full archives from notebook 01, and notebook 02 makes the
-same split in memory. Notebook 02 tests the split on invented rows in a cell of its own (the rule, the row order, and that
-the two parts put together and split again give both parts back). The project checked the same on the real register before
-the final test. Not run: notebook 02 on the full archives of the PV register and the Energie Reporter, because the project
-never opened those archives. If the files found are the split parts of the project folder, notebook 02 stops and asks for
-`SOLARFINDER_LOCKED`.
+same split in memory. Notebook 02 tests the split on invented rows in a cell of its own (each rule, the row order, and that
+the two parts put together and split again give both parts back). Before the final test, the project's split checked on the
+real register that both parts together hold every row of the original and that the visible part holds no date from 2025; on
+3 December 2026 the split in memory was compared with the split files, row for row. Not run: notebook 02 on the full
+archives of the PV register and the Energie Reporter, because the project never opened those archives. If the files found
+are the split parts of the project folder, notebook 02 stops and asks for `SOLARFINDER_LOCKED`.
 
 **Run time and disk** (Mac with Apple M4 Pro, 24 GB memory, SSD): notebook 01 takes seconds when the files are already
-unpacked and a few minutes otherwise (a new download about five more minutes); the unpacked files take about 8 GB, and it
-checks that twice the size of each archive's content is free before unpacking it. Notebook 02 takes about three minutes and
-up to 8 GB of memory; notebooks 03 and 04 take a few minutes each.
+unpacked and a few minutes otherwise (a new download about five more minutes); the unpacked files take about 8 GB, and
+before unpacking an archive it checks that twice the size of the files still to unpack is free. Notebook 02 takes about
+three minutes and up to 8 GB of memory; notebooks 03 and 04 take a few minutes each.
 
 ## What the notebooks take over from the project run
 

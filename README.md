@@ -17,7 +17,7 @@ Group project of group 2 in the course *Business Analytics & Data Science Applic
 |---|---|---|
 | Sales | Home, Leads, Map | Which buildings to contact this week, in my territory, with the reasons the model sees |
 | Sales | Building, Customers, Pipeline, Calendar | Working a lead: owner, stage, activities, a first calculation for the owner, a trip with nearby leads |
-| Marketing | Home, Areas | Which municipalities or city districts to target, with expected first installations and their range |
+| Marketing | Home, Areas | Which municipalities or city districts to target, with expected first PV systems and their range |
 | Marketing | Audiences, Campaigns | Whom to address in an area, what a campaign costs and whether it is likely to pay off |
 
 How good the ranking is (final test on a year the model never saw), how to read it, and its sources and limits are in
@@ -104,21 +104,20 @@ push whether the check passed (tab *Actions*).
 
 The app's code does not change when the model is retrained; the data file does. A new year runs like this:
 
-1. In notebooks 01 and 02, set `STAND` (first code cell) to the date of the new retrieval; in notebook 01, set
-   `DOWNLOAD = True`. Notebook 01 fetches the current open data into `notebooks/data/raw/` and unpacks it.
-2. Adapt the places where the code names a year, an edition or a file of a given state:
-   - notebook 01: the hectare statistics STATPOP and GWS by year (their retrieval plans in section 3 and the archives in
-     `UNPACK`, section 4, with the asset numbers of the Federal Statistical Office in the archive names), the boundaries
-     edition (`swissboundaries3d_2026-01`), the municipality state of 1 January 2026 (`plan_q22`) and the date folder of
-     the election results (q24, retrieved on 1 December 2026);
-   - notebook 02: the STATPOP and GWS file lists (section 4.3) and the check that only the 2025 edition has the column
-     `NOLOC` (section 4.4), the municipality files (section 4.9), `TODAY` and `REFERENCE_YEARS` (section 5), the years of
-     new PV systems added in section 5.2 (`for year in (2025, 2026)`), and `MODELL if J <= 2023 else HEUTE`, which reads
-     the reference dates built before and after the final test from two folders;
-   - notebook 03: `LEARN_YEARS`, `TODAY` and `RATE_YEARS` at the top.
-3. Run `02_feature_engineering.ipynb`. Its comparisons with the project run then report differences, which is expected.
-   Its checks of the data's form (expected files and columns, readable dates) stop the run where a publisher has changed a
-   format; the code must then be adapted.
+1. Notebook 01: set `STAND` (first code cell) to the date of the new retrieval and adapt the retrieval plans that name a
+   year or a state (section 3): `plan_q09` (STATPOP archives by year and the edition `_2025_ha_2056.csv`; GWS finds new
+   years itself), `plan_q22` (the municipality state of 1 January 2026) and the date folder of the election results (q24,
+   retrieved on 1 December 2026). Set `DOWNLOAD = True` and run the notebook. It fetches the current open data into
+   `notebooks/data/raw/` and stops at the first archive in `UNPACK` whose name has changed.
+2. Notebook 01 again: adapt `UNPACK` (section 4) to the new names (the STATPOP and GWS archives with the asset numbers of the
+   Federal Statistical Office, the boundaries edition `swissboundaries3d_2026-01`, the dated ISOS files) and run it until
+   every archive is unpacked.
+3. Notebook 02: set `STAND` and adapt the STATPOP and GWS file lists (section 4.3), the check that only the 2025 edition has
+   the column `NOLOC` (section 4.4), the municipality files (section 4.9), `TODAY` and `REFERENCE_YEARS` (section 5), the
+   years of new PV systems added in section 5.2 (`for year in (2025, 2026)`), and `FEATURES_BY_DATE if J <= 2023 else
+   FEATURES_AFTER_TEST`, which keeps the reference dates built before and after the final test in two folders. Then run
+   it. Its comparisons with the project run report differences, which is expected. Its checks of the data's form (expected
+   files and columns, readable dates) stop the run where a publisher has changed a format; the code must then be adapted.
 4. Run `03_final_model.ipynb` with the reference dates moved on by one year. `TODAY` is the latest year the PV register
    counts as complete; new systems are reported with a delay, so this is usually not the year just ended. Notebook 03 writes
    a new `data/solarfinder.parquet`.
