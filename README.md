@@ -32,12 +32,15 @@ measures who is likely to install, not whether contacting them changes anything.
 open data (see below)           notebooks/                                data/solarfinder.parquet           app.py
 ──────────────────────►  01 raw data retrieval                ──►  one row per building (219'969),  ──►  reads the file once,
                          02 feature engineering                     ranking, lead-strength class,        filters, sums, draws.
-                         03 final model  ─ writes the data file ─►  facts; metadata with hit rates       Runs no model:
-                         04 evaluation   ─ charts for the slides     and area ranges                     fast for users.
+                         04 evaluation   ─ hit rates, charts         facts, reasons; metadata with        Runs no model:
+                         03 final model  ─ writes the data file ─►  hit rates and area ranges            fast for users.
 ```
 
-- **The model works in the backend, the app only reads results.** Notebook 03 fits the model, ranks every building and writes
-  everything the app shows into one data file. The app loads it once into memory for all visitors and never trains or predicts.
+- **The model works in the backend, the app only reads results.** Notebook 03 fits the model on every year with a known
+  outcome, ranks every building of today's stock and writes everything the app shows into one data file. The app loads it once
+  into memory for all visitors and never trains or predicts.
+- **The evaluation keeps its own years.** Notebook 04 tests the model on 2025 with models that learned only from the years
+  before, and measures the hit rates per class that the app turns into expected numbers. It runs before notebook 03.
 - **A data contract keeps app and data in step.** `app.py` lists every column and metadata key it reads (`REQUIRED_COLUMNS`,
   `REQUIRED_META`). The app refuses a file that lacks one, and the check on every push does the same before a file goes live.
 - **Users' entries stay with the user.** Customers, deals, activities and campaigns (the *workspace*) live in the browser
@@ -102,31 +105,38 @@ push whether the check passed (tab *Actions*).
 
 ## Update for a new year
 
-The app's code does not change when the model is retrained; the data file does. A new year runs like this:
+The app's code does not change when the model is retrained; the data file does. The app always ranks the stock of the day the
+data were retrieved. Each source enters with its latest complete year, and the model learns from every reference date whose
+outcome year the PV register counts as complete. New PV systems are reported with a delay, so the latest complete year is
+usually the year before the one just ended: with a retrieval in November 2027, the register counts 2026 as complete, the model
+learns from the reference dates 2019 to 2025 and ranks the stock of November 2027. A new year runs like this:
 
-1. Notebook 01: set `STAND` (first code cell) to the date of the new retrieval and adapt the retrieval plans that name a
-   year or a state (section 3): `plan_q09` (STATPOP archives by year and the edition `_2025_ha_2056.csv`; GWS finds new
-   years itself), `plan_q22` (the municipality state of 1 January 2026) and the date folder of the election results (q24,
-   retrieved on 1 December 2026). Set `DOWNLOAD = True` and run the notebook. It fetches the current open data into
-   `notebooks/data/raw/` and stops at the first archive in `UNPACK` whose name has changed.
+1. Notebook 01: set `RETRIEVAL_DATE` (first code cell) to the date of the new retrieval, and the date folder of the election
+   results (q24, retrieved on 1 December 2026) in the list of sources (section 1). Adapt the retrieval plans that name a year
+   or a state (section 3): `plan_q09` and `plan_q11` (the STATPOP and GWS archives by year and the newest year as a single
+   file, `_2025_ha_2056.csv`), `plan_q22` (the municipality state of 1 January 2026) and `plan_q23` (the spatial divisions of
+   1 January 2025). Set `DOWNLOAD = True` and run the notebook. It fetches the current open data into `notebooks/data/raw/`
+   and stops at the first archive in `UNPACK` whose name has changed.
 2. Notebook 01 again: adapt `UNPACK` (section 4) to the new names (the STATPOP and GWS archives with the asset numbers of the
    Federal Statistical Office, the boundaries edition `swissboundaries3d_2026-01`, the dated ISOS files) and run it until
    every archive is unpacked.
-3. Notebook 02: set `STAND` and adapt the STATPOP and GWS file lists (section 4.3), the check that only the 2025 edition has
-   the column `NOLOC` (section 4.4), the municipality files (section 4.9), `TODAY` and `REFERENCE_YEARS` (section 5), the
-   years of new PV systems added in section 5.2 (`for year in (2025, 2026)`), and `FEATURES_BY_DATE if J <= 2023 else
-   FEATURES_AFTER_TEST`, which keeps the reference dates built before and after the final test in two folders. Then run
-   it. Its comparisons with the project run report differences, which is expected. Its checks of the data's form (expected
-   files and columns, readable dates) stop the run where a publisher has changed a format; the code must then be adapted.
-4. Run `03_final_model.ipynb` with the reference dates moved on by one year. `TODAY` is the latest year the PV register
-   counts as complete; new systems are reported with a delay, so this is usually not the year just ended. Notebook 03 writes
-   a new `data/solarfinder.parquet`.
-5. Run `python tests/check_data.py`, then commit the new data file to `main`. Streamlit Cloud redeploys the app with it.
+3. Notebook 02: set `RETRIEVAL_DATE` and adapt the STATPOP and GWS file lists (`HECTARE_FILES`, section 4.3), the check
+   that only the newest edition has the column `NOLOC` (section 4.4), the municipality files (section 4.9), and
+   `REFERENCE_YEARS`, `TODAY` and `PV_COMPLETE_YEAR` (section 5). Then run it. Its comparisons with the project run report
+   differences, which is expected. Its checks of the data's form (expected files and columns, readable dates) stop the run
+   where a publisher has changed a format; the code must then be adapted.
+4. Notebook 04: move `RATE_YEARS` on by one year (the three latest complete outcome years) and run it. It measures the hit
+   rates per class with models that learned only from the reference dates before each year, and writes
+   `notebooks/results/hit_rates_by_class.csv`. The final test on 2025 stays as it is.
+5. Notebook 03: set `LEARN_YEARS`, `TODAY`, `AS_OF` and `DATA_VERSION` (first code cell) and run it. It writes a new
+   `data/solarfinder.parquet`.
+6. Run `python tests/check_data.py` and `python tests/smoke_test.py`, then commit the new data file and
+   `notebooks/results/hit_rates_by_class.csv` to `main`. Streamlit Cloud redeploys the app with them.
 
-Two limits. Notebook 03 still takes the facts per building, the reasons per building and some further figures over from the
-project run (listed in its first cell); for a new year these must be rebuilt with the project's scripts, which are not in
-this repository. Notebook 04 evaluates the final test on 2025; testing on a later year needs predictions that are written
-down before the outcomes of that year are read.
+One limit. Notebook 03 takes the facts per building that the app shows, the area ranges and some further figures over from
+the project run (listed in its first cell). For a new year these must be rebuilt with the project's scripts, which are not in
+this repository; until then, buildings that are new in the register have no facts and are left out of the app (notebook 03
+counts them).
 
 Details, and how to add a data source or a feature, are in `docs/project_documentation.md`.
 

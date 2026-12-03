@@ -18,7 +18,9 @@ requests==2.34.2
 
 # Model (scikit-learn as in the course)
 scikit-learn==1.9.1
-scipy==1.18.1          # rank correlation in notebook 04 (scikit-learn needs it anyway)
+scipy==1.18.1          # rank correlation in notebooks 03 and 04 (scikit-learn needs it anyway)
+shap==0.54.1           # reasons per building in notebook 03 (SHAP values of the two ensembles)
+joblib==1.6.0          # runs the reasons in several processes (scikit-learn needs it anyway)
 
 # Charts (as in the course)
 matplotlib==3.11.2

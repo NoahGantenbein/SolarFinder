@@ -1,0 +1,86 @@
+outcome_year,segment,class,new_build,buildings,installed,per_100,reference_date,learned_on
+2023,1–2 dwellings,Top 1%,all,1302,104,7.988,2022-12-31,reference dates 2019 to 2021
+2023,1–2 dwellings,Top 1%,new builds,187,12,6.417,2022-12-31,reference dates 2019 to 2021
+2023,1–2 dwellings,Top 1%,other buildings,1115,92,8.251,2022-12-31,reference dates 2019 to 2021
+2023,1–2 dwellings,Top 5%,all,5208,365,7.008,2022-12-31,reference dates 2019 to 2021
+2023,1–2 dwellings,Top 5%,new builds,224,13,5.804,2022-12-31,reference dates 2019 to 2021
+2023,1–2 dwellings,Top 5%,other buildings,4984,352,7.063,2022-12-31,reference dates 2019 to 2021
+2023,1–2 dwellings,Top 10%,all,6511,364,5.591,2022-12-31,reference dates 2019 to 2021
+2023,1–2 dwellings,Top 10%,new builds,153,14,9.15,2022-12-31,reference dates 2019 to 2021
+2023,1–2 dwellings,Top 10%,other buildings,6358,350,5.505,2022-12-31,reference dates 2019 to 2021
+2023,1–2 dwellings,Top 20%,all,13020,715,5.492,2022-12-31,reference dates 2019 to 2021
+2023,1–2 dwellings,Top 20%,new builds,181,13,7.182,2022-12-31,reference dates 2019 to 2021
+2023,1–2 dwellings,Top 20%,other buildings,12839,702,5.468,2022-12-31,reference dates 2019 to 2021
+2023,1–2 dwellings,Other,all,104166,2483,2.384,2022-12-31,reference dates 2019 to 2021
+2023,1–2 dwellings,Other,new builds,407,16,3.931,2022-12-31,reference dates 2019 to 2021
+2023,1–2 dwellings,Other,other buildings,103759,2467,2.378,2022-12-31,reference dates 2019 to 2021
+2023,3+ dwellings and other,Top 1%,all,725,51,7.034,2022-12-31,reference dates 2019 to 2021
+2023,3+ dwellings and other,Top 1%,new builds,527,32,6.072,2022-12-31,reference dates 2019 to 2021
+2023,3+ dwellings and other,Top 1%,other buildings,198,19,9.596,2022-12-31,reference dates 2019 to 2021
+2023,3+ dwellings and other,Top 5%,all,2899,74,2.553,2022-12-31,reference dates 2019 to 2021
+2023,3+ dwellings and other,Top 5%,new builds,806,11,1.365,2022-12-31,reference dates 2019 to 2021
+2023,3+ dwellings and other,Top 5%,other buildings,2093,63,3.01,2022-12-31,reference dates 2019 to 2021
+2023,3+ dwellings and other,Top 10%,all,3624,80,2.208,2022-12-31,reference dates 2019 to 2021
+2023,3+ dwellings and other,Top 10%,other buildings,3551,79,2.225,2022-12-31,reference dates 2019 to 2021
+2023,3+ dwellings and other,Top 20%,all,7248,119,1.642,2022-12-31,reference dates 2019 to 2021
+2023,3+ dwellings and other,Top 20%,other buildings,7199,118,1.639,2022-12-31,reference dates 2019 to 2021
+2023,3+ dwellings and other,Other,all,57983,463,0.799,2022-12-31,reference dates 2019 to 2021
+2023,3+ dwellings and other,Other,new builds,171,1,0.585,2022-12-31,reference dates 2019 to 2021
+2023,3+ dwellings and other,Other,other buildings,57812,462,0.799,2022-12-31,reference dates 2019 to 2021
+2024,1–2 dwellings,Top 1%,all,1266,109,8.61,2023-12-31,reference dates 2019 to 2022
+2024,1–2 dwellings,Top 1%,other buildings,1209,98,8.106,2023-12-31,reference dates 2019 to 2022
+2024,1–2 dwellings,Top 5%,all,5062,357,7.053,2023-12-31,reference dates 2019 to 2022
+2024,1–2 dwellings,Top 5%,new builds,170,18,10.588,2023-12-31,reference dates 2019 to 2022
+2024,1–2 dwellings,Top 5%,other buildings,4892,339,6.93,2023-12-31,reference dates 2019 to 2022
+2024,1–2 dwellings,Top 10%,all,6327,365,5.769,2023-12-31,reference dates 2019 to 2022
+2024,1–2 dwellings,Top 10%,new builds,145,9,6.207,2023-12-31,reference dates 2019 to 2022
+2024,1–2 dwellings,Top 10%,other buildings,6182,356,5.759,2023-12-31,reference dates 2019 to 2022
+2024,1–2 dwellings,Top 20%,all,12656,582,4.599,2023-12-31,reference dates 2019 to 2022
+2024,1–2 dwellings,Top 20%,new builds,190,9,4.737,2023-12-31,reference dates 2019 to 2022
+2024,1–2 dwellings,Top 20%,other buildings,12466,573,4.597,2023-12-31,reference dates 2019 to 2022
+2024,1–2 dwellings,Other,all,101242,2456,2.426,2023-12-31,reference dates 2019 to 2022
+2024,1–2 dwellings,Other,new builds,499,16,3.206,2023-12-31,reference dates 2019 to 2022
+2024,1–2 dwellings,Other,other buildings,100743,2440,2.422,2023-12-31,reference dates 2019 to 2022
+2024,3+ dwellings and other,Top 1%,all,722,45,6.233,2023-12-31,reference dates 2019 to 2022
+2024,3+ dwellings and other,Top 1%,new builds,356,23,6.461,2023-12-31,reference dates 2019 to 2022
+2024,3+ dwellings and other,Top 1%,other buildings,366,22,6.011,2023-12-31,reference dates 2019 to 2022
+2024,3+ dwellings and other,Top 5%,all,2890,102,3.529,2023-12-31,reference dates 2019 to 2022
+2024,3+ dwellings and other,Top 5%,new builds,586,22,3.754,2023-12-31,reference dates 2019 to 2022
+2024,3+ dwellings and other,Top 5%,other buildings,2304,80,3.472,2023-12-31,reference dates 2019 to 2022
+2024,3+ dwellings and other,Top 10%,all,3612,114,3.156,2023-12-31,reference dates 2019 to 2022
+2024,3+ dwellings and other,Top 10%,new builds,316,8,2.532,2023-12-31,reference dates 2019 to 2022
+2024,3+ dwellings and other,Top 10%,other buildings,3296,106,3.216,2023-12-31,reference dates 2019 to 2022
+2024,3+ dwellings and other,Top 20%,all,7225,202,2.796,2023-12-31,reference dates 2019 to 2022
+2024,3+ dwellings and other,Top 20%,new builds,234,3,1.282,2023-12-31,reference dates 2019 to 2022
+2024,3+ dwellings and other,Top 20%,other buildings,6991,199,2.847,2023-12-31,reference dates 2019 to 2022
+2024,3+ dwellings and other,Other,all,57794,677,1.171,2023-12-31,reference dates 2019 to 2022
+2024,3+ dwellings and other,Other,other buildings,57740,670,1.16,2023-12-31,reference dates 2019 to 2022
+2025,1–2 dwellings,Top 1%,all,1230,93,7.561,2024-12-31,reference dates 2019 to 2023
+2025,1–2 dwellings,Top 1%,other buildings,1148,84,7.317,2024-12-31,reference dates 2019 to 2023
+2025,1–2 dwellings,Top 5%,all,4919,274,5.57,2024-12-31,reference dates 2019 to 2023
+2025,1–2 dwellings,Top 5%,new builds,131,4,3.053,2024-12-31,reference dates 2019 to 2023
+2025,1–2 dwellings,Top 5%,other buildings,4788,270,5.639,2024-12-31,reference dates 2019 to 2023
+2025,1–2 dwellings,Top 10%,all,6149,302,4.911,2024-12-31,reference dates 2019 to 2023
+2025,1–2 dwellings,Top 10%,new builds,120,6,5.0,2024-12-31,reference dates 2019 to 2023
+2025,1–2 dwellings,Top 10%,other buildings,6029,296,4.91,2024-12-31,reference dates 2019 to 2023
+2025,1–2 dwellings,Top 20%,all,12299,436,3.545,2024-12-31,reference dates 2019 to 2023
+2025,1–2 dwellings,Top 20%,new builds,210,9,4.286,2024-12-31,reference dates 2019 to 2023
+2025,1–2 dwellings,Top 20%,other buildings,12089,427,3.532,2024-12-31,reference dates 2019 to 2023
+2025,1–2 dwellings,Other,all,98386,1845,1.875,2024-12-31,reference dates 2019 to 2023
+2025,1–2 dwellings,Other,new builds,452,14,3.097,2024-12-31,reference dates 2019 to 2023
+2025,1–2 dwellings,Other,other buildings,97934,1831,1.87,2024-12-31,reference dates 2019 to 2023
+2025,3+ dwellings and other,Top 1%,all,715,42,5.874,2024-12-31,reference dates 2019 to 2023
+2025,3+ dwellings and other,Top 1%,new builds,193,7,3.627,2024-12-31,reference dates 2019 to 2023
+2025,3+ dwellings and other,Top 1%,other buildings,522,35,6.705,2024-12-31,reference dates 2019 to 2023
+2025,3+ dwellings and other,Top 5%,all,2860,108,3.776,2024-12-31,reference dates 2019 to 2023
+2025,3+ dwellings and other,Top 5%,new builds,314,15,4.777,2024-12-31,reference dates 2019 to 2023
+2025,3+ dwellings and other,Top 5%,other buildings,2546,93,3.653,2024-12-31,reference dates 2019 to 2023
+2025,3+ dwellings and other,Top 10%,all,3575,111,3.105,2024-12-31,reference dates 2019 to 2023
+2025,3+ dwellings and other,Top 10%,new builds,268,10,3.731,2024-12-31,reference dates 2019 to 2023
+2025,3+ dwellings and other,Top 10%,other buildings,3307,101,3.054,2024-12-31,reference dates 2019 to 2023
+2025,3+ dwellings and other,Top 20%,all,7150,161,2.252,2024-12-31,reference dates 2019 to 2023
+2025,3+ dwellings and other,Top 20%,new builds,319,7,2.194,2024-12-31,reference dates 2019 to 2023
+2025,3+ dwellings and other,Top 20%,other buildings,6831,154,2.254,2024-12-31,reference dates 2019 to 2023
+2025,3+ dwellings and other,Other,all,57200,528,0.923,2024-12-31,reference dates 2019 to 2023
+2025,3+ dwellings and other,Other,new builds,276,3,1.087,2024-12-31,reference dates 2019 to 2023
+2025,3+ dwellings and other,Other,other buildings,56924,525,0.922,2024-12-31,reference dates 2019 to 2023

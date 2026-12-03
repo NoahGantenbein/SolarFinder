@@ -48,6 +48,9 @@ Version
     4.1.0  2026-12-03  No page on the model (decision E-050): how good the ranking is stands in notebook 04. A new session
                        starts with the demo workspace. Reads data files of schema 8 from notebook 03: no metadata key names
                        the year of the final test, and the internal names of the area models are English.
+    4.2.0  2026-12-03  Ranks today's buildings (decision E-053): the footer names the date of the building register that was
+                       ranked instead of a 31 December, and the installations per year end with the latest complete year of
+                       the PV register.
 """
 from __future__ import annotations
 
@@ -72,7 +75,7 @@ import pyarrow.parquet as pq
 import pydeck as pdk
 import streamlit as st
 
-APP_VERSION = "4.1.0"
+APP_VERSION = "4.2.0"
 HERE = Path(__file__).resolve().parent
 # The data file the app reads unless `--data` names another one. Streamlit Community Cloud always starts the app from the root
 # of the repository, so the path is built from the location of this file, not from the working directory.
@@ -1941,11 +1944,12 @@ def bars_with_labels(data: pd.DataFrame, x: str, y: str, height: int = 230, colo
 
 
 def tile_market() -> None:
-    """Tile "Installations per year": first installations in the territory per year, the ten years up to the reference year."""
+    """Tile "Installations per year": first installations in the territory per year, the ten years up to the latest complete year
+    of the PV register (systems of the current year are still being reported, so its bar would look like a drop)."""
     c = CTX
     section("Installations per year", "first installations in your territory")
     seen = c.territory[c.territory["stage"] == "has_pv"]["pv_first_year"].dropna().astype(int)
-    bars_with_labels(seen[(seen >= c.ref_year - 9) & (seen <= c.ref_year)].value_counts().sort_index().rename_axis("year").reset_index(name="installations"), "year", "installations")
+    bars_with_labels(seen[(seen >= c.complete_year - 9) & (seen <= c.complete_year)].value_counts().sort_index().rename_axis("year").reset_index(name="installations"), "year", "installations")
 
 
 def tile_strength() -> None:
@@ -3245,7 +3249,7 @@ def page_areas() -> None:
             compare_bars(composition(part, c.pool), (str(chosen), "Territory"), c.theme, 330)
         with st.expander("Installations per year"):
             seen = c.territory[(c.territory["area"] == chosen) & (c.territory["stage"] == "has_pv")]["pv_first_year"].dropna().astype(int)
-            bars_with_labels(seen[(seen >= c.ref_year - 9) & (seen <= c.ref_year)].value_counts().sort_index().rename_axis("year").reset_index(name="installations"), "year", "installations", 180)
+            bars_with_labels(seen[(seen >= c.complete_year - 9) & (seen <= c.complete_year)].value_counts().sort_index().rename_axis("year").reset_index(name="installations"), "year", "installations", 180)
         # Median electricity price of the area's buildings and its change; party shares of the area's municipality (for a city district, the city).
         with st.expander("Electricity price and voting here"):
             if "tariff_change_1y_pct" in part.columns and part["tariff_rp_kwh"].notna().any():
@@ -3674,7 +3678,9 @@ theme = "dark" if getattr(getattr(st.context, "theme", None), "type", None) == "
 style(theme)
 # CTX holds what every page needs in this run. The sidebar and the lines after it fill in territory, territory_name, include_new,
 # has_territory, scope, ranks and pool.
-CTX = SimpleNamespace(df=df, meta=meta, extras=extras, theme=theme, ref_year=int(meta["reference_date"][:4]), outcome_year=int(meta["outcome_year"]), territory=df, territory_name="Whole canton", include_new=False, has_territory=False,
+# complete_year: the latest complete year of the PV register, the year of the hit rates behind the expected numbers (decision E-042).
+CTX = SimpleNamespace(df=df, meta=meta, extras=extras, theme=theme, ref_year=int(meta["reference_date"][:4]), outcome_year=int(meta["outcome_year"]),
+                      complete_year=int(meta["rates_expected_year"]), territory=df, territory_name="Whole canton", include_new=False, has_territory=False,
                       scope="canton", ranks=None, pool=None)
 
 STAGE_COLOURS, SIG = STAGE_PALETTE[theme], SIGNAL_PALETTE[theme]   # one colour concept, in the palette of the theme
@@ -3766,8 +3772,8 @@ with st.sidebar:
                 # Errors of JSON or text encoding (both are ValueErrors) say little to a user; a problem found by clean_workspace() names what is wrong.
                 readable = isinstance(problem, ValueError) and not isinstance(problem, (UnicodeDecodeError, json.JSONDecodeError))
                 st.error(f"This file cannot be imported: {problem if readable else 'it is not a readable JSON file'}.")
-    # Footer: date of the ranking, date of the PV register, version.
-    mode_note = f"Ranking as of 31 Dec {CTX.ref_year}" + (f" · PV register as of {fmt_date(meta['pv_register_as_of'])}" if meta.get("pv_register_as_of") else "")
+    # Footer: the stock that was ranked (date of the building register), date of the PV register, version.
+    mode_note = f"Ranking of the buildings as of {fmt_date(meta['reference_date'])}" + (f" · PV register as of {fmt_date(meta['pv_register_as_of'])}" if meta.get("pv_register_as_of") else "")
     st.html(f"<div class='sf-note' style='margin-top:10px'>{mode_note}<br>Version {APP_VERSION} · open data only" + ("" if "address" in df.columns else " · no addresses in this data file") + "</div>")
     # Shown on every page (decision E-048): the app is public, and it must not read as knowledge about a person.
     st.html("<div class='sf-note' style='margin-top:6px'>Estimates from open data on buildings. The app knows nothing about the plans or wishes of individual owners.</div>")
