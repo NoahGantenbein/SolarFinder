@@ -1,0 +1,20 @@
+# Dependabot opens pull requests when a package of the app or a GitHub action has a new version.
+# Nothing is merged automatically: review each pull request, and merge only when the check on every push has passed.
+# The cooldown waits seven days after a release before proposing it, so that a compromised release is likely found first.
+version: 2
+updates:
+  - package-ecosystem: "pip"
+    directory: "/"            # requirements.txt of the app
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+    groups:
+      app-packages:
+        patterns: ["*"]
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7

@@ -1,0 +1,146 @@
+# Solarfinder
+
+**Which homes in the canton of Zurich will install solar panels next, and where does a campaign pay off?**
+Solarfinder is a Streamlit app for the sales and marketing teams of solar installers and utilities. It ranks every residential
+building without solar panels by how likely its owners are to install a first PV system within the next 12 months, and turns
+that ranking into lead lists, maps, a sales pipeline and campaign plans. It uses open government data only.
+
+**Live app:** _add the link here after deploying (see [Deploy](#deploy-on-streamlit-community-cloud))_
+
+Group project of group 2 in the course *Business Analytics & Data Science Applications* (University of St. Gallen, autumn 2026).
+
+---
+
+## What the app does
+
+| Who | Page | Decision it supports |
+|---|---|---|
+| Sales | Home, Leads, Map | Which buildings to contact this week, in my territory, with the reasons the model sees |
+| Sales | Building, Customers, Pipeline, Calendar | Working a lead: owner, stage, activities, a first calculation for the owner, a trip with nearby leads |
+| Marketing | Home, Areas | Which municipalities or city districts to target, with expected first installations and their range |
+| Marketing | Audiences, Campaigns | Whom to address in an area, what a campaign costs and whether it is likely to pay off |
+| Everyone | Model & data | How good the ranking is (final test on a year the model never saw), how to read it, sources and limits |
+
+The app shows **estimates from open data on buildings**. It knows nothing about the plans or wishes of individual owners, and it
+measures who is likely to install, not whether contacting them changes anything.
+
+## How it works
+
+```
+open data (see below)           notebooks/                                data/solarfinder.parquet           app.py
+──────────────────────►  01 raw data retrieval                ──►  one row per building (219'969),  ──►  reads the file once,
+                         02 feature engineering                     ranking, lead-strength class,        filters, sums, draws.
+                         03 final model  ─ writes the data file ─►  facts; metadata with hit rates,      Runs no model:
+                         04 evaluation   ─ charts for the slides     test results, area ranges           fast for users.
+```
+
+- **The model works in the backend, the app only reads results.** Notebook 03 fits the model, ranks every building and writes
+  everything the app shows into one data file. The app loads it once into memory for all visitors and never trains or predicts.
+- **A data contract keeps app and data in step.** `app.py` lists every column and metadata key it reads (`REQUIRED_COLUMNS`,
+  `REQUIRED_META`). The app refuses a file that lacks one, and the check on every push does the same before a file goes live.
+- **Users' entries stay with the user.** Customers, deals, activities and campaigns (the *workspace*) live in the browser
+  session. The sidebar exports them as a JSON file and imports them again. An imported file is checked field by field; a file
+  the app cannot use is refused, and the current workspace stays as it is.
+
+## Repository map
+
+```
+├── app.py                        the Streamlit app (entry point); only app code, documented in English
+├── requirements.txt              packages of the app: what Streamlit Community Cloud installs
+├── data/solarfinder.parquet      precomputed results for the app (no address text)
+├── notebooks/                    the pipeline: 01 retrieval, 02 features, 03 model, 04 evaluation, with their own requirements
+├── docs/                         project documentation and the charts for the slides
+├── tests/check_data.py           checks the data file against the app's data contract
+├── tests/smoke_test.py           opens every page of the app without a browser
+├── .streamlit/config.toml        theme and settings for a public app
+└── .github/                      the check on every push, and Dependabot for package updates
+```
+
+> **Status (3 Dec 2026):** app, data file and checks are complete. The four notebooks and `docs/project_documentation.md` are
+> being added in the next steps; until then `notebooks/` and `docs/` hold only a placeholder. Known limit until notebook 03 is in
+> place: a few metadata keys and texts of the app still name the year of the final test (2025), so a data file for a later year
+> would need them renamed; notebook 03 will write year-neutral keys.
+
+## Run locally
+
+Python 3.12.
+
+```bash
+python -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+streamlit run app.py
+```
+
+Options (after `--`):
+
+```bash
+streamlit run app.py -- --workspace data/workspace_local.json   # keep the workspace in a local file (git-ignored)
+streamlit run app.py -- --data path/to/other.parquet            # another data file, e.g. one written by a new run of notebook 03
+```
+
+Checks, the same as on every push:
+
+```bash
+python tests/check_data.py
+python tests/smoke_test.py
+```
+
+## Deploy on Streamlit Community Cloud
+
+1. Push this repository to GitHub (branch `main`).
+2. On [share.streamlit.io](https://share.streamlit.io), choose **Create app** → *Deploy a public app from GitHub*, pick the
+   repository, branch `main` and main file `app.py`.
+3. Under **Advanced settings**, choose **Python 3.12** (the version the app is tested with). No secrets are needed.
+4. Deploy. Streamlit installs `requirements.txt` (only the app's packages) and starts `app.py` from the repository root.
+
+Streamlit Cloud updates the running app when `main` changes (check this once after the first push). GitHub shows for each
+push whether the check passed (tab *Actions*).
+
+## Update for a new year
+
+The app's code does not change when the model is retrained; the data file does.
+
+1. Run `notebooks/01_raw_data_retrieval.ipynb` with downloading switched on: it fetches the current open data.
+2. Run `02_feature_engineering.ipynb` and `03_final_model.ipynb` with the new reference date (31 December of the year just
+   ended). Notebook 03 writes a new `data/solarfinder.parquet`.
+3. Run `04_evaluation.ipynb` to see how the model did on the latest year and to redraw the charts.
+4. Run `python tests/check_data.py`, then commit the new data file to `main`. Streamlit Cloud redeploys the app with it.
+
+Details, and how to add a data source or a feature, are in `docs/project_documentation.md`.
+
+## Checks on every push
+
+`.github/workflows/check_app.yml` runs on every push and pull request: it installs `requirements.txt`, checks the data file
+(columns and metadata the app reads, no column that could hold addresses, one row per building, under GitHub's 100 MB limit)
+and opens every page of the app. The workflow only reads the repository, and its actions are pinned to fixed versions.
+
+Recommended settings on GitHub (Settings): turn on *Secret scanning* with *Push protection* and *Dependabot alerts*; protect
+`main` with a ruleset (changes by pull request, the check must pass, no force push). Review Dependabot's pull requests;
+never merge them unread.
+
+## Data sources
+
+All sources are open government data of Switzerland and the canton of Zurich, used with attribution.
+
+| Source | Publisher | Used for | Terms |
+|---|---|---|---|
+| Register of buildings and dwellings (GWR) | Federal Statistical Office | buildings, dwellings, heating, coordinates | open use, attribution |
+| Population and building statistics per hectare (STATPOP, GWS) | Federal Statistical Office | neighbourhood | open use, attribution (some years: commercial use on request) |
+| Register of electricity production plants | Swiss Federal Office of Energy | existing PV, the target of the model | open use, attribution |
+| Sonnendach (suitability of roofs for solar energy) | Swiss Federal Office of Energy | roof area, suitability, yield | open use, attribution |
+| Zoning, heritage and townscape inventories | Canton of Zurich (and ISOS, Federal Office of Culture) | location, protection | open use (ISOS: attribution, commercial use on request) |
+| Official survey, grid areas | Canton of Zurich | footprints, parcels, grid operator | open use, attribution |
+| Electricity tariffs | ElCom | price per kWh | open use |
+| National Council elections, party shares by municipality | Federal Statistical Office | shown as a fact in the area profile, not in the model | open use, attribution (2019: commercial use on request) |
+| Boundaries | swisstopo | maps | open use, attribution |
+
+Retrieval dates, file fingerprints and the exact datasets are listed in notebook 01 and in the project documentation.
+
+## Privacy
+
+The public data file holds, for every residential building, its official building number (EGID), its location, its
+lead-strength class and facts from the open registers. It holds **no address text**. The building number can be looked up in the
+public register of buildings, so the app is, in effect, a public map of buildings with an estimated likelihood to install. The team
+decided to publish it this way for the course (decision E-048), and to say on every page what the estimates are and are not.
+Files with addresses exist only on team computers and are kept out of the repository by `.gitignore` and by the check on every push.

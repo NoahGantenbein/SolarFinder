@@ -1,0 +1,25 @@
+# Solarfinder: settings Streamlit reads when the app is started from the root of this repository
+# (locally with `streamlit run app.py`, and on Streamlit Community Cloud, which always starts from the root).
+
+# Look: the app follows the light or dark setting of the visitor's system; only the accent colour is set.
+# Every other colour is defined in app.py (section "design"), checked for both themes.
+[theme.light]
+primaryColor = "#2a78d6"
+
+[theme.dark]
+primaryColor = "#3987e5"
+
+[browser]
+# Do not send usage statistics to Streamlit.
+gatherUsageStats = false
+
+[client]
+# Visitors see a lean toolbar without developer options.
+toolbarMode = "minimal"
+# The app is public: visitors see a generic message instead of tracebacks with file paths and code.
+# Full details still go to the server log (Streamlit Cloud: "Manage app" → logs).
+showErrorDetails = "none"
+
+[server]
+# The only upload is a workspace file (JSON, a few hundred kilobytes at most); 5 MB leaves ample room and caps abuse.
+maxUploadSize = 5

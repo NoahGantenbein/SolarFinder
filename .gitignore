@@ -1,0 +1,35 @@
+# --- Never in the repository: data with addresses (decision E-048) -------------------------------------------------------
+# The public data file data/solarfinder.parquet carries no address text. A local file with addresses may exist on a team
+# member's computer; it must never be committed. The check on every push also rejects address columns.
+*_local*.parquet
+*_lokal*.parquet
+*address*.parquet
+*adressen*.parquet
+
+# --- Workspaces saved locally (customers, deals, activities) ------------------------------------------------------------
+workspace*.json
+
+# --- Raw and intermediate data of the pipeline: too large for GitHub, notebook 01 downloads them again ---------------------
+notebooks/data/
+data/raw/
+data/interim/
+*.gpkg
+*.zip
+*.csv.gz
+
+# --- Python and tools ---------------------------------------------------------------------------------------------------
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.pytest_cache/
+.DS_Store
+
+# --- Secrets: the app needs none; should one ever be added, it goes into Streamlit's secret settings, not into git ---------
+.env
+.streamlit/secrets.toml
+
+# --- Links created by `streamlit skills` ----------------------------------------------------------------------------------
+.agents/
+.claude/

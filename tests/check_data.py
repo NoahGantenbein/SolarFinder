@@ -1,0 +1,94 @@
+"""Checks the app's data file before it goes live. Runs on every push (.github/workflows/check_app.yml) and locally:
+
+    python tests/check_data.py                     # checks data/solarfinder.parquet
+    python tests/check_data.py path/to/file.parquet
+
+Why: the app reads everything from this one file, and a push to main redeploys the app. A data file written by an older
+notebook, a truncated file or, worst, a file with addresses would otherwise reach the public app unnoticed.
+
+What it checks (each failure is printed; the script exits with code 1 if there is any):
+    1. the file has Solarfinder metadata with a schema version the app accepts;
+    2. every column and metadata key the app reads is there (the lists are read from app.py, so the two never disagree);
+    3. no column could hold address text, and the metadata says so too (decision E-048: the public file has no addresses);
+    4. one row per building: the building number (egid) is present and unique;
+    5. GitHub refuses files over 100 MB, so the file must stay below that.
+It does not judge whether the numbers are good; notebook 04 does that.
+"""
+from __future__ import annotations
+
+import ast
+import json
+import sys
+from pathlib import Path
+
+import pyarrow.parquet as pq
+
+ROOT = Path(__file__).resolve().parent.parent
+# Words that would reveal address text in a column name (English and German, as the pipeline uses both).
+ADDRESS_WORDS = ("address", "adresse", "street", "strasse", "house_number", "hausnummer", "deinr", "strname", "plz", "zip")
+
+
+def contract() -> tuple[int, tuple[str, ...], tuple[str, ...]]:
+    """Reads MIN_SCHEMA, REQUIRED_COLUMNS and REQUIRED_META from app.py without running the app (no Streamlit needed)."""
+    tree = ast.parse((ROOT / "app.py").read_text(encoding="utf-8"))
+    found = {}
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            name = node.targets[0].id
+            if name in ("MIN_SCHEMA", "REQUIRED_COLUMNS", "REQUIRED_META"):
+                found[name] = ast.literal_eval(node.value)
+    return found["MIN_SCHEMA"], tuple(found["REQUIRED_COLUMNS"]), tuple(found["REQUIRED_META"])
+
+
+def check(path: Path) -> list[str]:
+    problems = []
+    if not path.exists():
+        return [f"{path} does not exist"]
+    size_mb = path.stat().st_size / 1e6
+    if size_mb >= 100:
+        problems.append(f"file is {size_mb:.0f} MB; GitHub refuses files of 100 MB or more")
+    # A file that is no parquet file, or whose metadata are no JSON object, ends the check with one clear line instead of a traceback.
+    try:
+        schema = pq.read_schema(path)
+    except (OSError, ValueError) as problem:   # pyarrow raises OSError or ArrowInvalid, a ValueError
+        return problems + [f"not a readable parquet file ({type(problem).__name__})"]
+    raw = (schema.metadata or {}).get(b"solarfinder")
+    if raw is None:
+        return problems + ["no Solarfinder metadata (key 'solarfinder'); was the file written by notebook 03?"]
+    try:
+        meta = json.loads(raw.decode("utf-8"))
+    except ValueError:
+        return problems + ["the Solarfinder metadata are not valid JSON"]
+    if not isinstance(meta, dict):
+        return problems + ["the Solarfinder metadata are not a JSON object"]
+    min_schema, columns, keys = contract()
+    # The schema must be a whole number (a text such as "7" would break the app's comparison).
+    version = meta.get("schema", 0)
+    if not isinstance(version, int) or isinstance(version, bool) or version < min_schema:
+        problems.append(f"schema {version!r}, the app needs a whole number of {min_schema} or later")
+    problems += [f"missing column: {c}" for c in columns if c not in schema.names]
+    problems += [f"missing metadata key: {k}" for k in keys if k not in meta]
+    risky = [c for c in schema.names if any(w in c.lower() for w in ADDRESS_WORDS)]
+    problems += [f"column that may hold addresses: {c}" for c in risky]
+    if meta.get("has_addresses", True) is not False:   # missing, true or a text such as "false" all fail
+        problems.append("metadata 'has_addresses' is not false")
+    egid = pq.read_table(path, columns=["egid"]).column("egid").to_pandas() if "egid" in schema.names else None
+    if egid is None or len(egid) == 0:
+        problems.append("no rows, or no column 'egid'")
+    else:
+        if egid.isna().any():
+            problems.append(f"{int(egid.isna().sum())} rows without a building number")
+        if egid.duplicated().any():
+            problems.append(f"{int(egid.duplicated().sum())} building numbers appear more than once")
+    print(f"{path.name}: {size_mb:.1f} MB, {0 if egid is None else len(egid):,} rows, {len(schema.names)} columns, schema {meta.get('schema')}, "
+          f"model {meta.get('model')}, ranking as of {meta.get('reference_date')}")
+    return problems
+
+
+if __name__ == "__main__":
+    target = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "data" / "solarfinder.parquet"
+    found = check(target)
+    for p in found:
+        print("FAIL", p)
+    print("OK: the data file meets the app's contract" if not found else f"{len(found)} problem(s)")
+    sys.exit(1 if found else 0)
