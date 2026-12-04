@@ -11,8 +11,9 @@ and updating the app. Every number here comes from a file our code wrote: the no
 Solarfinder is a Streamlit app for the sales and marketing teams of solar installers and energy utilities in the canton of
 Zurich. It ranks every residential building without solar panels by how likely it is to get a first photovoltaic (PV) system in
 the next twelve months. Today these are 190'490 buildings. Sales gets lead lists with a map, a page per building with the
-reasons behind its rank and a first calculation for the owner, a customer list, a deal pipeline and a calendar. Marketing gets
-a table of areas with expected first installations, audiences, and campaigns with a control group.
+reasons behind its rank and a first calculation for the owner, a customer list, a deal pipeline with the value of each deal, and a
+calendar. Marketing gets a table of areas with expected first installations, audiences, and campaigns with a control group, their
+spend by month and their cost against the value of the deals they brought in.
 
 Practitioners we interviewed before our proposal screen buildings by hand, with rules of thumb such as "single-family houses
 first, then the largest footprint". Our professor asked us to design the interface for the most value and to show which model
@@ -177,7 +178,11 @@ Versions 0.1 to 3.8 were built in our project folder between 21 November and 3 D
 every function, version 3 added separate home pages for sales and marketing, and version 3.6 switched from the test year to
 today's stock. Version 4 moved into this repository, dropped the page about the model and starts with demo data. Version 5
 followed a full review: the same number reads the same on every page, the map moved into Leads, and Audiences works like
-Campaigns.
+Campaigns. Version 5.2 added money to the CRM: each deal is worth the system price at its size by the price study, VAT
+included, until the user enters a figure of their own. We chose the installer's invoice, not the owner's net investment, because
+the federal one-off payment and the tax saving go to the owner. The sales home now shows revenue by month and the sales velocity
+(open deals × win rate × average won deal ÷ days to win), the marketing home the spend by month and each campaign's cost against
+the value of the deals its recipients opened.
 
 ### Publishing
 

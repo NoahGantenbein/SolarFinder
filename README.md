@@ -14,9 +14,9 @@ built it, how good the model is and where its limits are: [docs/project_document
 
 | Who | Pages | What it helps decide |
 |---|---|---|
-| Sales | Home, Leads | which buildings to contact next, as a list or on a map, with the reasons behind each rank |
-| Sales | Building, Customers, Pipeline, Calendar | how to work a lead: owner, deal stage, activities, a first calculation for the owner |
-| Marketing | Home, Areas | which municipalities or city districts to target, with the expected first PV systems |
+| Sales | Home, Leads | which buildings to contact next, as a list or on a map, with the reasons behind each rank; pipeline value, revenue by month and sales velocity |
+| Sales | Building, Customers, Pipeline, Calendar | how to work a lead: owner, deal stage and value, activities, a first calculation for the owner |
+| Marketing | Home, Areas | which municipalities or city districts to target, with the expected first PV systems; spend by month and cost against deal value per campaign |
 | Marketing | Audiences, Campaigns | whom to address, what a campaign costs and whether it is likely to pay off |
 
 The app shows estimates from open data on buildings. It knows nothing about the plans of individual owners, and it measures

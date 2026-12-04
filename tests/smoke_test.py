@@ -49,6 +49,10 @@ Coverage, kept short so that the job stays within the 20 minutes the workflow al
       area forecast of several areas says how many small areas it counts;
     - that every key figure of Sales home, Pipeline and Customers equals the entries of its list (App 5.1.2), also after alerts
       are marked done (the figure drops by as many, no new alert comes up: App 5.1.3), in an older workspace, with another stall limit and in one municipality;
+    - deal values and the money tiles (App 5.2.0, decision E-062): the default tiles of both homes in their order, the suggested
+      value of a deal against the price study and a typed value kept when the size changes, the year's revenue on its tile and
+      under its key figure, the parts of the sales velocity, the marketing spend and the cost per campaign against the campaigns,
+      and the campaign alerts of the demo;
     - on every run: no widget gets a value both from its default and through the session state (N-4, the warning on "l_page"),
       and every tooltip of the page has the common form (one to four paragraphs, each opening with a bold keyword).
 """
@@ -64,6 +68,7 @@ import tempfile
 import time
 from pathlib import Path
 
+import pyarrow as pa
 import pyarrow.parquet as pq
 
 # The repository root (this file is tests/smoke_test.py): app.py and data/solarfinder.parquet are found from here.
@@ -905,6 +910,146 @@ at = fresh()
 at.session_state["ws"]["settings"]["stall_days"] = 3
 figures_match(at, "figures/stalled after 3 days")
 figures_match(fresh("Winterthur"), "figures/Winterthur")
+
+
+# App 5.2.0 (decision E-062): deal values and the money tiles. The default tiles of both homes in their order; the value of a deal
+# suggested from the price study and overwritten in the deal form; the year's revenue on the tile and under the key figure; the parts
+# of the sales velocity against the workspace; the marketing spend against the campaigns' costs; the campaign alerts of the demo.
+def tile_titles(at_: AppTest) -> list[str]:
+    """The titles of the cards on the page, in their order (section() writes them)."""
+    return re.findall(r"<div class='sf-h'><div class='lh'>([^<]+)", " ".join(str(h.value) for h in at_.get("html")))
+
+
+def chart_frames(at_: AppTest, column: str) -> list:
+    """The data of the charts on the page that have the column `column`, one DataFrame per dataset."""
+    out = []
+    for e in at_.get("vega_lite_chart"):
+        for d in e.proto.datasets:
+            frame = pa.ipc.open_stream(d.data.data).read_all().to_pandas()
+            if column in frame.columns:
+                out.append(frame)
+    return out
+
+
+def chf_short(v: float) -> str:
+    """The short amount of app.py's fmt_chf(short=True), written again here: "CHF 84k", "CHF 1.2M"."""
+    if abs(v) >= 1e6:
+        return f"CHF {v / 1e6:.1f}M"
+    return f"CHF {round(v / 1000):,}k".replace(",", "'") if abs(v) >= 1e4 else f"CHF {round(v):,}".replace(",", "'")
+
+
+def price(size: float) -> float:
+    """The system price of app.py's system_price, written again from the price study: size × (1'628 × size + 5'278) × 1.081 / size,
+    rounded to CHF 100."""
+    return round((1628 * size + 5278) * 1.081, -2) if size > 0 else 0.0
+
+
+at = fresh()
+at.session_state["goto"] = "home"
+run(at, "money/sales home")
+if tile_titles(at) != ["Agenda", "Sales pipeline", "Alerts", "Next best leads", "Revenue by month", "Sales velocity"]:
+    fail("money/sales home", f"the default tiles are {tile_titles(at)}")
+# The year's revenue: the tile's note against the value under the key figure "Won in <year>".
+won_note = note_of(at, f"Won in {dt.date.today().year}")
+aside = re.search(r"won deals · (CHF [0-9'.]+[kM]?) in", page_text(at))
+won_chf = re.match(r"CHF ([0-9']+)", won_note[0]) if won_note and won_note[0] else None
+if not (aside and won_chf and chf_short(number(won_chf.group(1))) == aside.group(1)):
+    fail("money/revenue", f"the key figure says {won_note}, the tile Revenue by month {aside.group(1) if aside else None}")
+# Sales velocity: open deals, and won of closed in the last 365 days, as the workspace holds them.
+deals_ = at.session_state["ws"]["deals"]
+year_ago = (dt.date.today() - dt.timedelta(days=365)).isoformat()
+closed_ = [d for d in deals_.values() if d["stage"] in ("Won", "Lost") and d["stage_since"] >= year_ago]
+html_ = page_text(at)
+open_shown = re.search(r"<div class='l'>Open deals</div><div class='v'>([0-9']+)</div>", html_)
+rate_shown = re.search(r"<div class='s'>(\d+) of (\d+) closed</div>", html_)
+open_ = sum(d["stage"] not in ("Won", "Lost") for d in deals_.values())
+if not (open_shown and number(open_shown.group(1)) == open_) or not (rate_shown and (int(rate_shown.group(1)), int(rate_shown.group(2))) == (sum(d["stage"] == "Won" for d in closed_), len(closed_))):
+    fail("money/velocity", f"open deals {open_shown.group(1) if open_shown else None} (workspace {open_}), closed {rate_shown.groups() if rate_shown else None}")
+
+# The deal form: the suggested value is the system price at the deal's size; a typed value is kept when the size changes; the
+# suggestion typed again is not stored, so the value follows the size once more.
+egid = next(int(e) for e, d in deals_.items() if d["stage"] == "Contacted")
+at.session_state["egid"], at.session_state["goto"], at.session_state["b_tab"] = egid, "building", "Overview"
+run(at, "money/deal form")
+
+
+def form_numbers(at_: AppTest) -> dict:
+    """The deal form's number fields by label."""
+    return {n.label: n.value for n in at_.number_input if n.label in ("Size (kWp)", "Value (CHF)")}
+
+
+def save_deal(at_: AppTest, label: str, **values) -> None:
+    """Sets the deal form's fields `values` (by label) and presses Save."""
+    for n in at_.number_input:
+        if n.label in values:
+            n.set_value(values[n.label])
+    next(b for b in at_.button if b.label == "Save").click()
+    run(at_, label)
+
+
+f = form_numbers(at)
+if f.get("Value (CHF)") != price(f.get("Size (kWp)", 0)):
+    fail("money/deal form", f"the suggested value is {f.get('Value (CHF)')} for {f.get('Size (kWp)')} kWp, the price study gives {price(f.get('Size (kWp)', 0))}")
+save_deal(at, "money/deal form/larger, value untouched", **{"Size (kWp)": f["Size (kWp)"] + 5})
+if at.session_state["ws"]["deals"][str(egid)].get("value") is not None or form_numbers(at).get("Value (CHF)") != price(f["Size (kWp)"] + 5):
+    fail("money/deal form", f"an untouched value did not follow the size: {at.session_state['ws']['deals'][str(egid)].get('value')}, field {form_numbers(at)}")
+save_deal(at, "money/deal form/own value", **{"Value (CHF)": 61_000})
+save_deal(at, "money/deal form/own value, smaller", **{"Size (kWp)": f["Size (kWp)"]})
+if at.session_state["ws"]["deals"][str(egid)].get("value") != 61_000:
+    fail("money/deal form", f"a typed value was not kept when the size changed: {at.session_state['ws']['deals'][str(egid)].get('value')}")
+# A typed figure that equals the suggestion of another size stays the deal's own when the size moves there untouched (independent
+# test of 4.12.2026: it was dropped).
+save_deal(at, "money/deal form/typed, another size's price", **{"Value (CHF)": int(price(f["Size (kWp)"] + 5))})
+save_deal(at, "money/deal form/typed, size moved there", **{"Size (kWp)": f["Size (kWp)"] + 5})
+if at.session_state["ws"]["deals"][str(egid)].get("value") != int(price(f["Size (kWp)"] + 5)):
+    fail("money/deal form", f"a typed figure was dropped when the size moved to one with the same price: {at.session_state['ws']['deals'][str(egid)].get('value')}")
+save_deal(at, "money/deal form/back to suggested", **{"Size (kWp)": f["Size (kWp)"], "Value (CHF)": int(price(f["Size (kWp)"]))})
+if at.session_state["ws"]["deals"][str(egid)].get("value") is not None:
+    fail("money/deal form", "the suggested value typed again was stored as the deal's own figure")
+
+# Marketing home: default tiles, the spend per month against the campaigns' costs (all demo campaigns lie within the six months shown),
+# the cost per campaign, and the campaign alerts of the demo (the tile is an option since App 5.2.0).
+at = fresh()
+at.session_state["goto"] = "mhome"
+run(at, "money/marketing home")
+if tile_titles(at) != ["Campaigns", "Coming up", "Campaign funnel", "Where to go next", "Marketing spend by month", "Cost and deal value by campaign"]:
+    fail("money/marketing home", f"the default tiles are {tile_titles(at)}")
+camps = at.session_state["ws"]["campaigns"].values()
+cost = {k["name"]: len(k["recipients"]) * k["cost"] if k.get("launched") else k["budget"] for k in camps}
+spent = chart_frames(at, "kind")
+if not spent or abs(spent[0]["CHF"].sum() - sum(cost[k["name"]] for k in camps if k.get("start"))) > 0.01:
+    fail("money/spend", f"the months add up to {spent[0]['CHF'].sum() if spent else None}, the campaigns cost {sum(cost.values())}")
+parts = chart_frames(at, "part")
+shown_cost = {r.campaign: r.CHF for r in parts[0].itertuples() if r.part == "Cost"} if parts else {}
+if not shown_cost or any(abs(v - cost[n]) > 0.01 for n, v in shown_cost.items()):
+    fail("money/campaign value", f"cost by campaign {shown_cost} against {cost}")
+# Findings of the independent test of 4.12.2026: two launched campaigns with one name get a row each; a recipient whose building is not
+# in the data file (a newer data file) does not stop the tile; won deals without an opening date leave the sales velocity empty.
+launched = [k for k in at.session_state["ws"]["campaigns"].values() if k.get("launched")]
+for k in launched:
+    k["name"] = "New campaign"
+launched[0]["recipients"].append(999_999_999)
+at.session_state["ws"]["deals"]["999999999"] = {"stage": "Won", "owner": "", "customer": "", "kwp": None, "value": None, "note": "", "lost_reason": "",
+                                                 "created": launched[0]["launched"], "stage_since": dt.date.today().isoformat(), "updated": dt.date.today().isoformat()}
+run(at, "money/same names, recipient outside the data")
+parts = chart_frames(at, "part")
+if not parts or parts[0]["campaign"].nunique() != len(launched[:5]):
+    fail("money/campaign value", f"{len(launched)} launched campaigns with one name drew {parts[0]['campaign'].nunique() if parts else 0} rows")
+del at.session_state["ws"]["deals"]["999999999"]
+launched[0]["recipients"].pop()
+for d in at.session_state["ws"]["deals"].values():
+    if d["stage"] == "Won":
+        d["created"] = ""
+at.session_state["goto"] = "home"
+run(at, "money/won deals without an opening date")
+if "Shows once a deal added in this app has been won" not in page_text(at):
+    fail("money/velocity", "won deals without an opening date still give a sales velocity")
+at.session_state["goto"] = "mhome"
+at.session_state["ws"]["settings"]["tiles_marketing"] = ["Alerts"]
+run(at, "money/marketing alerts")
+chips = {r["chips"][0][0] for r in (component_data(at, "h_malerts") or {}).get("rows", [])}
+if not {"Ends soon", "Starts soon, not launched"} <= chips:
+    fail("money/marketing alerts", f"the demo's campaign alerts are {chips}")
 
 # The writing rules of version 5 (decision E-058), checked on the source of app.py by tests/check_texts.py; each finding names its
 # line. Then the summary line; the exit code tells the workflow whether anything failed.

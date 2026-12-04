@@ -232,6 +232,11 @@ Version
                        done lowers their number instead of bringing up a new alert. Pipeline, lists, customers and the building
                        page use the same rule and show an overdue activity in red. The tile Alerts lists eight entries, like the
                        Agenda.
+    5.2.0  2026-12-04  Deals have a value in CHF (decision E-062): the system price at the deal's size by the price study, VAT
+                       included, until the user types an own figure in the deal form. Pipeline, board, customers, the key figures
+                       and the CSV export show it, and "Pipeline value by stage" is in CHF. The sales home gets "Revenue by month"
+                       and "Sales velocity" as default tiles, the marketing home "Marketing spend by month" and "Cost and deal
+                       value by campaign"; its campaign alerts are an option, and the demo now has two of them.
 """
 # Type hints such as `str | None` stay text and are not evaluated when the file runs.
 from __future__ import annotations
@@ -264,7 +269,7 @@ import streamlit as st
 # choices, defaults and assumptions that pages and the workspace checks use. Nothing here depends on the user.
 #
 # Version shown in the sidebar footer; the version history is in the docstring above.
-APP_VERSION = "5.1.3"
+APP_VERSION = "5.2.0"
 # The folder of this file; paths to the data file and the workspace file are built from it.
 HERE = Path(__file__).resolve().parent
 # The data file the app reads unless `--data` names another one. Streamlit Community Cloud always starts the app from the root
@@ -520,6 +525,9 @@ ABOUT_OPEN = "<p><b>Open.</b> Deals in the stages New to Negotiation, not yet wo
 # What a next step is (App 5.1.3, next_activity()): the (i) of every figure that counts deals or customers without one, and of "Alerts".
 ABOUT_NEXT = ("<p><b>Next step.</b> An activity planned for today or later. An overdue activity is not one, so its deal also counts as "
               "without a next step until something new is planned.</p>")
+# What the value of a deal is (decision E-062, deal_value()): the (i) of every figure and tile that adds up deal values.
+ABOUT_VALUE = ("<p><b>Deal value.</b> The figure on the deal. Without one, the system price at the deal's size by the price study, VAT "
+               "included, before the subsidy that goes to the owner.</p>")
 # The owner's definition of "reached" word for word, since the tenth app test with "since the campaign started" (campaign_since): a deal
 # that moved before the campaign is not its result.
 ABOUT_REACHED = ("<p><b>Reached.</b> A recipient counts as reached once its deal has moved beyond New in the pipeline since the campaign "
@@ -549,15 +557,17 @@ ORDERS = ["Rank in building type", "Rank overall", "Likelihood × roof"]
 RADII = [1, 2, 5, 10, 20]                 # km, straight line
 # Optional parts of each row in the lead list; the user picks them under "Columns", and the choice is kept in the workspace.
 LEAD_COLUMNS = ["Type and year", "Roof", "Signals", "Status", "Next step"]
-# On the sales home unless the user changes it: two per row, so the agenda sits above the alerts and the pipeline above the leads.
-SALES_TILES = ["Agenda", "Sales pipeline", "Alerts", "Next best leads"]
+# On the sales home unless the user changes it: two per row, so the agenda sits above the alerts and the pipeline above the leads, and
+# below them revenue by month and sales velocity (owner's wish of 4.12.2026, decision E-062).
+SALES_TILES = ["Agenda", "Sales pipeline", "Alerts", "Next best leads", "Revenue by month", "Sales velocity"]
 # Further tiles the user can add to the sales home.
 SALES_EXTRA = ["Installations per year", "Leads by strength and type", "Activities per week", "Pipeline value by stage", "Won and lost by month", "Strong leads by area", "Days in stage", "Strong leads by heating"]
 # The same for the marketing home: the default tiles, then the optional ones. TILES and MTILES (section Home) map each name to the
-# function that draws the tile.
-MARKETING_TILES = ["Campaigns", "Coming up", "Where to go next", "Alerts"]
-MARKETING_EXTRA = ["Installations per year", "Solar share by area", "Leads by strength and type", "Heat pump added recently by area", "Expected installations by area", "Untapped roof potential by area",
-                   "Buildings without PV by period", "Campaign funnel"]
+# function that draws the tile. Marketing (owner's wish of 4.12.2026, decision E-062): campaigns above their funnel, "Coming up" above
+# "Where to go next", and the two money tiles below; the campaign alerts are an option.
+MARKETING_TILES = ["Campaigns", "Coming up", "Campaign funnel", "Where to go next", "Marketing spend by month", "Cost and deal value by campaign"]
+MARKETING_EXTRA = ["Alerts", "Installations per year", "Solar share by area", "Leads by strength and type", "Heat pump added recently by area", "Expected installations by area",
+                   "Untapped roof potential by area", "Buildings without PV by period"]
 # Tiles renamed since App 4: old name -> new name. home() reads a saved choice through this map, so an older workspace keeps the tile.
 TILE_NAMES = {"Heating replaced recently by area": "Heat pump added recently by area"}
 # Longest text the workspace accepts in one field (workspace_rules, _is_text). Every text field that is saved in the workspace takes
@@ -676,6 +686,12 @@ def style(theme: str) -> None:
     .sf-fact .l {{ font-size:.68rem; letter-spacing:.06em; text-transform:uppercase; color:var(--sf-muted); }}
     .sf-fact .v {{ font-size:.98rem; font-weight:600; margin-top:1px; overflow:hidden; text-overflow:ellipsis; }}
     .sf-fact .s {{ font-size:.78rem; color:var(--sf-muted); }}
+    /* Tile "Sales velocity" (decision E-062): the result in green, then its four figures in one row with the operators between them. */
+    .sf-velo .v {{ font-size:1.7rem; font-weight:680; color:var(--sf-good); font-variant-numeric:tabular-nums; letter-spacing:-.01em; line-height:1.2; }}
+    .sf-velo .s {{ font-size:.8rem; color:var(--sf-muted); margin:1px 0 12px; }}
+    .sf-formula {{ display:flex; flex-wrap:wrap; align-items:stretch; gap:6px; }}
+    .sf-formula .sf-fact {{ flex:1 1 92px; }}
+    .sf-formula .op {{ align-self:center; color:var(--sf-muted); font-size:1.05rem; }}
     .sf-point {{ display:flex; gap:10px; align-items:flex-start; padding:7px 0; border-bottom:1px solid var(--sf-line); font-size:.93rem; }}
     .sf-point:last-child {{ border-bottom:none; }}
     .sf-point b {{ color:var(--sf-accent); font-weight:700; min-width:14px; }}
@@ -761,6 +777,18 @@ def fmt_mwp(kwp: float) -> str:
     if kwp >= 1e6:
         return f"{kwp / 1e6:.2f} GWp"
     return f"{kwp / 1000:.1f} MWp" if round(kwp) >= 1000 else f"{fmt_int(kwp)} kWp"
+
+
+def fmt_chf(x: float, short: bool = False) -> str:
+    """An amount in francs, e.g. 84'350 -> "CHF 84'350". `short` for narrow places (pipeline strip, board columns): thousands as "k"
+    from CHF 10'000 and millions as "M" from CHF 1'000'000, e.g. "CHF 84k", "CHF 1.2M"."""
+    v = float(x)
+    # The limits are tested on the rounded value, so 999'700 becomes "CHF 1.0M" and never "CHF 1'000k" (independent test of 4.12.2026).
+    if short and math.isfinite(v) and abs(round(v / 1000)) >= 1000:
+        return f"CHF {v / 1e6:.1f}M"
+    if short and math.isfinite(v) and abs(v) >= 1e4:
+        return f"CHF {fmt_int(v / 1000)}k"
+    return f"CHF {fmt_int(v)}"
 
 
 def fmt_n(n: int, noun: str, nouns: str | None = None) -> str:
@@ -1397,6 +1425,23 @@ def default_size(row: pd.Series) -> float:
     return float(max(1.0, min(round(room, 1), typical)))
 
 
+def price_study(size: float) -> float:
+    """Price per kWp including VAT by the price study (SOURCES["cost"]): (1'628 × size + 5'278) × VAT / size; e.g. 10 kWp -> about
+    CHF 2'330 per kWp. The calculator starts from it, and it suggests the value of a deal (system_price)."""
+    return (1628 * size + 5278) * VAT / size
+
+
+def system_price(size: float) -> float:
+    """What a system of `size` kWp costs the owner before any subsidy, VAT included: size × the price per kWp of the price study,
+    i.e. (1'628 × size + 5'278) × VAT, rounded to CHF 100; e.g. 12 kWp -> CHF 26'800. 0 for no size. The price per kWp is not rounded
+    first, as in the calculator's field, because that made a larger system cost less at 19 sizes up to 200 kWp (independent test of
+    4.12.2026): the total grows with the size.
+
+    The suggested value of a deal (decision E-062). It is the installer's invoice. The owner's net investment is lower by the federal
+    one-off payment and the tax saving, but both go to the owner, not to the installer, so they are no part of the installer's revenue."""
+    return float(round(size * price_study(size), -2)) if size > 0 else 0.0
+
+
 # ----------------------------------------------------------------------------------------------------- workspace
 # Everything the user enters (the "workspace"). Customers: who decides about a building; one customer can hold several buildings. Deals:
 # the sales case of one building (stage, owner, customer). Activities: calls, visits, meetings, letters, tasks and notes, with date, time
@@ -1468,7 +1513,8 @@ def workspace_rules(heating: list[str]) -> dict:
     # in section Sales · Leads.
     return {
         "customers": {"name": text, "kind": ("Owner", _among(CUSTOMER_KINDS)), "contact": text, "phone": text, "email": text, "note": text, "created": date, "demo": flag},
-        "deals": {"stage": ("New", _among(STAGES)), "owner": text, "customer": text, "kwp": (None, lambda v: v is None or _number(0, 100_000)(v)), "note": text, "lost_reason": text,
+        "deals": {"stage": ("New", _among(STAGES)), "owner": text, "customer": text, "kwp": (None, lambda v: v is None or _number(0, 100_000)(v)),
+                  "value": (None, lambda v: v is None or _number(0, 1e9)(v)), "note": text, "lost_reason": text,
                   "created": date, "stage_since": date, "updated": date, "demo": flag},
         "activities": {"kind": ("Note", _among(KINDS)), "title": text, "date": date, "time": ("", _is_time), "egid": (None, lambda v: v is None or _is_int(v)), "customer": text,
                        "done": flag, "note": text, "auto": flag, "created": date, "demo": flag},
@@ -1675,7 +1721,7 @@ def set_deal(egid, **fields) -> dict:
     """Creates the deal if the building has none, updates it with `fields` and returns it. A change of stage restarts the days in the
     stage and is written to the timeline as an automatic note."""
     # A new deal: the owner is the user's name from the settings; its stage is set just below.
-    d = ws()["deals"].setdefault(str(int(egid)), {"stage": None, "owner": setting("me", ""), "customer": "", "kwp": None, "note": "", "lost_reason": "", "created": today(), "stage_since": today()})
+    d = ws()["deals"].setdefault(str(int(egid)), {"stage": None, "owner": setting("me", ""), "customer": "", "kwp": None, "value": None, "note": "", "lost_reason": "", "created": today(), "stage_since": today()})
     # The stage before the update; None for a new deal.
     old = d["stage"]
     d.update(fields)
@@ -1742,6 +1788,18 @@ def deal_kwp(egid: int) -> float:
     """The size of a deal in kWp: the size entered on the deal, else the typical size for the building (default_size)."""
     d = deal(egid) or {}
     return float(d["kwp"]) if d.get("kwp") is not None else default_size(CTX.df.loc[egid])
+
+
+def deal_value(egid: int) -> float:
+    """The value of a deal in CHF (decision E-062): the figure entered on the deal, else the suggestion, the system price at the deal's
+    size (system_price of deal_kwp). A deal without its own figure follows its size: a larger system raises the suggestion."""
+    d = deal(egid) or {}
+    return float(d["value"]) if d.get("value") is not None else system_price(deal_kwp(egid))
+
+
+def money(egids: list[int]) -> str:
+    """Value and size of some deals as the note of a key figure, e.g. "CHF 412'300 · 168 kWp"; "" for none."""
+    return f"{fmt_chf(sum(deal_value(e) for e in egids))} · {fmt_int(sum(deal_kwp(e) for e in egids))} kWp" if egids else ""
 
 
 def alerts() -> list[dict]:
@@ -1834,7 +1892,8 @@ def load_demo() -> bool:
     Marketing: five audiences from strong to weak (DEMO_AUDIENCES) and four campaigns, one in each state: a letter campaign that ran two
     months ago with its results against its control group, a running one, a planned one door to door, and a draft for an information
     evening. The deals the campaigns brought in are in the pipeline too, so that funnel, comparison and pipeline tell the same story.
-    In a small territory it leaves out the audiences that hold no building and the campaigns aimed at them. Returns False, and loads
+    The running campaign ends and the planned one starts within the next seven days, so that the campaign alerts show both kinds
+    (owner's question of 4.12.2026: the marketing alerts of the demo were always empty). In a small territory it leaves out the audiences that hold no building and the campaigns aimed at them. Returns False, and loads
     nothing, in a territory with fewer than 6 buildings without PV."""
     # Start without demo entries, so that loading twice does not double them.
     remove_demo(store=False)
@@ -1856,7 +1915,7 @@ def load_demo() -> bool:
 
     def add_deal(egid: int, stage: str, since: int, created: int, cid: str = "", lost: str = "", note: str = "") -> None:
         """A demo deal in `stage` since `since` days from today, created `created` days from today, with the note that it was added."""
-        w["deals"][str(egid)] = {"stage": stage, "owner": "Demo", "customer": cid, "kwp": None, "note": note, "lost_reason": lost, "created": day(created), "stage_since": day(since),
+        w["deals"][str(egid)] = {"stage": stage, "owner": "Demo", "customer": cid, "kwp": None, "value": None, "note": note, "lost_reason": lost, "created": day(created), "stage_since": day(since),
                                  "updated": day(since), "demo": True}
         add_activity("Note", "Added to the pipeline", date=day(created), egid=egid, done=True, auto=True, demo=True, store=False)
 
@@ -1883,10 +1942,12 @@ def load_demo() -> bool:
     # history reads in order (independent review of 4.12.2026, R-08): the call that made a deal "Contacted" is on that day, the offer
     # letter that made it "Offer" too, and a deal in negotiation or won got its offer two days before. New deals were opened the day
     # they entered New, the others a month ago. The sixth deal (i == 5) has sat 20 days in its stage, longer than the default alert
-    # limit of 14 days.
+    # limit of 14 days. The three won deals were won about one week, two months and four months ago (each opened a month before), so
+    # that "Revenue by month" and "Won and lost by month" show more than the last few weeks (decision E-062).
+    won_days = iter([-6, -68, -130])
     for i, (egid, stage) in enumerate(zip(picks, stages)):
-        since = -20 if i == 5 else -1 - i % 9
-        add_deal(egid, stage, since, since if stage == "New" else -30, cids[i % len(cids)], next(lost_reasons, "No budget this year") if stage == "Lost" else "",
+        since = -20 if i == 5 else (next(won_days, -1 - i % 9) if stage == "Won" else -1 - i % 9)
+        add_deal(egid, stage, since, since if stage == "New" else (-30 if since > -30 else since - 30), cids[i % len(cids)], next(lost_reasons, "No budget this year") if stage == "Lost" else "",
                  notes.get(stage, "") if i % 2 == 0 else "")
         # Day of the first call, counted back from the day the deal entered its stage.
         call = {"Contacted": since, "Qualified": since - 6, "Site visit": since - 6, "Offer": since - 8, "Negotiation": since - 10, "Won": since - 10, "Lost": since - 4}.get(stage)
@@ -1982,7 +2043,7 @@ def load_demo() -> bool:
     # first, set-back buildings last; tenth app test: without that order "Reopen planning" planned 6 other buildings), of which 33 are
     # held back at random as control group, plus three sales leads added by hand ("manual"). Their deals were opened before the start,
     # so they count as recipients but not as results (stage_from). The draw (hand, drawn, held, recipients) is made above. Four drawn
-    # recipients replied in the ten days since the start.
+    # recipients replied in the ten days since the start. It ends in six days, so it shows as the alert "Ends soon".
     # Only with at least 30 drawn buildings; in a smaller territory the campaign would be mostly the leads added by hand (A-05).
     if len(drawn) >= 30:
         replies = [e for e in recipients[:-len(hand) or None] if e not in taken][2::9][:4]
@@ -1990,17 +2051,18 @@ def load_demo() -> bool:
             add_deal(egid, stage, -2 - j, -8 + j, extra(j + 1) if stage != "Contacted" else "")
             add_activity("Call", "Replied to the campaign letter", date=day(-8 + j), time="11:00", egid=egid, done=True, demo=True, store=False)
             add_activity("Visit" if stage != "Contacted" else "Call", "Next step from the campaign", date=day(3 + 2 * j), time="14:00", egid=egid, demo=True, store=False)
-        w["campaigns"][kr] = {"id": kr, "name": "Demo · Letters to the best-ranked houses", "status": "Running", "channel": "Letter", "budget": 750, "cost": 2.5, "start": day(-10), "end": day(20), "target": "Audience",
+        w["campaigns"][kr] = {"id": kr, "name": "Demo · Letters to the best-ranked houses", "status": "Running", "channel": "Letter", "budget": 750, "cost": 2.5, "start": day(-10), "end": day(6), "target": "Audience",
                               "areas": [], "audience": best, "manual": hand, "recipients": recipients, "control": 10, "control_group": held, "expected": float(CTX.df.loc[recipients, "rate"].sum()), "launched": day(-10), "demo": True}
 
     # ---- marketing: two campaigns still to launch
+    # The door to door campaign starts in five days without being launched, so that it shows as an alert ("Starts soon, not launched").
     # Door to door in the town with the most strong leads among the sales deals, aimed at the areas of that town (one municipality, or
     # the city districts of Zurich or Winterthur); without such a town, the whole territory. And a draft information evening for the
     # owners of large roofs on apartment buildings, to compare budgets before it is planned.
     town = towns[0] if towns else None
     town_areas = sorted(str(a) for a in CTX.pool.loc[CTX.pool["municipality"] == town, "area"].unique()) if town else []
     kp, ke = new_id("k"), new_id("k")   # kr and kd, the launched campaigns, were made above for their draws
-    w["campaigns"][kp] = {"id": kp, "name": f"Demo · Door to door in {town or 'the territory'}", "status": "Planned", "channel": "Door to door", "budget": 6000, "cost": 12.0, "start": day(14), "end": day(28),
+    w["campaigns"][kp] = {"id": kp, "name": f"Demo · Door to door in {town or 'the territory'}", "status": "Planned", "channel": "Door to door", "budget": 6000, "cost": 12.0, "start": day(5), "end": day(19),
                           "target": "Areas" if town_areas else "Whole territory", "areas": town_areas, "audience": "", "manual": [], "recipients": [], "control": 10, "control_group": [], "expected": 0.0, "launched": "", "demo": True}
     if roofs:
         w["campaigns"][ke] = {"id": ke, "name": "Demo · Information evening on large roofs", "status": "Draft", "channel": "Event", "budget": 3000, "cost": 20.0, "start": day(30), "end": day(30),
@@ -2997,13 +3059,17 @@ def tile_pipeline() -> None:
             fact = f"most often: {reasons.index[0][:1].lower() + reasons.index[0][1:]} ({reasons.iloc[0]} of {len(mine)})"
         else:
             fact = f"last: {fmt_date(deals[mine[0]].get('stage_since', ''))} · {c.df.at[mine[0], 'municipality']}"
+        # Won: the value of this year's won deals in front, e.g. "CHF 84k · last: 03.12.2026 · Uster" (decision E-062).
+        if stage == "Won" and mine:
+            fact = f"{fmt_chf(sum(deal_value(e) for e in mine), short=True)} · {fact}"
         return {"id": stage, "label": f"{stage} in {year}", "value": fmt_int(len(mine)), "sub": fact, "color": STAGE_COLOURS[stage], "note": STAGE_NOTES[stage]}
 
-    # Data for the component (see PIPE_CSS): the pool, one step per open stage with its deals and kWp, and the boxes for won and lost.
+    # Data for the component (see PIPE_CSS): the pool, one step per open stage with its deals and their value (deal_value, decision
+    # E-062; short, e.g. "CHF 84k", because six steps share the tile's width), and the boxes for won and lost.
     # The pool's value is blue like every figure from the model, so its note need not say so.
     data = {"pool": {"value": fmt_int(len(free)), "label": "strong leads, not in your pipeline yet", "go": "Open leads →",
                      "note": f"top 5 % of {'your territory' if c.scope == 'territory' else 'the canton'} · {fmt_mwp(free['roof_potential_kwp'].sum())} roof potential"},
-            "steps": [{"id": s, "label": s, "note": STAGE_NOTES[s], "value": fmt_int(len(by_stage[s])), "sub": f"{fmt_int(sum(deal_kwp(e) for e in by_stage[s]))} kWp", "color": STAGE_COLOURS[s]} for s in OPEN_STAGES],
+            "steps": [{"id": s, "label": s, "note": STAGE_NOTES[s], "value": fmt_int(len(by_stage[s])), "sub": fmt_chf(sum(deal_value(e) for e in by_stage[s]), short=True), "color": STAGE_COLOURS[s]} for s in OPEN_STAGES],
             "closedTitle": "Closed deals", "closed": [closed_box(s) for s in CLOSED_STAGES]}
     # Draw the component; `picked` is what the user clicked in this run, if anything.
     picked = got(C_PIPE(key="h_pipe", data=data, on_pick_change=_noop), "pick")
@@ -3276,26 +3342,97 @@ def tile_activity() -> None:
 
 
 def tile_value() -> None:
-    """Tile "Pipeline value by stage": kWp of the open deals in each stage."""
-    c, deals = CTX, my_deals()
-    section("Pipeline value by stage", "kWp, open deals")
-    # kWp of the open deals per stage (deal_kwp: the size on the deal, else the typical size).
-    stage_bars(pd.DataFrame({"stage": OPEN_STAGES, "kWp": [sum(deal_kwp(e) for e, d in deals.items() if d["stage"] == s) for s in OPEN_STAGES]}), "kWp", OPEN_STAGES)
+    """Tile "Pipeline value by stage": the value in CHF of the open deals in each stage (deal_value, decision E-062; up to App 5.1.3 in kWp)."""
+    deals = my_deals()
+    section("Pipeline value by stage", "CHF, open deals", about=ABOUT_VALUE)
+    # Value, kWp and number of the open deals per stage; the bars show the value, the tooltip all three.
+    stage_bars(pd.DataFrame({"stage": OPEN_STAGES, "CHF": [sum(deal_value(e) for e, d in deals.items() if d["stage"] == s) for s in OPEN_STAGES],
+                             "kWp": [sum(deal_kwp(e) for e, d in deals.items() if d["stage"] == s) for s in OPEN_STAGES], "deals": [sum(d["stage"] == s for d in deals.values()) for s in OPEN_STAGES]}), "CHF", OPEN_STAGES)
+
+
+def months_around(back: int, ahead: int = 0) -> list[str]:
+    """Months as ISO text ("2026-11"), oldest first: `back` months before this one, this month and `ahead` after it; e.g. in February
+    2027 with back=5: "2026-09" to "2027-02"."""
+    first = dt.date.today().replace(day=1)
+    # Month number counted from year 0 (year × 12 + month − 1), shifted by i and split back into year and month.
+    return [f"{(first.year * 12 + first.month - 1 + i) // 12}-{(first.year * 12 + first.month - 1 + i) % 12 + 1:02d}" for i in range(-back, ahead + 1)]
+
+
+def month_label(ym: str) -> str:
+    """A month of months_around() as the charts write it, e.g. "2026-11" -> "11.2026"."""
+    return f"{ym[5:]}.{ym[:4]}"
 
 
 def tile_closed() -> None:
     """Tile "Won and lost by month": deals won and lost per month in the last six months, by the date they reached that stage."""
     deals = my_deals()
     section("Won and lost by month", "last 6 months")
-    first = dt.date.today().replace(day=1)
-    # (year, month) of this month and the five before, oldest first; e.g. in February 2027: September 2026 to February 2027.
-    months = [(first.year + (first.month - 1 - i) // 12, (first.month - 1 - i) % 12 + 1) for i in range(5, -1, -1)]
     # Won and lost deals per month, by the month of stage_since (e.g. "2026-11").
-    rows_ = [{"month": f"{m:02d}.{y}", "result": s, "deals": sum(1 for d in deals.values() if d["stage"] == s and str(d.get("stage_since", ""))[:7] == f"{y}-{m:02d}")} for y, m in months for s in ("Won", "Lost")]
+    rows_ = [{"month": month_label(ym), "result": s, "deals": sum(1 for d in deals.values() if d["stage"] == s and str(d.get("stage_since", ""))[:7] == ym)} for ym in months_around(5) for s in ("Won", "Lost")]
     # Two bars per month side by side (xOffset): green for won, red for lost.
     cc = alt.Chart(pd.DataFrame(rows_)).mark_bar(cornerRadiusEnd=3).encode(x=alt.X("month:N", sort=None, title=None, axis=alt.Axis(labelAngle=0)), xOffset=alt.XOffset("result:N", sort=["Won", "Lost"]), y=alt.Y("deals:Q", title=None, axis=alt.Axis(tickMinStep=1)),
                                                                            color=alt.Color("result:N", sort=["Won", "Lost"], scale=alt.Scale(domain=["Won", "Lost"], range=[STAGE_COLOURS["Won"], STAGE_COLOURS["Lost"]]), legend=alt.Legend(orient="top", title=None)), tooltip=["month:N", "result:N", "deals:Q"])
     chart(cc, 230)
+
+
+def tile_revenue() -> None:
+    """Tile "Revenue by month": the value of the deals won in each of the last six months, by the month they were marked won (owner's
+    wish of 4.12.2026, decision E-062). The note names this year's total, which equals the value under the key figure "Won in …"."""
+    deals, year = my_deals(), today()[:4]
+    won = {e: d for e, d in deals.items() if d["stage"] == "Won"}
+    # The year's total: won deals marked won this year, as the key figure "Won in …" counts them.
+    total = sum(deal_value(e) for e, d in won.items() if str(d.get("stage_since", ""))[:4] == year)
+    section("Revenue by month", f"won deals · {fmt_chf(total, short=True)} in {year}", about=ABOUT_VALUE + "<p><b>Month.</b> The month a deal was marked won.</p>")
+    # Value of the deals won per month, by the month of stage_since; a month without a win shows 0.
+    data = pd.DataFrame({"month": [month_label(ym) for ym in months_around(5)], "CHF": [sum(deal_value(e) for e, d in won.items() if str(d.get("stage_since", ""))[:7] == ym) for ym in months_around(5)]})
+    bars_with_labels(data, "month", "CHF", colour=STAGE_COLOURS["Won"])
+
+
+def sales_velocity(deals: dict[int, dict]) -> dict | None:
+    """Sales velocity (owner's wish of 4.12.2026, decision E-062): what the open deals bring in a month at the pace of the last twelve
+    months, open deals × win rate × average won deal ÷ days to win × 30. The usual measure in sales software, read from the user's own
+    deals only. Win rate, average and days come from the deals won or lost in the last 365 days; days to win run from the day a deal
+    was opened (created) to the day it was marked won, at least 1, from the won deals with a known opening date. None while no deal was
+    won in that time, or none of them has an opening date.
+    e.g. 12 open deals, 3 won of 5 closed, CHF 30'000 per won deal, 40 days to win: 12 × 0.6 × 30'000 ÷ 40 × 30 = CHF 162'000 a month."""
+    since = (dt.date.today() - dt.timedelta(days=365)).isoformat()
+    closed = {e: d for e, d in deals.items() if d["stage"] in CLOSED_STAGES and str(d.get("stage_since", "")) >= since}
+    won = [e for e, d in closed.items() if d["stage"] == "Won"]
+    if not won:
+        return None
+    # Days from opening to winning, at least 1 (a deal opened and won on one day), only for won deals whose opening date is known and not
+    # after the win: a workspace of an older version has deals without "created", which counted as 1 day and inflated the result many
+    # times (independent test of 4.12.2026). None if no won deal has such a date.
+    days = [max(1, (dt.date.fromisoformat(closed[e]["stage_since"]) - dt.date.fromisoformat(closed[e]["created"])).days) for e in won
+            if closed[e].get("created") and closed[e]["created"] <= closed[e]["stage_since"]]
+    if not days:
+        return None
+    out = {"open": sum(d["stage"] in OPEN_STAGES for d in deals.values()), "won": len(won), "closed": len(closed), "rate": len(won) / len(closed),
+           "average": float(np.mean([deal_value(e) for e in won])), "days": float(np.mean(days))}
+    out["month"] = out["open"] * out["rate"] * out["average"] / out["days"] * 30
+    return out
+
+
+def tile_velocity() -> None:
+    """Tile "Sales velocity": the expected revenue a month from the open deals (sales_velocity), with the four figures it is made of, so
+    that the lever is visible: more deals, a higher win rate, larger deals or a shorter cycle."""
+    v = sales_velocity(my_deals())
+    section("Sales velocity", "at the pace of the last 12 months",
+            about="<p><b>Formula.</b> Open deals × win rate × average won deal ÷ days to win gives the revenue a day, shown here for 30 days. "
+                  "A common measure in sales software, read from your own deals.</p><p><b>Basis.</b> Win rate, average and days come from the deals won or lost in the last 12 months. "
+                  "Days to win run from adding a deal to marking it won.</p><p><b>Open deals.</b> New to Negotiation, so New deals count here, "
+                  "unlike in Deals in progress.</p>" + ABOUT_VALUE)
+    if v is None:
+        st.html("<div class='sf-note'>Shows once a deal added in this app has been won in the last 12 months.</div>")
+        return
+    # The result, then the four figures with the operators between them (class sf-formula); they wrap onto two lines in a narrow column.
+    # The result rounded to CHF 100: it is an estimate from averages, so single francs would claim too much.
+    st.html(f"<div class='sf-velo'><div class='v'>{fmt_chf(round(v['month'], -2))}</div><div class='s'>expected revenue a month from the open deals</div></div>"
+            "<div class='sf-formula'>"
+            f"<div class='sf-fact'><div class='l'>Open deals</div><div class='v'>{fmt_int(v['open'])}</div></div><span class='op'>×</span>"
+            f"<div class='sf-fact'><div class='l'>Win rate</div><div class='v'>{100 * v['rate']:.0f} %</div><div class='s'>{fmt_int(v['won'])} of {fmt_int(v['closed'])} closed</div></div><span class='op'>×</span>"
+            f"<div class='sf-fact'><div class='l'>Average won deal</div><div class='v'>{fmt_chf(v['average'])}</div></div><span class='op'>÷</span>"
+            f"<div class='sf-fact'><div class='l'>Days to win</div><div class='v'>{fmt_int(v['days'])}</div><div class='s'>on average</div></div></div>")
 
 
 def tile_strong_areas() -> None:
@@ -3398,13 +3535,99 @@ def tile_campaign_funnel() -> None:
           + base.mark_text(dy=-8, fontSize=11).encode(text=alt.Text("buildings:Q", format=",.0f")), 230)
 
 
+def campaign_cost(k: dict) -> float:
+    """What a campaign costs in CHF: once launched, its recipients × its cost per contact (the control group gets nothing, so it costs
+    nothing), before that its budget. e.g. 303 letters at CHF 2.50 = CHF 757.50."""
+    return len(k.get("recipients", [])) * float(k.get("cost") or 0) if k.get("launched") else float(k.get("budget") or 0)
+
+
+def tile_spend() -> None:
+    """Tile "Marketing spend by month" (owner's wish of 4.12.2026, decision E-062): the cost of the campaigns per month, from three months
+    back to two ahead, launched campaigns in blue and those not launched yet (drafts and planned ones) in grey. A campaign's cost is spread evenly over the days
+    from its start to its end (all on its start day without an end), so a campaign over two months counts in both. Campaigns without a
+    start date have no month and are named in a note."""
+    months = months_around(3, 2)
+    section("Marketing spend by month", "launched and not yet launched",
+            about="<p><b>Cost.</b> A launched campaign costs its recipients × the cost per contact, a campaign not launched yet its budget.</p>"
+                  "<p><b>Month.</b> Each campaign's cost is spread evenly over the days from its start to its end.</p>")
+    # CHF per month and kind, e.g. {("2026-12", "Launched"): 757.5, …}; "Not launched" holds the budgets of drafts and planned campaigns.
+    spend: dict[tuple[str, str], float] = {}
+    undated = 0
+    for k in ws()["campaigns"].values():
+        if not k.get("start"):
+            undated += 1
+            continue
+        start = dt.date.fromisoformat(k["start"])
+        # The last day: the end date if it is set and not before the start, else the start day.
+        end = max(start, dt.date.fromisoformat(k["end"])) if k.get("end") else start
+        days, kind = (end - start).days + 1, "Launched" if k.get("launched") else "Not launched"
+        for i in range(days):
+            ym = (start + dt.timedelta(days=i)).isoformat()[:7]
+            spend[(ym, kind)] = spend.get((ym, kind), 0.0) + campaign_cost(k) / days
+    kinds = ["Launched", "Not launched"]
+    data = pd.DataFrame([{"month": month_label(ym), "kind": x, "CHF": spend.get((ym, x), 0.0)} for ym in months for x in kinds])
+    totals = data.groupby("month", sort=False, as_index=False)["CHF"].sum()
+    # Stacked bars (launched below, planned on top), the month's total above each bar.
+    x = alt.X("month:N", sort=[month_label(ym) for ym in months], title=None, axis=alt.Axis(labelAngle=0))
+    bars = alt.Chart(data).mark_bar(size=22).encode(x=x, y=alt.Y("CHF:Q", title=None, stack=True, axis=alt.Axis(labels=False, ticks=False, domain=False, grid=False)), order=alt.Order("rank:Q"),
+                                                    color=alt.Color("kind:N", sort=kinds, scale=alt.Scale(domain=kinds, range=[ACCENT[CTX.theme], GREY]), legend=alt.Legend(orient="top", title=None)),
+                                                    tooltip=["month:N", "kind:N", alt.Tooltip("CHF:Q", format=",.0f")]).transform_calculate(rank="datum.kind == 'Launched' ? 0 : 1")
+    labels = alt.Chart(totals).mark_text(dy=-8, fontSize=11).encode(x=x, y="CHF:Q", text=alt.Text("CHF:Q", format=",.0f"))
+    chart(bars + labels, 230)
+    if undated:
+        st.html(f"<div class='sf-note'>{fmt_n(undated, 'campaign')} without a start date not shown.</div>")
+
+
+def campaign_value(k: dict) -> dict:
+    """The value of the deals a campaign brought in (decision E-062): its recipients' deals opened since it started (stage_from, as
+    campaign_stats counts them), won and still open, by deal_value."""
+    # Only buildings in the data file: a recipient that a newer data file no longer has has no size to value (independent test of
+    # 4.12.2026: KeyError), as the campaign page leaves such buildings out too.
+    stages = {e: stage_from(e, campaign_since(k)) for e in k.get("recipients", []) if e in CTX.df.index}
+    return {"won": sum(deal_value(e) for e, s in stages.items() if s == "Won"), "open": sum(deal_value(e) for e, s in stages.items() if s in OPEN_STAGES),
+            "deals": sum(s == "Won" for s in stages.values())}
+
+
+def tile_campaign_value() -> None:
+    """Tile "Cost and deal value by campaign" (owner's wish of 4.12.2026, decision E-062): for each launched campaign, what it cost against
+    the value of the deals its recipients opened since it started, won and still open. The control group is the fair comparison; the (i)
+    box points to it."""
+    ks = sorted((k for k in ws()["campaigns"].values() if k.get("launched")), key=lambda k: k.get("start") or k["launched"], reverse=True)[:5]
+    section("Cost and deal value by campaign", "launched campaigns",
+            about="<p><b>Cost.</b> Recipients × cost per contact.</p><p><b>Deals.</b> Deals the recipients opened since the campaign started, "
+                  "won and still open. Turnover, not margin.</p><p><b>Fair comparison.</b> Some recipients would have bought anyway. The campaign page "
+                  "compares them with the control group.</p>" + ABOUT_VALUE)
+    if not ks:
+        st.html("<div class='sf-note'>No campaign launched yet. Plan and launch one under Campaigns.</div>")
+        return
+    parts = ["Cost", "Won", "Open deals"]
+    # Three bars per campaign (the five latest launched, newest first): cost in grey, won value green, open value in the colour of Offer.
+    # One row per campaign: a name used twice (every new campaign starts as "New campaign") gets its start date, and a number if that
+    # repeats too, so that two campaigns never share a row (independent test of 4.12.2026).
+    names = [k["name"] for k in ks]
+    labels = [n if names.count(n) == 1 else f"{n} · {fmt_date(k.get('start') or k['launched'])}" for n, k in zip(names, ks)]
+    labels = [x if labels.count(x) == 1 else f"{x} ({i + 1})" for i, x in enumerate(labels)]
+    rows_ = []
+    for k, label in zip(ks, labels):
+        v = campaign_value(k)
+        rows_ += [{"campaign": label, "part": p, "CHF": x} for p, x in zip(parts, (campaign_cost(k), v["won"], v["open"]))]
+    data = pd.DataFrame(rows_)
+    base = alt.Chart(data).encode(y=alt.Y("campaign:N", sort=labels, title=None, axis=alt.Axis(labelLimit=200)), yOffset=alt.YOffset("part:N", sort=parts),
+                                  x=alt.X("CHF:Q", title=None, axis=alt.Axis(labels=False, ticks=False, domain=False, grid=False)), tooltip=["campaign:N", "part:N", alt.Tooltip("CHF:Q", format=",.0f")])
+    bars = base.mark_bar(cornerRadiusEnd=3, size=12).encode(color=alt.Color("part:N", sort=parts, scale=alt.Scale(domain=parts, range=[GREY, STAGE_COLOURS["Won"], STAGE_COLOURS["Offer"]]), legend=alt.Legend(orient="top", title=None)))
+    # Amounts at the bar ends; a 0 (a campaign without a win yet) gets no label, so that it does not sit on top of the cost's label.
+    labels = base.mark_text(align="left", dx=4, fontSize=10).encode(text=alt.Text("CHF:Q", format=",.0f")).transform_filter("datum.CHF > 0")
+    chart(bars + labels, max(190, 62 * len(ks) + 50))
+
+
 # ---- Home: tile registry and the two home pages
 # Tile name -> function that draws it, for the sales home (TILES) and the marketing home (MTILES).
 TILES = {"Sales pipeline": tile_pipeline, "Agenda": tile_agenda, "Next best leads": tile_next, "Alerts": tile_alerts, "Installations per year": tile_market, "Leads by strength and type": tile_strength, "Activities per week": tile_activity,
-         "Pipeline value by stage": tile_value, "Won and lost by month": tile_closed, "Strong leads by area": tile_strong_areas, "Days in stage": tile_days, "Strong leads by heating": tile_heating}
+         "Pipeline value by stage": tile_value, "Won and lost by month": tile_closed, "Strong leads by area": tile_strong_areas, "Days in stage": tile_days, "Strong leads by heating": tile_heating,
+         "Revenue by month": tile_revenue, "Sales velocity": tile_velocity}
 MTILES = {"Campaigns": tile_campaigns, "Coming up": tile_upcoming, "Where to go next": tile_areas, "Alerts": tile_malerts, "Installations per year": tile_market, "Solar share by area": tile_share_areas, "Leads by strength and type": tile_strength,
           "Heat pump added recently by area": tile_recent_areas, "Expected installations by area": tile_expected_areas, "Untapped roof potential by area": tile_roof_areas, "Buildings without PV by period": tile_periods,
-          "Campaign funnel": tile_campaign_funnel}
+          "Campaign funnel": tile_campaign_funnel, "Marketing spend by month": tile_spend, "Cost and deal value by campaign": tile_campaign_value}
 
 
 def home(sales: bool) -> None:
@@ -3446,9 +3669,9 @@ def home(sales: bool) -> None:
               ("Alerts", fmt_int(len(alerts_)), alert_note, "alert" if alerts_ else "",
                f"<p><b>Counted.</b> Overdue activities, open deals without a next step, and open deals more than {stall} days in one stage. "
                "Change the days under Customise.</p>" + ABOUT_NEXT + "<p><b>New deals.</b> Without a next step means no first contact planned.</p>"),
-              ("Deals in progress", fmt_int(len(working)), f"{fmt_int(sum(deal_kwp(e) for e in working))} kWp", "",
-               "<p><b>Counted.</b> Deals from Contacted to Negotiation. New deals are left out here, while Pipeline counts them as open.</p>"),
-              (f"Won in {t_[:4]}", fmt_int(len(won)), f"{fmt_int(sum(deal_kwp(e) for e in won))} kWp", "good")])
+              ("Deals in progress", fmt_int(len(working)), money(working), "",
+               "<p><b>Counted.</b> Deals from Contacted to Negotiation. New deals are left out here, while Pipeline counts them as open.</p>" + ABOUT_VALUE),
+              (f"Won in {t_[:4]}", fmt_int(len(won)), money(won), "good", ABOUT_VALUE)])
     else:
         # Marketing figures: buildings without PV, expected first installations (adoption rates), running campaigns, and the share of the
         # recipients of launched campaigns that are in the pipeline beyond "New".
@@ -4009,13 +4232,9 @@ def calculation(row: pd.Series, title: str) -> None:
     typical, start = c.meta["typical_kwp"].get(row["building_type"], {}).get("median_kwp", 12.0), default_size(row)
     tariff, egid, small = float(row["tariff_rp_kwh"]) if known(row["tariff_rp_kwh"]) else None, int(row["egid"]), (row["segment"] == c.meta["segments"][0] if known(row["segment"]) else row["building_type"] in TYPES[:2])   # buildings with PV carry no segment
 
-    def study(size: float) -> float:
-        """Cost per kWp including VAT by the price study: (1'628 × size + 5'278) × VAT / size; e.g. 10 kWp -> about CHF 2'330 per kWp."""
-        return (1628 * size + 5278) * VAT / size
-
     def cost_default(z: float) -> float:
-        """The default investment per kWp for size `z`: the price study, rounded to CHF 10."""
-        return float(round(study(z), -1))
+        """The default investment per kWp for size `z`: the price study (price_study), rounded to CHF 10."""
+        return float(round(price_study(z), -1))
 
     def subsidy_default(z: float) -> float:
         """The federal one-off payment per kWp for a system of `z` kWp (SOURCES["subsidy"]): CHF 360 per kW for the first 30 kW and
@@ -4081,7 +4300,7 @@ def calculation(row: pd.Series, title: str) -> None:
     # Where the defaults and the two rates behind production and saving come from, in the (i) box of the heading.
     with heading:
         section(title, about=f"<p><b>Defaults.</b> Roof yield and tariff are facts of this building. Every other field names its source in its help.</p>"
-                             f"<p><b>Price.</b> The price study gives CHF {fmt_int(study(size))} per kWp for {fmt_int(size)} kWp, VAT included.</p>"
+                             f"<p><b>Price.</b> The price study gives CHF {fmt_int(price_study(size))} per kWp for {fmt_int(size)} kWp, VAT included.</p>"
                              f"<p><b>Production.</b> {fmt_int(per_kwp)} kWh per kWp a year {'on this roof' if own_yield else 'as the median of the canton, because this roof has no yield data'}. "
                              f"Running cost: {a['operating_share']:.0f} % of the investment a year.</p>"
                              "<p><b>Use.</b> A conversation aid for the owner, not part of the ranking.</p>")
@@ -4258,14 +4477,27 @@ def page_building() -> None:
                 with st.form(f"deal_{egid}", border=False):
                     # The help lists every stage with its meaning.
                     stage = st.selectbox("Stage", STAGES, index=STAGES.index(d["stage"]), help="**Stages.** " + " ".join(f"{k}: {v}." for k, v in STAGE_NOTES.items()))
+                    owner = st.text_input("Owner", d.get("owner", ""), max_chars=MAX_TEXT, placeholder="Who works this deal")
                     c1, c2 = st.columns(2)
-                    owner = c1.text_input("Owner", d.get("owner", ""), max_chars=MAX_TEXT, placeholder="Who works this deal")
-                    kwp = c2.number_input("Size (kWp)", min_value=0.0, max_value=100_000.0, value=float(d["kwp"]) if d.get("kwp") is not None else default_size(row), step=1.0)
+                    kwp = c1.number_input("Size (kWp)", min_value=0.0, max_value=100_000.0, value=float(d["kwp"]) if d.get("kwp") is not None else default_size(row), step=1.0)
+                    # Value: the deal's own figure, else the suggestion for its size (decision E-062). The field shows the value in whole francs;
+                    # the help names the suggestion, also once an own figure hides it.
+                    shown = int(round(deal_value(egid)))
+                    value = c2.number_input("Value (CHF)", min_value=0, max_value=1_000_000_000, value=shown, step=1000,
+                                            help=f"**Suggested.** {fmt_chf(system_price(deal_kwp(egid)))} for {fmt_int(deal_kwp(egid))} kWp: the system price by the price study, VAT included, "
+                                                 "before the subsidy that goes to the owner. It follows the size until you type your own figure. Type the suggestion to let it follow again."
+                                                 "\n\n**Used.** The pipeline, Revenue by month and Sales velocity add up these values.")
                     reason = st.text_input("Reason, if lost", d.get("lost_reason", ""), max_chars=MAX_TEXT, placeholder="Only needed when the stage is Lost")
                     note = st.text_area("Note", d.get("note", ""), height=70, max_chars=MAX_TEXT)
                     # Save writes all fields at once; set_deal logs a change of stage.
                     if st.form_submit_button("Save", type="primary", width="stretch"):
-                        set_deal(egid, stage=stage, owner=owner.strip(), kwp=float(kwp), note=note.strip(), lost_reason=reason.strip())
+                        # A field left as it was keeps what the deal had: no figure (it follows the size) or its own figure. A typed figure is the
+                        # deal's own value, unless it is the suggestion for the size saved, which lets the value follow the size again.
+                        # e.g. 12 kWp suggested CHF 26'800: saved untouched with 15 kWp, the deal is worth the suggestion for 15 kWp; typed as
+                        # CHF 30'000, it stays CHF 30'000 whatever the size. Comparing an untouched own figure with the new suggestion dropped
+                        # it when a new size happened to cost the same (independent test of 4.12.2026).
+                        own = d.get("value") if int(value) == shown else (None if int(value) == int(system_price(float(kwp))) else int(value))
+                        set_deal(egid, stage=stage, owner=owner.strip(), kwp=float(kwp), value=own, note=note.strip(), lost_reason=reason.strip())
                         st.rerun()
                 st.html(f"<div class='sf-note'>In this stage since {fmt_date(d.get('stage_since', ''))}</div>")
         # Log a done call or schedule a meeting for this building.
@@ -4345,9 +4577,10 @@ def page_customers() -> None:
         if (kind != "All types" and cu["kind"] != kind) or (text and text not in f"{cu['name']} {cu.get('contact', '')}".lower()):
             continue
         s = summaries[cid]
-        # Chips: number of buildings, and open deals in violet; right: the next step, or an amber "no next step".
+        # Chips: number of buildings, and open deals with their value in violet (e.g. "2 open · CHF 54k"); right: the next step, or an amber
+        # "no next step".
         items.append({"id": cid, "title": cu["name"], "sub": " · ".join(x for x in (cu["kind"], cu.get("contact"), cu.get("phone")) if x),
-                      "chips": [[f"{len(s['buildings'])} building{'s' if len(s['buildings']) != 1 else ''}", None, "soft"]] + ([[f"{len(s['open'])} open", STAGE_COLOURS["Contacted"], ""]] if s["open"] else []),
+                      "chips": [[f"{len(s['buildings'])} building{'s' if len(s['buildings']) != 1 else ''}", None, "soft"]] + ([[f"{len(s['open'])} open · {fmt_chf(sum(deal_value(e) for e in s['open']), short=True)}", STAGE_COLOURS["Contacted"], ""]] if s["open"] else []),
                       "right": when(s["next"]) if s["next"] else ("no next step" if s["open"] else ""), "rwarn": bool(s["open"]) and s["next"] is None, "rbad": s["late"]})
     # The empty text depends on whether there are customers at all.
     r = rows("c_rows", items, empty="No customer yet. Create one here, or link one on a building." if not w["customers"] else "No customer matches.")
@@ -4440,7 +4673,7 @@ def page_pipeline() -> None:
     # the stages mean are in the (i) box. sticky() is called here already so that the choice of "Show as" is known before its control.
     board = st.session_state[sticky("p_mode", "Board")] == "Board"
     head("Pipeline",
-         about=("<p><b>Stage.</b> Drag a card to change its stage.</p>" if board else "") + f"<p><b>Cards.</b> Each card shows size, days in this stage and, on the right, the next step.</p>"
+         about=("<p><b>Stage.</b> Drag a card to change its stage.</p>" if board else "") + f"<p><b>Cards.</b> Each card shows value, size, days in this stage and, on the right, the next step.</p>"
                f"<p><b>Colours.</b> Red: an activity is overdue. Amber: no next step (for a new deal: no first contact planned), or more than {stall} days in one stage.</p>" + about_stages())
     deals = my_deals()
     # Filter by owner; deals without an owner count as "Unassigned".
@@ -4456,7 +4689,7 @@ def page_pipeline() -> None:
     closed = len(by_stage["Won"]) + len(by_stage["Lost"])
     working = [e for s in OPEN_STAGES for e in by_stage[s]]
     offers = by_stage["Offer"] + by_stage["Negotiation"]
-    kpis([("Open deals", fmt_int(len(working)), f"{fmt_int(sum(deal_kwp(e) for e in working))} kWp", "", ABOUT_OPEN), ("Offers out", fmt_int(len(offers)), f"{fmt_int(sum(deal_kwp(e) for e in offers))} kWp", "", "<p><b>Counted.</b> Deals in the stages Offer and Negotiation.</p>"),
+    kpis([("Open deals", fmt_int(len(working)), money(working), "", ABOUT_OPEN + ABOUT_VALUE), ("Offers out", fmt_int(len(offers)), money(offers), "", "<p><b>Counted.</b> Deals in the stages Offer and Negotiation.</p>" + ABOUT_VALUE),
           ("Won", fmt_int(len(by_stage["Won"])), f"{100 * len(by_stage['Won']) / closed:.0f} % of closed deals" if closed else "no closed deal yet", "good"), ("Without next step", str(sum(next_activity(e) is None for e in working)), "", "warn" if any(next_activity(e) is None for e in working) else "", ABOUT_NEXT)])
     # No deal to show: only a hint where deals come from.
     if not deals:
@@ -4464,7 +4697,7 @@ def page_pipeline() -> None:
         return
 
     def card(e: int) -> dict:
-        """A deal as a board card: label, municipality and customer, size and days in the stage, and on the right the next step (today
+        """A deal as a board card: label, municipality and customer, value, size and days in the stage, and on the right the next step (today
         or later) or, without one, "no next step" ("not contacted yet" for a new deal). Every deal the key figure "Without next step"
         counts says so on its card, as the alerts list it. Red while an activity of the deal is overdue; else amber if it has no next
         step or sits longer than the alert limit in its stage."""
@@ -4474,15 +4707,16 @@ def page_pipeline() -> None:
         # Only open deals get warnings.
         working_ = d["stage"] in OPEN_STAGES
         # The card in the format of BOARD_JS: id, title, sub, left, right, bad, warn.
-        return {"id": str(e), "title": str(c.df.at[e, "label"]), "sub": " · ".join(x for x in (str(c.df.at[e, "municipality"]), customer_name(d.get("customer", ""))) if x), "left": f"{fmt_int(deal_kwp(e))} kWp · {days} d",
+        return {"id": str(e), "title": str(c.df.at[e, "label"]), "sub": " · ".join(x for x in (str(c.df.at[e, "municipality"]), customer_name(d.get("customer", ""))) if x), "left": f"{fmt_chf(deal_value(e), short=True)} · {fmt_int(deal_kwp(e))} kWp · {days} d",
                 "right": when(nxt) if nxt else (("not contacted yet" if d["stage"] == "New" else "no next step") if working_ else ""),
                 "bad": working_ and overdue_activity(e) is not None, "warn": working_ and (nxt is None or days > stall)}
 
     # Board: open stages as columns, cards sorted by the date of their next step (none last); won and lost below, the latest first.
     if mode == "Board":
-        columns = [{"id": s, "title": s, "color": STAGE_COLOURS[s], "meta": f"{fmt_int(len(by_stage[s]))} · {fmt_int(sum(deal_kwp(e) for e in by_stage[s]))} kWp",
+        columns = [{"id": s, "title": s, "color": STAGE_COLOURS[s], "meta": f"{fmt_int(len(by_stage[s]))} · {fmt_chf(sum(deal_value(e) for e in by_stage[s]), short=True)}",
                     "cards": [card(e) for e in sorted(by_stage[s], key=lambda e: ((overdue_activity(e) or next_activity(e) or {}).get("date") or "9999"))]} for s in OPEN_STAGES]
-        shut = [{"id": s, "title": s, "color": STAGE_COLOURS[s], "meta": f"{fmt_int(len(by_stage[s]))} · {fmt_int(sum(deal_kwp(e) for e in by_stage[s]))} kWp", "empty": f"Drop a card here when the deal is {s.lower()}",
+        # Won with its value, Lost with its number only: a sum of lost deals would read like revenue (independent test of 4.12.2026).
+        shut = [{"id": s, "title": s, "color": STAGE_COLOURS[s], "meta": f"{fmt_int(len(by_stage[s]))}" + (f" · {fmt_chf(sum(deal_value(e) for e in by_stage[s]), short=True)}" if s == "Won" else ""), "empty": f"Drop a card here when the deal is {s.lower()}",
                  "cards": [card(e) for e in sorted(by_stage[s], key=lambda e: deals[e].get("stage_since", ""), reverse=True)]} for s in CLOSED_STAGES]
         # The board's key carries a nonce: after a move the board is drawn fresh from the new data.
         r = C_BOARD(key=f"p_board_{st.session_state.get('p_nonce', 0)}", data={"columns": columns, "closed": shut, "closedTitle": "Closed deals"}, on_move_change=_noop, on_open_change=_noop)
@@ -4508,11 +4742,11 @@ def page_pipeline() -> None:
             st.session_state["worklist"] = keys
             open_building(int(r.pick))
             st.rerun()
-    # CSV export of the deals shown, with stage, owner, customer, size, dates and note.
+    # CSV export of the deals shown, with stage, owner, customer, size, value, dates and note.
     keys = [e for s in STAGES for e in by_stage[s]]
     # One row per deal with its fields; next_step is the date of the next open activity.
     table = pd.DataFrame({"egid": keys, "building": [c.df.at[e, "label"] for e in keys], "municipality": [c.df.at[e, "municipality"] for e in keys], "stage": [deals[e]["stage"] for e in keys], "owner": [deals[e].get("owner", "") for e in keys],
-                          "customer": [customer_name(deals[e].get("customer", "")) for e in keys], "kwp": [round(deal_kwp(e), 1) for e in keys], "in_stage_since": [deals[e].get("stage_since", "") for e in keys],
+                          "customer": [customer_name(deals[e].get("customer", "")) for e in keys], "kwp": [round(deal_kwp(e), 1) for e in keys], "value_chf": [round(deal_value(e)) for e in keys], "in_stage_since": [deals[e].get("stage_since", "") for e in keys],
                           "next_step": [(next_activity(e) or {}).get("date", "") for e in keys], "note": [deals[e].get("note", "") for e in keys]})
     st.download_button("Export pipeline (CSV)", table.pipe(csv_bytes), file_name="solarfinder_pipeline.csv", mime="text/csv", icon=":material/download:")
 
