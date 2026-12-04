@@ -579,6 +579,9 @@ reach = [m.group(1) for h in at.get("html") if (m := re.search(r"of ([0-9']+) bu
 wanted = f"{int((districts['area'].astype(str) == area).sum()):,}".replace(",", "'")
 if reach != [wanted]:
     fail("v5 campaign areas", f"the campaign on one district can address {reach} buildings, the data file counts {wanted}")
+# T10-21 of the tenth app test: the note names how many areas are chosen, because the field shows only the first few.
+if not any("buildings in 1 area" in n_ for n_ in note_of(at, "Contacts")):
+    fail("v5 T10-21", f"the note of the contacts does not name the number of areas: {note_of(at, 'Contacts')}")
 at.session_state["ws"]["campaigns"][kid]["manual"] = picked
 at.number_input(key=f"k_ctrl_{kid}").set_value(50)
 run(at, "v5 campaign control/50 % held back")

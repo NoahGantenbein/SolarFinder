@@ -126,7 +126,7 @@ Version
                        One word, "forecast", for the area estimate; the audiences of an area compare "against a random pick". A
                        building held back in a control group says so. Texts on missing roof data, protected buildings, the same
                        complex and the heat pump signal match the data. Phones: the sidebar starts closed, (i) boxes sit under
-                       the top bar, lists, tables and controls wrap or scroll.
+                       the top bar, lists, tables and controls wrap or scroll. A campaign on areas names how many it holds.
 """
 # Type hints such as `str | None` stay text and are not evaluated when the file runs.
 from __future__ import annotations
@@ -4936,7 +4936,10 @@ def page_campaigns() -> None:
                 # number; ninth app test).
                 dropped, by_hand = protected_left_out(k), float(c.df.loc[extra, "rate"].sum()) if extra else 0.0
                 # Contacts, expected first installations, cost per likely installer (cost ÷ expected) and the lift against a random pick.
-                kpis([("Contacts", fmt_int(s["reach"]), f"of {fmt_n(s['pool'], 'building')}" + (" · covers all" if s["reach"] == s["pool"] else "") + (f" · {fmt_int(dropped)} heritage-protected left out" if dropped else "")
+                # With the target Areas the note names how many areas are chosen, because the field shows only the first few (tenth app
+                # test, T10-21: 2 of 42 visible), e.g. "of 12'667 buildings in 42 areas".
+                n_areas = f" in {fmt_n(len(k.get('areas', [])), 'area')}" if k["target"] == "Areas" else ""
+                kpis([("Contacts", fmt_int(s["reach"]), f"of {fmt_n(s['pool'], 'building')}{n_areas}" + (" · covers all" if s["reach"] == s["pool"] else "") + (f" · {fmt_int(dropped)} heritage-protected left out" if dropped else "")
                        + (f" · plus {len(extra)} added by hand" if extra else "")),
                       ("Expected first installations", fmt_count(e), f"12 months · {fmt_count(s['low'], e)}–{fmt_count(s['high'], e)}" + (f" · plus {fmt_count(by_hand)} from those added by hand" if extra else ""), "model", about_expected()),
                       ("Cost per likely installer", f"CHF {fmt_int(s['spent'] / e)}" if e > 0 else "–", f"random pick: CHF {fmt_int(s['spent'] / s['random'])}" if s["random"] > 0 else "", "model",
