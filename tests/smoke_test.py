@@ -14,7 +14,8 @@ Coverage, kept short so the check takes a few minutes (the full run of the proje
       PV and the button "Save" greyed out in the view "Has PV, room to expand" (and usable elsewhere), and the building page of a
       new build of the current year, whose Facts tab must say where its grid operator, tariff and area come from;
     - that "Hide listed buildings" acts in "Has PV, room to expand": the number of buildings shown, with the switch on and off,
-      against a count from the data file.
+      against a count from the data file;
+    - that a campaign on the whole territory leaves listed buildings out, as audiences do.
 """
 from __future__ import annotations
 
@@ -201,6 +202,37 @@ else:
     run(at, f"canton building/Facts of a new build of {year}")
     if not any("taken from the nearest building" in str(h.value) for h in at.get("html")):
         fail("new build", "the Facts tab does not say where the facts of a new build come from")
+
+# Listed buildings are left out of every campaign target, as in audiences (eighth app test, T8-16). A new campaign aims at the
+# whole territory; the number of buildings it can address ("of … buildings" under Contacts) must equal the audience without any
+# filter, which leaves listed buildings out, and must be smaller than the territory's buildings without PV on the map.
+def figure(at: AppTest, label: str) -> list[str]:
+    """The value of the key figure `label` on the page (same markup as above)."""
+    return [m.group(1) for h in at.get("html") if (m := re.search(rf"<div class='l'>{label}</div>(?:<button.*?</div>)?</div><div class='v'[^>]*>([0-9']+)<", str(h.value)))]
+
+
+at = fresh(empty=True)
+at.session_state["goto"] = "audiences"
+run(at, "canton audiences/no filter")
+audience = figure(at, "Buildings")
+at.session_state["goto"] = "map"
+run(at, "canton map/whole territory")
+territory = figure(at, "Buildings without PV")
+at.session_state["goto"] = "campaigns"
+run(at, "canton campaigns")
+new = [b for b in at.button if b.label == "New campaign"]
+if not new:
+    fail("canton campaigns", "the button New campaign was not found")
+else:
+    new[0].click()
+    run(at, "canton campaigns/new, whole territory")
+    reach = [m.group(1) for h in at.get("html") if (m := re.search(r"of ([0-9']+) buildings", str(h.value)))]
+    if len(audience) != 1 or len(territory) != 1 or not reach:
+        fail("canton campaigns/new", f"a number was not found (audience {audience}, territory {territory}, campaign {reach})")
+    elif reach[0] != audience[0]:
+        fail("canton campaigns/new", f"the campaign can address {reach[0]} buildings, the audience without filter has {audience[0]}: listed buildings are counted")
+    elif int(reach[0].replace("'", "")) >= int(territory[0].replace("'", "")):
+        fail("canton campaigns/new", f"the campaign can address {reach[0]} of {territory[0]} buildings without PV: listed buildings are counted")
 
 print(f"\nDONE: {runs} runs, {len(failures)} failures")
 sys.exit(1 if failures else 0)

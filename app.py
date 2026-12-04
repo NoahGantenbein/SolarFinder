@@ -104,6 +104,12 @@ Version
                        the data (attribution required by their licences). The data contract no longer asks for two metadata
                        keys the app does not read (area_model, kwp_per_m2).
                        After the independent test (tester 8): powers under 1'000 kWp show in kWp, counts of one take the singular, the area notes no longer call large gaps slight and "Per 100 buildings" explains its base, the demo campaigns aim at their town's areas and at the demo audience, an unranked new build shows "not ranked" in the quick view, the footer gives the full data attribution, and labels are no longer cut at 1440 px or hidden under the top bar on phones.
+    4.4.1  2026-12-04  Listed buildings (heritage protection) are left out of every campaign target, not only of audiences:
+                       "Whole territory" and "Areas" counted them (eighth app test, T8-16; owner's decision of 4.12.2026).
+                       Audiences and Campaigns say so in their (i).
+                       After the ninth app test: suggested audiences leave listed buildings out too; "Contacts" says how many
+                       listed buildings the target lost and "Expected first installations" what the buildings added by hand
+                       add; a target with only listed buildings says so; the demo letter campaign's budget buys its 300.
 """
 # Type hints such as `str | None` stay text and are not evaluated when the file runs.
 from __future__ import annotations
@@ -136,7 +142,7 @@ import streamlit as st
 # choices, defaults and assumptions that pages and the workspace checks use. Nothing here depends on the user.
 #
 # Version shown in the sidebar footer; the version history is in the docstring above.
-APP_VERSION = "4.4.0"
+APP_VERSION = "4.4.1"
 # The folder of this file; paths to the data file and the workspace file are built from it.
 HERE = Path(__file__).resolve().parent
 # The data file the app reads unless `--data` names another one. Streamlit Community Cloud always starts the app from the root
@@ -1394,6 +1400,8 @@ def load_demo() -> None:
     # A saved demo audience: buildings whose heating was replaced recently. The running demo campaign below is aimed at it.
     audience = "Demo · Heating replaced recently"
     w["audiences"][audience] = {"types": [], "built": [], "heating": [], "strength": "All", "roof_min": 0, "new_ground": False, "recent_heating": True, "demo": True}
+    # The budget, CHF 750 at CHF 2.50 per letter, buys exactly these 300 buildings, so that "Reopen planning" plans the 300 plus the ten
+    # added by hand again (ninth app test: CHF 1'000 planned 400).
     # Recipients of the running demo campaign, drawn the way its target says (eighth app test: the target read "Whole territory"): the
     # first 300 buildings of that audience (audience_filter, as campaign_pool() does for the target "Audience", so listed buildings are
     # left out; the pool is best-ranked first), of which every tenth is held back as control group, plus ten of the demo deals so that
@@ -1412,7 +1420,7 @@ def load_demo() -> None:
     town_areas = sorted(str(a) for a in CTX.pool.loc[CTX.pool["municipality"] == town, "area"].unique()) if town else []
     # Two demo campaigns: a running letter campaign with these recipients, and a planned door-to-door campaign without recipients yet.
     c1, c2 = new_id("k"), new_id("k")
-    w["campaigns"][c1] = {"id": c1, "name": audience, "status": "Running", "channel": "Letter", "budget": 1000, "cost": 2.5, "start": day(-10), "end": day(20), "target": "Audience", "areas": [], "audience": audience,
+    w["campaigns"][c1] = {"id": c1, "name": audience, "status": "Running", "channel": "Letter", "budget": 750, "cost": 2.5, "start": day(-10), "end": day(20), "target": "Audience", "areas": [], "audience": audience,
                           "manual": hand, "recipients": recipients, "control": 10, "control_group": held, "expected": float(part["rate"].sum()), "launched": day(-10), "demo": True}
     w["campaigns"][c2] = {"id": c2, "name": f"Demo · Door to door in {town or 'the territory'}", "status": "Planned", "channel": "Door to door", "budget": 6000, "cost": 12.0, "start": day(14), "end": day(28),
                           "target": "Areas" if town_areas else "Whole territory", "areas": town_areas, "audience": "", "manual": [], "recipients": [], "control": 10, "control_group": [], "expected": 0.0, "launched": "", "demo": True}
@@ -4314,7 +4322,9 @@ def audience_row(name: str, part: pd.DataFrame, base: float, top: float) -> dict
 
 
 def suggested_audiences(pool: pd.DataFrame, limit: int = 5) -> list[dict]:
-    """Combinations of building type, period and heating with the highest expected rate, large enough to be worth a campaign."""
+    """Combinations of building type, period and heating with the highest expected rate, large enough to be worth a campaign. Listed
+    buildings are left out first, as in every audience (ninth app test: a suggestion of 52 buildings loaded as 13)."""
+    pool = pool[~pool["listed"]]
     # Only the three main types, known periods and the first six heating groups; groups of at least 50 buildings or 0.3 % of the pool,
     # whichever is more. The spec uses the widget keys, so that preset() can put it into the filters.
     ok = pool[pool["built_band"].isin(BUILT[1:]) & pool["building_type"].isin(TYPES[:3]) & pool["heating_group"].isin(CTX.meta["heating_groups"][:6])]
@@ -4330,7 +4340,7 @@ def page_audiences() -> None:
     """Page "Audiences": filters that define an audience, its key figures and composition, saving and export, saved and suggested audiences."""
     c, w = CTX, ws()
     pool = c.pool
-    head("Audiences")
+    head("Audiences", about="Listed buildings (heritage protection) are left out of every audience, its suggestions and every campaign target.")
     # Spec key -> widget key. Saved audiences store spec keys; the filters below are widgets.
     keys = {"types": "s_type", "built": "s_built", "heating": "s_heat", "strength": "s_strength", "roof_min": "s_roof", "new_ground": "s_new", "recent_heating": "s_recent"}
     with st.container(border=True):
@@ -4430,10 +4440,13 @@ def scenario(pool: pd.DataFrame, budget: float, cost: float) -> dict | None:
 
 
 def campaign_pool(k: dict) -> tuple[pd.DataFrame | None, str]:
-    """The buildings a campaign can address, best-ranked first, and what is missing if there are none. Buildings whose parcel or building
-    complex already has PV come last, as in the lead list (they installed less often or hardly ever)."""
-    # A stable sort keeps the rank order within both parts.
-    pool = CTX.pool.sort_values("set_back", kind="stable")
+    """The buildings a campaign can address, best-ranked first, and what is missing if there are none. Listed buildings are never
+    among them. Buildings whose parcel or building complex already has PV come last, as in the lead list (they installed less often
+    or hardly ever)."""
+    # Listed buildings (heritage protection) are left out of every target, as in audiences and "Next best leads" (owner's decision
+    # of 4.12.2026, eighth app test T8-16: "Whole territory" and "Areas" counted them). A stable sort keeps the rank order within
+    # both parts.
+    pool = CTX.pool[~CTX.pool["listed"]].sort_values("set_back", kind="stable")
     if k["target"] == "Areas":
         # Areas: the pool's buildings in the chosen areas.
         return (pool[pool["area"].isin(k["areas"])], "") if k.get("areas") else (None, "Choose at least one area.")
@@ -4442,6 +4455,16 @@ def campaign_pool(k: dict) -> tuple[pd.DataFrame | None, str]:
         return (audience_filter(pool, ws()["audiences"][k["audience"]]), "") if k.get("audience") in ws()["audiences"] else (None, "Choose a saved audience (create one under Audiences).")
     # Whole territory: the whole pool.
     return pool, ""
+
+
+def listed_left_out(k: dict) -> int:
+    """How many listed buildings the campaign's target holds and campaign_pool() leaves out: in the whole territory or the chosen
+    areas; none for an audience, which never holds them."""
+    if k["target"] == "Whole territory":
+        return int(CTX.pool["listed"].sum())
+    if k["target"] == "Areas":
+        return int(CTX.pool.loc[CTX.pool["area"].isin(k.get("areas", [])), "listed"].sum())
+    return 0
 
 
 def status_chosen(kid: str) -> None:
@@ -4465,7 +4488,8 @@ def page_campaigns() -> None:
     (before launch) or what became of the recipients (after launch)."""
     c, w = CTX, ws()
     ks = w["campaigns"]
-    head("Campaigns", about="Plan what a budget buys, launch it to freeze the recipients, then follow what became of them.")
+    head("Campaigns", about="Plan what a budget buys, launch it to freeze the recipients, then follow what became of them. "
+                            "Listed buildings (heritage protection) are left out of every target; buildings you add by hand from the lead list stay.")
     # A campaign started from another page (Areas, Audiences) arrives in `k_new` with its target already set.
     fresh = st.session_state.pop("k_new", None)
     left, right = st.columns([1, 2.3], gap="medium")
@@ -4583,6 +4607,11 @@ def page_campaigns() -> None:
                 st.rerun()
         elif pool is None:
             st.warning(missing)
+        elif len(pool) == 0:
+            # An empty target: its buildings are all listed, or its areas (saved earlier) lie outside the current territory. The
+            # message says which, instead of blaming the budget (ninth app test).
+            st.warning("No building of this target can be addressed: " + ("all of its buildings are listed, and listed buildings are left out."
+                                                                          if listed_left_out(k) else "it has no building without PV in your current territory."))
         # Before launch: what the budget buys.
         else:
             # What the budget buys from the pool; None if it buys not one contact.
@@ -4592,9 +4621,13 @@ def page_campaigns() -> None:
             else:
                 # Buildings added by hand (from the lead list) that are not already among the budget's buildings.
                 e, extra = s["expected"], [x for x in k.get("manual", []) if x in c.df.index and x not in set(s["top"]["egid"])]
+                # Listed buildings the target lost, and what the buildings added by hand expect on top (Launch counts them in its expected
+                # number; ninth app test).
+                dropped, by_hand = listed_left_out(k), float(c.df.loc[extra, "rate"].sum()) if extra else 0.0
                 # Contacts, expected first installations, cost per likely installer (cost ÷ expected) and the lift against a random pick.
-                kpis([("Contacts", fmt_int(s["reach"]), f"of {fmt_n(s['pool'], 'building')}" + (" · covers all" if s["reach"] == s["pool"] else "") + (f" · plus {len(extra)} added by hand" if extra else "")),
-                      ("Expected first installations", fmt_count(e), f"12 months · {fmt_count(s['low'], e)}–{fmt_count(s['high'], e)}", "model", about_expected()),
+                kpis([("Contacts", fmt_int(s["reach"]), f"of {fmt_n(s['pool'], 'building')}" + (" · covers all" if s["reach"] == s["pool"] else "") + (f" · {fmt_int(dropped)} listed left out" if dropped else "")
+                       + (f" · plus {len(extra)} added by hand" if extra else "")),
+                      ("Expected first installations", fmt_count(e), f"12 months · {fmt_count(s['low'], e)}–{fmt_count(s['high'], e)}" + (f" · plus {fmt_count(by_hand)} from those added by hand" if extra else ""), "model", about_expected()),
                       ("Cost per likely installer", f"CHF {fmt_int(s['spent'] / e)}" if e > 0 else "–", f"random pick: CHF {fmt_int(s['spent'] / s['random'])}" if s["random"] > 0 else "", "model",
                        "Campaign cost ÷ expected first installations among the contacts. These owners are likely to install anyway, with you or a competitor: reached, not won."),
                       ("Against a random pick", f"{e / s['random']:.1f}×" if s["random"] > 0 else "–", f"random pick: {fmt_count(s['random'])} installations", "model")])
