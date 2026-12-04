@@ -178,9 +178,9 @@ Versions 0.1 to 3.8 were built in our project folder between 21 November and 3 D
 every function, version 3 added separate home pages for sales and marketing, and version 3.6 switched from the test year to
 today's stock. Version 4 moved into this repository, dropped the page about the model and starts with demo data. Version 5
 followed a full review: the same number reads the same on every page, the map moved into Leads, and Audiences works like
-Campaigns. Version 5.2 added money to the CRM: each deal is worth the system price at its size by the price study, VAT
-included, until the user enters a figure of their own. We chose the installer's invoice, not the owner's net investment, because
-the federal one-off payment and the tax saving go to the owner. The sales home now shows revenue by month and the sales velocity
+Campaigns. Version 5.2 added money to the CRM: each deal is worth the system price at its size by the price study, without
+VAT, until the user enters a figure of their own. We chose what the installer takes in, not the owner's price: the VAT goes to
+the tax office, and the federal one-off payment and the tax saving go to the owner. The calculator keeps the owner's view. The sales home now shows revenue by month and the sales velocity
 (open deals × win rate × average won deal ÷ days to win), the marketing home the spend by month and each campaign's cost against
 the value of the deals its recipients opened.
 

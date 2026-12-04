@@ -939,9 +939,9 @@ def chf_short(v: float) -> str:
 
 
 def price(size: float) -> float:
-    """The system price of app.py's system_price, written again from the price study: size × (1'628 × size + 5'278) × 1.081 / size,
-    rounded to CHF 100."""
-    return round((1628 * size + 5278) * 1.081, -2) if size > 0 else 0.0
+    """The system price of app.py's system_price, written again from the price study without VAT (decision E-062, App 5.2.1):
+    1'628 × size + 5'278, rounded to CHF 100."""
+    return round(1628 * size + 5278, -2) if size > 0 else 0.0
 
 
 at = fresh()

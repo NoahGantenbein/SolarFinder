@@ -237,6 +237,9 @@ Version
                        and the CSV export show it, and "Pipeline value by stage" is in CHF. The sales home gets "Revenue by month"
                        and "Sales velocity" as default tiles, the marketing home "Marketing spend by month" and "Cost and deal
                        value by campaign"; its campaign alerts are an option, and the demo now has two of them.
+    5.2.1  2026-12-04  A deal's suggested value is the system price without VAT, what the installer takes in, no longer the price
+                       the owner pays (decision E-062). 12 kWp are worth CHF 24'800 instead of CHF 26'800. The calculator still shows
+                       the owner's price with VAT, the subsidy and the tax saving.
 """
 # Type hints such as `str | None` stay text and are not evaluated when the file runs.
 from __future__ import annotations
@@ -269,7 +272,7 @@ import streamlit as st
 # choices, defaults and assumptions that pages and the workspace checks use. Nothing here depends on the user.
 #
 # Version shown in the sidebar footer; the version history is in the docstring above.
-APP_VERSION = "5.2.0"
+APP_VERSION = "5.2.1"
 # The folder of this file; paths to the data file and the workspace file are built from it.
 HERE = Path(__file__).resolve().parent
 # The data file the app reads unless `--data` names another one. Streamlit Community Cloud always starts the app from the root
@@ -526,8 +529,8 @@ ABOUT_OPEN = "<p><b>Open.</b> Deals in the stages New to Negotiation, not yet wo
 ABOUT_NEXT = ("<p><b>Next step.</b> An activity planned for today or later. An overdue activity is not one, so its deal also counts as "
               "without a next step until something new is planned.</p>")
 # What the value of a deal is (decision E-062, deal_value()): the (i) of every figure and tile that adds up deal values.
-ABOUT_VALUE = ("<p><b>Deal value.</b> The figure on the deal. Without one, the system price at the deal's size by the price study, VAT "
-               "included, before the subsidy that goes to the owner.</p>")
+ABOUT_VALUE = ("<p><b>Deal value.</b> The figure on the deal. Without one, the system price at the deal's size by the price study, "
+               "without VAT: what the installer takes in. The subsidy and the tax saving go to the owner and are not deducted.</p>")
 # The owner's definition of "reached" word for word, since the tenth app test with "since the campaign started" (campaign_since): a deal
 # that moved before the campaign is not its result.
 ABOUT_REACHED = ("<p><b>Reached.</b> A recipient counts as reached once its deal has moved beyond New in the pipeline since the campaign "
@@ -1427,19 +1430,20 @@ def default_size(row: pd.Series) -> float:
 
 def price_study(size: float) -> float:
     """Price per kWp including VAT by the price study (SOURCES["cost"]): (1'628 × size + 5'278) × VAT / size; e.g. 10 kWp -> about
-    CHF 2'330 per kWp. The calculator starts from it, and it suggests the value of a deal (system_price)."""
+    CHF 2'330 per kWp. The calculator starts from it, since the owner pays the VAT."""
     return (1628 * size + 5278) * VAT / size
 
 
 def system_price(size: float) -> float:
-    """What a system of `size` kWp costs the owner before any subsidy, VAT included: size × the price per kWp of the price study,
-    i.e. (1'628 × size + 5'278) × VAT, rounded to CHF 100; e.g. 12 kWp -> CHF 26'800. 0 for no size. The price per kWp is not rounded
-    first, as in the calculator's field, because that made a larger system cost less at 19 sizes up to 200 kWp (independent test of
-    4.12.2026): the total grows with the size.
+    """What the installer takes in for a system of `size` kWp: the price study's total without VAT, 1'628 × size + 5'278, rounded to
+    CHF 100; e.g. 12 kWp -> CHF 24'800. 0 for no size. Computed from the total, not from a rounded price per kWp as in the calculator's
+    field, because that made a larger system cost less at 19 sizes up to 200 kWp (independent test of 4.12.2026): the total grows with
+    the size.
 
-    The suggested value of a deal (decision E-062). It is the installer's invoice. The owner's net investment is lower by the federal
-    one-off payment and the tax saving, but both go to the owner, not to the installer, so they are no part of the installer's revenue."""
-    return float(round(size * price_study(size), -2)) if size > 0 else 0.0
+    The suggested value of a deal (decision E-062, owner's decision of 4.12.2026). Without VAT, since the installer passes the VAT on
+    to the tax office. The owner's net investment is lower still by the federal one-off payment and the tax saving, but both go to the
+    owner, so they are no part of the installer's revenue. The calculator keeps the owner's view, VAT included (price_study)."""
+    return float(round(1628 * size + 5278, -2)) if size > 0 else 0.0
 
 
 # ----------------------------------------------------------------------------------------------------- workspace
@@ -4484,8 +4488,8 @@ def page_building() -> None:
                     # the help names the suggestion, also once an own figure hides it.
                     shown = int(round(deal_value(egid)))
                     value = c2.number_input("Value (CHF)", min_value=0, max_value=1_000_000_000, value=shown, step=1000,
-                                            help=f"**Suggested.** {fmt_chf(system_price(deal_kwp(egid)))} for {fmt_int(deal_kwp(egid))} kWp: the system price by the price study, VAT included, "
-                                                 "before the subsidy that goes to the owner. It follows the size until you type your own figure. Type the suggestion to let it follow again."
+                                            help=f"**Suggested.** {fmt_chf(system_price(deal_kwp(egid)))} for {fmt_int(deal_kwp(egid))} kWp: the system price by the price study, without VAT, "
+                                                 "what the installer takes in. It follows the size until you type your own figure. Type the suggestion to let it follow again."
                                                  "\n\n**Used.** The pipeline, Revenue by month and Sales velocity add up these values.")
                     reason = st.text_input("Reason, if lost", d.get("lost_reason", ""), max_chars=MAX_TEXT, placeholder="Only needed when the stage is Lost")
                     note = st.text_area("Note", d.get("note", ""), height=70, max_chars=MAX_TEXT)
@@ -4493,7 +4497,7 @@ def page_building() -> None:
                     if st.form_submit_button("Save", type="primary", width="stretch"):
                         # A field left as it was keeps what the deal had: no figure (it follows the size) or its own figure. A typed figure is the
                         # deal's own value, unless it is the suggestion for the size saved, which lets the value follow the size again.
-                        # e.g. 12 kWp suggested CHF 26'800: saved untouched with 15 kWp, the deal is worth the suggestion for 15 kWp; typed as
+                        # e.g. 12 kWp suggested CHF 24'800: saved untouched with 15 kWp, the deal is worth the suggestion for 15 kWp; typed as
                         # CHF 30'000, it stays CHF 30'000 whatever the size. Comparing an untouched own figure with the new suggestion dropped
                         # it when a new size happened to cost the same (independent test of 4.12.2026).
                         own = d.get("value") if int(value) == shown else (None if int(value) == int(system_price(float(kwp))) else int(value))
