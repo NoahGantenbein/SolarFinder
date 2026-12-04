@@ -198,8 +198,17 @@ data are older and miss new buildings. Buildings protected only by their municip
 uncertain: 41% of the areas under 300 buildings landed between 30% below and 50% above their expected number in 2025, against
 81% of those with 1'000 to 2'999 buildings.
 
+Expected numbers come from one rate per class. A list adds up the adoption rate of each building's class, so a building at the
+top of a class counts the same as one at its bottom, and Areas, with its own forecast, can name a different number for the same
+buildings. Heating, a recently added heat pump and solar panels on the same plot are not in the model. A filter on them changes
+which buildings count, not their rates, although in the final test buildings with a recent heat pump got a first system at 5.4
+per 100 against 1.99 on average. The app says so where it shows these numbers.
+
 Where we see potential: measuring the model on real predictions over the coming year, dated yearly copies of the sources,
 municipal heritage inventories, roofs assigned to single buildings, and a stacking set up for the time structure of the data.
+Within the current data, a rate per building (the class rate scaled by the building's probability within its class) would keep
+every class total and bring Leads, Audiences and Areas closer together, and measured factors for signals outside the model would
+make filters on them count.
 The biggest gain, data on owners and their intentions, is beyond open data. And the model measures likelihood, not effect:
 whether contacting an owner changes anything needs a field test with a control group, which the campaign page prepares.
 
@@ -211,5 +220,5 @@ its tests, and first drafts of many texts, this document included. It ran the co
 must come from code run in the same session. Separate AI agents without our session history reviewed code and tested the app.
 
 The decisions are ours. For every entry in the decision log, one of us chose between options the AI laid out with their pros
-and cons, and where we left the details to the AI, the log says so. We checked the results and tested the app ourselves. A log records the tool, what the AI produced and what we decided or
-checked for every working session. The mini proposal and the earlier prototype were also prepared with AI help.
+and cons, and where we left the details to the AI, the log says so. We checked the results and tested the app ourselves. A log
+records the tool, what the AI produced and what we decided or checked for every working session. The mini proposal and the earlier prototype were also prepared with AI help.

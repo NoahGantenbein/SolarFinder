@@ -342,6 +342,18 @@ else:
 # home, Leads ("All") and Audiences (no filter); a new campaign on the whole territory can address as many
 # buildings; Areas names its number "Area forecast" and, for the whole canton with every area shown, it equals the canton's expected
 # number; "Against a random pick" reads 1.0× for all buildings. The count of buildings is also checked against the data file.
+def addressable(at: AppTest) -> list[str]:
+    """How many buildings the open campaign's target holds, counted as the other pages count them: the "of N buildings" of the note
+    under Contacts plus the buildings left out because they are in the pipeline (since App 5.0.2 a campaign does not draw buildings
+    with a sales deal, R-05 of the independent review), in the app's format, e.g. ["1'186"]."""
+    for h in at.get("html"):
+        if (m := re.search(r"of ([0-9']+) buildings", str(h.value))):
+            piped = re.search(r"([0-9']+) in the pipeline left out", str(h.value))
+            n = int(m.group(1).replace("'", "")) + (int(piped.group(1).replace("'", "")) if piped else 0)
+            return [f"{n:,}".replace(",", "'")]
+    return []
+
+
 def figure(at: AppTest, label: str) -> list[str]:
     """The value of the key figure `label` on the page (same markup as above)."""
     return [m.group(1) for h in at.get("html") if (m := re.search(rf"<div class='l'>{label}</div>(?:<button.*?</div>)?</div><div class='v'[^>]*>([0-9'.×–]+)<", str(h.value)))]
@@ -382,7 +394,7 @@ for place in (None, "Uster"):
         else:
             new[0].click()
             run(at, f"same numbers/{tag}/campaigns new")
-            reach = [m.group(1) for h in at.get("html") if (m := re.search(r"of ([0-9']+) buildings", str(h.value)))]
+            reach = addressable(at)
             if reach[:1] != seen["mhome"][0]:
                 fail(f"same numbers/{tag}/campaigns", f"the campaign can address {reach} buildings, the other pages count {seen['mhome'][0]}")
         if place is None:
@@ -548,7 +560,7 @@ def badge(at_: AppTest) -> list[str]:
     return [p_ for p_ in ("Not saved yet", "Saved", "Unsaved changes") if any(f">{p_}<" in str(h.value) for h in at_.get("html"))]
 
 
-if [buttons(at).get(k) for k in ("Save", "Plan a campaign", "Delete")] != [True, True, True] or badge(at) != ["Not saved yet"]:
+if [buttons(at).get(k) for k in ("Save", "Plan a campaign", "Delete this audience")] != [True, True, True] or badge(at) != ["Not saved yet"]:
     fail("v5 marketing/audiences new", f"buttons {buttons(at)}, badge {badge(at)}")
 # Open the demo audience (spec keys -> widget keys as in AUDIENCE_KEYS of app.py), change it, rename it, save it.
 own = at.session_state["ws"]["audiences"]
@@ -556,7 +568,7 @@ first = next(iter(own))
 keys = {"types": "s_type", "built": "s_built", "heating": "s_heat", "strength": "s_strength", "roof_min": "s_roof", "new_ground": "s_new", "recent_heating": "s_recent"}
 at.session_state["s_pending"] = {"open": first, "widgets": {keys[k]: v for k, v in own[first].items() if k in keys}, "label": first}
 run(at, "v5 marketing/audiences open")
-if badge(at) != ["Saved"] or buttons(at).get("Plan a campaign") or buttons(at).get("Delete") or not buttons(at).get("Save"):
+if badge(at) != ["Saved"] or buttons(at).get("Plan a campaign") or buttons(at).get("Delete this audience") or not buttons(at).get("Save"):
     fail("v5 marketing/audiences open", f"buttons {buttons(at)}, badge {badge(at)}")
 using = sum(k.get("audience") == first for k in at.session_state["ws"]["campaigns"].values())   # campaigns that aim at it
 # A strength the opened audience does not have, so that the change is a change (the first demo audience of App 5.0.1 is "Top 5%").
@@ -575,7 +587,7 @@ if first in own or own.get("Smoke test audience", {}).get("strength") != changed
 size = figure(at, "Buildings")
 [b for b in at.button if b.label == "Plan a campaign"][0].click()
 run(at, "v5 marketing/audiences plan")
-reach = [m.group(1) for h in at.get("html") if (m := re.search(r"of ([0-9']+) buildings", str(h.value)))]
+reach = addressable(at)
 if at.session_state["here"] != "campaigns" or reach[:1] != size[:1]:
     fail("v5 marketing/audiences plan", f"the campaign can address {reach[:1]} buildings, the audience has {size[:1]}")
 # A new audience may not take the name of a saved one; the saved one can be deleted.
@@ -588,7 +600,7 @@ if not buttons(at).get("Save"):
     fail("v5 marketing/audiences name taken", "Save would overwrite another audience")
 at.session_state["s_pending"] = {"open": "Smoke test audience", "widgets": {"s_strength": "Top 5%", "s_recent": True}, "label": "Smoke test audience"}
 run(at, "v5 marketing/audiences reopen")
-[b for b in at.button if b.label == "Delete"][0].click()
+[b for b in at.button if b.label == "Delete this audience"][0].click()
 run(at, "v5 marketing/audiences delete")
 if "Smoke test audience" in at.session_state["ws"]["audiences"] or badge(at) != ["Not saved yet"]:
     fail("v5 marketing/audiences delete", "the audience was not deleted")
@@ -658,7 +670,7 @@ run(at, "v5 campaign areas/target Areas")
 area = sorted(a_ for a_ in districts.loc[districts["area"].astype(str).str.startswith("Zürich"), "area"].astype(str).unique())[0]
 at.multiselect(key=f"k_areas_{kid}").set_value([area])
 run(at, "v5 campaign areas/one district")
-reach = [m.group(1) for h in at.get("html") if (m := re.search(r"of ([0-9']+) buildings", str(h.value)))][:1]
+reach = addressable(at)[:1]
 wanted = f"{int((districts['area'].astype(str) == area).sum()):,}".replace(",", "'")
 if reach != [wanted]:
     fail("v5 campaign areas", f"the campaign on one district can address {reach} buildings, the data file counts {wanted}")
