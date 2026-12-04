@@ -227,6 +227,11 @@ Version
                        "Appointments today" the agenda's entries of today. On Pipeline a new deal without a planned first contact
                        is amber, like every other deal the figure "Without next step" counts. The smoke test compares each figure
                        with the entries of its list, also after alerts are marked done.
+    5.1.3  2026-12-04  A next step is an activity planned for today or later; an overdue activity no longer counts as one. Its deal
+                       shows as without a next step from the start, so the alerts list both, and marking the overdue activity
+                       done lowers their number instead of bringing up a new alert. Pipeline, lists, customers and the building
+                       page use the same rule and show an overdue activity in red. The tile Alerts lists eight entries, like the
+                       Agenda.
 """
 # Type hints such as `str | None` stay text and are not evaluated when the file runs.
 from __future__ import annotations
@@ -259,7 +264,7 @@ import streamlit as st
 # choices, defaults and assumptions that pages and the workspace checks use. Nothing here depends on the user.
 #
 # Version shown in the sidebar footer; the version history is in the docstring above.
-APP_VERSION = "5.1.2"
+APP_VERSION = "5.1.3"
 # The folder of this file; paths to the data file and the workspace file are built from it.
 HERE = Path(__file__).resolve().parent
 # The data file the app reads unless `--data` names another one. Streamlit Community Cloud always starts the app from the root
@@ -512,6 +517,9 @@ def about_stages() -> str:
 # (i) boxes that recur word for word: open deals (pipeline, customers) and reached recipients (marketing home, campaign). The signal
 # "Heat pump added recently" explains itself through about_recent() and recent_help().
 ABOUT_OPEN = "<p><b>Open.</b> Deals in the stages New to Negotiation, not yet won or lost.</p>"
+# What a next step is (App 5.1.3, next_activity()): the (i) of every figure that counts deals or customers without one, and of "Alerts".
+ABOUT_NEXT = ("<p><b>Next step.</b> An activity planned for today or later. An overdue activity is not one, so its deal also counts as "
+              "without a next step until something new is planned.</p>")
 # The owner's definition of "reached" word for word, since the tenth app test with "since the campaign started" (campaign_since): a deal
 # that moved before the campaign is not its result.
 ABOUT_REACHED = ("<p><b>Reached.</b> A recipient counts as reached once its deal has moved beyond New in the pipeline since the campaign "
@@ -1699,9 +1707,18 @@ def activities(egid=None, customer: str | None = None) -> list[dict]:
 
 
 def next_activity(egid) -> dict | None:
-    """The earliest open activity of a building that has a date (overdue ones included), or None."""
-    # activities() is sorted, so the first open, dated entry is the earliest; None if there is none.
-    return next((a for a in activities(egid=egid) if not a["done"] and a["date"]), None)
+    """The next step of a building: its earliest open activity dated today or later, or None. An overdue activity is not a next step
+    (owner's report of 4.12.2026, App 5.1.3): until something new is planned, its deal counts as without a next step, so the alerts
+    show both from the start, and marking the overdue activity done lowers their number instead of bringing up a new alert."""
+    # activities() is sorted, so the first open entry dated today or later is the earliest; None if there is none.
+    t = today()
+    return next((a for a in activities(egid=egid) if not a["done"] and a["date"] and a["date"] >= t), None)
+
+
+def overdue_activity(egid) -> dict | None:
+    """The earliest open activity of a building dated before today, or None. Lists and cards colour a deal red while it has one."""
+    t = today()
+    return next((a for a in activities(egid=egid) if not a["done"] and a["date"] and a["date"] < t), None)
 
 
 def when(a: dict) -> str:
@@ -1880,7 +1897,8 @@ def load_demo() -> bool:
             add_activity("Visit", "Site visit", date=day(letter - 3), time="14:00", egid=egid, done=True, note="Roof in good condition, meter cabinet has room.", demo=True, store=False)
             add_activity("Letter", "Offer sent", date=day(letter), egid=egid, done=True, demo=True, store=False)
     # Next steps: (deal, kind, title, days from today, time); the deals are in the order of the stages above. Negative offsets are open
-    # tasks in the past, so that the alerts show overdue examples too.
+    # tasks in the past, so that the alerts show overdue examples too; their deals have nothing planned after them, so they also show
+    # as without a next step until something new is planned.
     plan = [(6, "Visit", "Site visit", 0, "09:30"), (10, "Meeting", "Offer review", 0, "11:00"), (3, "Call", "Call back", 0, "15:15"), (4, "Visit", "First visit", 1, "10:00"), (12, "Meeting", "Contract signing", 1, "16:00"),
             (7, "Call", "Follow-up call", 2, "09:00"), (8, "Visit", "Roof and meter check", 3, "13:30"), (11, "Meeting", "Offer review", 5, "10:30"), (0, "Call", "First call", 1, "08:30"), (1, "Call", "First call", 2, "08:45"),
             (9, "Task", "Send offer", -3, ""), (5, "Call", "Call back", -1, ""), (8, "Task", "Prepare the offer", 4, ""), (13, "Call", "Ask for a reference visit", 9, "11:00")]
@@ -2306,19 +2324,18 @@ def lead_row(row: pd.Series, n: int | None = None, cols: tuple | list = tuple(LE
         value = float(row["expansion_kwp"]) if has_pv and known(row["expansion_kwp"]) else float(row["roof_potential_kwp"])
         # bar = [share of the 95th percentile, label]; the JavaScript caps the share at 1.
         out["bar"] = [value / c.extras["roof_p95"], f"{'Unused' if has_pv else 'Potential'} {fmt_int(value)} kWp"]
-    # Right side: the distance where the list is about a place (nearby leads), else the next step of an open deal: its date (red if
-    # overdue), or in amber "not contacted yet" for a new deal and "no next step" for the others (both count as "Without next step"
-    # on Pipeline and as alerts).
+    # Right side: the distance where the list is about a place (nearby leads), else the next step of an open deal: its date, or
+    # "not contacted yet" for a new deal and "no next step" for the others (both count as "Without next step" on Pipeline and as
+    # alerts), in amber; red instead while an activity of the deal is overdue.
     if distance is not None:
         # e.g. 0.42 km -> "420 m", 3.27 km -> "3.3 km".
         out["right"] = f"{distance * 1000:.0f} m" if distance < 1 else f"{distance:.1f} km"
     elif "Next step" in cols and stage in OPEN_STAGES:
-        # The next activity (red if overdue); without one an amber "not contacted yet" for New, else an amber "no next step".
+        # The next step (today or later); without one "not contacted yet" for New, else "no next step", in amber. Red wins while an
+        # activity is overdue (rows draws rbad before rwarn).
         nxt = next_activity(egid)
-        if nxt:
-            out["right"], out["rbad"] = when(nxt), nxt["date"] < today()
-        else:
-            out["right"], out["rwarn"] = "not contacted yet" if stage == "New" else "no next step", True
+        out["right"] = when(nxt) if nxt else ("not contacted yet" if stage == "New" else "no next step")
+        out["rbad"], out["rwarn"] = overdue_activity(egid) is not None, nxt is None
     return out
 
 
@@ -2926,8 +2943,10 @@ def preview(egid: int, key: str) -> None:
         activity_dialog(egid=egid, kind="Call", done=True)
     if b4.button("Schedule", key=f"{key}_plan_{egid}", width="stretch", icon=":material/event:"):
         activity_dialog(egid=egid, kind="Meeting")
-    # What happens next, or an amber warning if an open deal has nothing planned.
-    nxt = next_activity(egid)
+    # An overdue activity in red, then what happens next, or an amber warning if an open deal has nothing planned from today on.
+    late, nxt = overdue_activity(egid), next_activity(egid)
+    if late:
+        st.html(f"<div class='sf-note' style='color:var(--sf-bad)'>Overdue: {esc(late['kind'].lower())} · {when(late)}</div>")
     if nxt:
         st.html(f"<div class='sf-note'>Next: {esc(nxt['kind'].lower())} · {when(nxt)}</div>")
     elif stage_of(egid) == "New":
@@ -3068,11 +3087,11 @@ def alert_rows(items: list[dict]) -> list[dict]:
 
 
 def tile_alerts() -> None:
-    """Tile "Alerts" on the sales home: up to seven alerts about the territory (or about no building)."""
+    """Tile "Alerts" on the sales home: up to eight alerts about the territory (or about no building), as many as the Agenda lists."""
     # Alerts about buildings of the territory, and those without a building: the same list the key figure "Alerts" counts.
     items = open_alerts()
     section("Alerts", f"{fmt_int(len(items))} open" if items else "")
-    r = rows("h_alerts", alert_rows(items[:7]), empty="Nothing needs your attention.", dense=True)
+    r = rows("h_alerts", alert_rows(items[:8]), empty="Nothing needs your attention.", dense=True)
     # Look up an alert by its row id.
     by_id = {x["id"]: x for x in items}
     # "Done" closes an overdue activity; "Plan" opens a new call for the building. A click on a row opens the overdue activity or the building.
@@ -3090,9 +3109,9 @@ def tile_alerts() -> None:
         elif x["egid"] is not None:
             open_building(x["egid"])
             st.rerun()
-    # The tile lists seven alerts at most; the rest is only counted.
-    if len(items) > 7:
-        st.html(f"<div class='sf-note'>and {len(items) - 7} more</div>")
+    # The tile lists eight alerts at most (App 5.1.3: the demo's eight all show); the rest is only counted.
+    if len(items) > 8:
+        st.html(f"<div class='sf-note'>and {len(items) - 8} more</div>")
 
 
 # ---- Home: tiles of the marketing home
@@ -3426,7 +3445,7 @@ def home(sales: bool) -> None:
         kpis([("Appointments today", fmt_int(len(now)), f"next: {now[0]['time'] or 'all day'} · {esc(now[0]['title'] or now[0]['kind'])}" if now else "nothing planned"),
               ("Alerts", fmt_int(len(alerts_)), alert_note, "alert" if alerts_ else "",
                f"<p><b>Counted.</b> Overdue activities, open deals without a next step, and open deals more than {stall} days in one stage. "
-               "Change the days under Customise.</p><p><b>New deals.</b> Without a next step means no first contact planned.</p>"),
+               "Change the days under Customise.</p>" + ABOUT_NEXT + "<p><b>New deals.</b> Without a next step means no first contact planned.</p>"),
               ("Deals in progress", fmt_int(len(working)), f"{fmt_int(sum(deal_kwp(e) for e in working))} kWp", "",
                "<p><b>Counted.</b> Deals from Contacted to Negotiation. New deals are left out here, while Pipeline counts them as open.</p>"),
               (f"Won in {t_[:4]}", fmt_int(len(won)), f"{fmt_int(sum(deal_kwp(e) for e in won))} kWp", "good")])
@@ -4292,13 +4311,16 @@ def page_building() -> None:
 # page_customer() shows one, opened through open_customer() (session key "customer"). Everything here is typed by the user, so
 # every name and note is escaped before it is written into HTML (esc() here, E() inside the components).
 def customer_summary(cid: str) -> dict:
-    """Buildings, open deals, the next dated open activity and the last done activity (not one the app wrote itself) of a customer."""
+    """Buildings, open deals, the next step (the earliest open activity dated today or later, as next_activity() takes it), whether an
+    activity is overdue, and the last done activity (not one the app wrote itself) of a customer."""
     # The customer's buildings that are in the data file.
     mine = buildings_of(cid)
-    # Open dated activities (earliest first), and done ones the user logged (latest last).
-    ahead = [a for a in activities(customer=cid) if not a["done"] and a["date"]]
+    # Open activities from today on (earliest first), open ones before today, and done ones the user logged (latest last).
+    t = today()
+    ahead = [a for a in activities(customer=cid) if not a["done"] and a["date"] and a["date"] >= t]
+    late = [a for a in activities(customer=cid) if not a["done"] and a["date"] and a["date"] < t]
     past = [a for a in activities(customer=cid) if a["done"] and not a["auto"]]
-    return {"buildings": mine, "open": [e for e in mine if stage_of(e) in OPEN_STAGES], "next": ahead[0] if ahead else None, "last": past[-1] if past else None}
+    return {"buildings": mine, "open": [e for e in mine if stage_of(e) in OPEN_STAGES], "next": ahead[0] if ahead else None, "late": bool(late), "last": past[-1] if past else None}
 
 
 def page_customers() -> None:
@@ -4315,7 +4337,7 @@ def page_customers() -> None:
     summaries = {cid: customer_summary(cid) for cid in w["customers"]}
     # Key figures: customers, linked buildings, customers with open deals, and those of them without a next step (amber).
     kpis([("Customers", fmt_int(len(w["customers"])), ""), ("Buildings linked", fmt_int(sum(len(s["buildings"]) for s in summaries.values())), ""),
-          ("With open deals", str(sum(bool(s["open"]) for s in summaries.values())), "", "", ABOUT_OPEN), ("Without next step", str(sum(bool(s["open"]) and s["next"] is None for s in summaries.values())), "", "warn" if any(s["open"] and s["next"] is None for s in summaries.values()) else "")])
+          ("With open deals", str(sum(bool(s["open"]) for s in summaries.values())), "", "", ABOUT_OPEN), ("Without next step", str(sum(bool(s["open"]) and s["next"] is None for s in summaries.values())), "", "warn" if any(s["open"] and s["next"] is None for s in summaries.values()) else "", ABOUT_NEXT)])
     items = []
     # One row per matching customer, by name: type, contact, phone, number of buildings, open deals and the next step.
     for cid, cu in sorted(w["customers"].items(), key=lambda x: x[1]["name"].lower()):
@@ -4326,7 +4348,7 @@ def page_customers() -> None:
         # Chips: number of buildings, and open deals in violet; right: the next step, or an amber "no next step".
         items.append({"id": cid, "title": cu["name"], "sub": " · ".join(x for x in (cu["kind"], cu.get("contact"), cu.get("phone")) if x),
                       "chips": [[f"{len(s['buildings'])} building{'s' if len(s['buildings']) != 1 else ''}", None, "soft"]] + ([[f"{len(s['open'])} open", STAGE_COLOURS["Contacted"], ""]] if s["open"] else []),
-                      "right": when(s["next"]) if s["next"] else ("no next step" if s["open"] else ""), "rwarn": bool(s["open"]) and s["next"] is None})
+                      "right": when(s["next"]) if s["next"] else ("no next step" if s["open"] else ""), "rwarn": bool(s["open"]) and s["next"] is None, "rbad": s["late"]})
     # The empty text depends on whether there are customers at all.
     r = rows("c_rows", items, empty="No customer yet. Create one here, or link one on a building." if not w["customers"] else "No customer matches.")
     # A click on a row opens that customer.
@@ -4419,7 +4441,7 @@ def page_pipeline() -> None:
     board = st.session_state[sticky("p_mode", "Board")] == "Board"
     head("Pipeline",
          about=("<p><b>Stage.</b> Drag a card to change its stage.</p>" if board else "") + f"<p><b>Cards.</b> Each card shows size, days in this stage and, on the right, the next step.</p>"
-               f"<p><b>Colours.</b> Red: overdue. Amber: no next step (for a new deal: no first contact planned), or more than {stall} days in one stage.</p>" + about_stages())
+               f"<p><b>Colours.</b> Red: an activity is overdue. Amber: no next step (for a new deal: no first contact planned), or more than {stall} days in one stage.</p>" + about_stages())
     deals = my_deals()
     # Filter by owner; deals without an owner count as "Unassigned".
     owners = sorted({d.get("owner") or "Unassigned" for d in deals.values()})
@@ -4435,17 +4457,17 @@ def page_pipeline() -> None:
     working = [e for s in OPEN_STAGES for e in by_stage[s]]
     offers = by_stage["Offer"] + by_stage["Negotiation"]
     kpis([("Open deals", fmt_int(len(working)), f"{fmt_int(sum(deal_kwp(e) for e in working))} kWp", "", ABOUT_OPEN), ("Offers out", fmt_int(len(offers)), f"{fmt_int(sum(deal_kwp(e) for e in offers))} kWp", "", "<p><b>Counted.</b> Deals in the stages Offer and Negotiation.</p>"),
-          ("Won", fmt_int(len(by_stage["Won"])), f"{100 * len(by_stage['Won']) / closed:.0f} % of closed deals" if closed else "no closed deal yet", "good"), ("Without next step", str(sum(next_activity(e) is None for e in working)), "", "warn" if any(next_activity(e) is None for e in working) else "")])
+          ("Won", fmt_int(len(by_stage["Won"])), f"{100 * len(by_stage['Won']) / closed:.0f} % of closed deals" if closed else "no closed deal yet", "good"), ("Without next step", str(sum(next_activity(e) is None for e in working)), "", "warn" if any(next_activity(e) is None for e in working) else "", ABOUT_NEXT)])
     # No deal to show: only a hint where deals come from.
     if not deals:
         st.info("No deal yet. Add a building to the pipeline from Leads or from a building page, or load the demo data in the sidebar.")
         return
 
     def card(e: int) -> dict:
-        """A deal as a board card: label, municipality and customer, size and days in the stage, the next step. Red if the next step is
-        overdue; amber if an open deal has nothing planned (a new one: no first contact), or if it sits longer than the alert limit in
-        its stage. Every deal the key figure "Without next step" counts is amber, as the alerts list it (App 5.1.2: a new deal without
-        a first contact was grey)."""
+        """A deal as a board card: label, municipality and customer, size and days in the stage, and on the right the next step (today
+        or later) or, without one, "no next step" ("not contacted yet" for a new deal). Every deal the key figure "Without next step"
+        counts says so on its card, as the alerts list it. Red while an activity of the deal is overdue; else amber if it has no next
+        step or sits longer than the alert limit in its stage."""
         d, nxt = deals[e], next_activity(e)
         # Days in the current stage.
         days = (t - dt.date.fromisoformat(d.get("stage_since") or t.isoformat())).days
@@ -4454,12 +4476,12 @@ def page_pipeline() -> None:
         # The card in the format of BOARD_JS: id, title, sub, left, right, bad, warn.
         return {"id": str(e), "title": str(c.df.at[e, "label"]), "sub": " · ".join(x for x in (str(c.df.at[e, "municipality"]), customer_name(d.get("customer", ""))) if x), "left": f"{fmt_int(deal_kwp(e))} kWp · {days} d",
                 "right": when(nxt) if nxt else (("not contacted yet" if d["stage"] == "New" else "no next step") if working_ else ""),
-                "bad": working_ and nxt is not None and nxt["date"] < t.isoformat(), "warn": working_ and (nxt is None or days > stall)}
+                "bad": working_ and overdue_activity(e) is not None, "warn": working_ and (nxt is None or days > stall)}
 
     # Board: open stages as columns, cards sorted by the date of their next step (none last); won and lost below, the latest first.
     if mode == "Board":
         columns = [{"id": s, "title": s, "color": STAGE_COLOURS[s], "meta": f"{fmt_int(len(by_stage[s]))} · {fmt_int(sum(deal_kwp(e) for e in by_stage[s]))} kWp",
-                    "cards": [card(e) for e in sorted(by_stage[s], key=lambda e: ((next_activity(e) or {}).get("date") or "9999"))]} for s in OPEN_STAGES]
+                    "cards": [card(e) for e in sorted(by_stage[s], key=lambda e: ((overdue_activity(e) or next_activity(e) or {}).get("date") or "9999"))]} for s in OPEN_STAGES]
         shut = [{"id": s, "title": s, "color": STAGE_COLOURS[s], "meta": f"{fmt_int(len(by_stage[s]))} · {fmt_int(sum(deal_kwp(e) for e in by_stage[s]))} kWp", "empty": f"Drop a card here when the deal is {s.lower()}",
                  "cards": [card(e) for e in sorted(by_stage[s], key=lambda e: deals[e].get("stage_since", ""), reverse=True)]} for s in CLOSED_STAGES]
         # The board's key carries a nonce: after a move the board is drawn fresh from the new data.

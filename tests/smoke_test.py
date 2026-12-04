@@ -48,7 +48,7 @@ Coverage, kept short so that the job stays within the 20 minutes the workflow al
       to Draft, a customer without roof data says so, a saved view named like a built-in one is kept under a new name, and the
       area forecast of several areas says how many small areas it counts;
     - that every key figure of Sales home, Pipeline and Customers equals the entries of its list (App 5.1.2), also after alerts
-      are marked done, in an older workspace, with another stall limit and in one municipality;
+      are marked done (the figure drops by as many, no new alert comes up: App 5.1.3), in an older workspace, with another stall limit and in one municipality;
     - on every run: no widget gets a value both from its default and through the session state (N-4, the warning on "l_page"),
       and every tooltip of the page has the common form (one to four paragraphs, each opening with a bold keyword).
 """
@@ -884,11 +884,20 @@ run(at, "figures/done before")
 overdue = [r["id"] for r in (component_data(at, "h_alerts") or {}).get("rows", []) if r["chips"][0][0] == "Overdue"]
 if not overdue:
     fail("figures/done", "the demo shows no overdue alert to mark done")
+# An overdue activity is no next step (App 5.1.3): its deal already shows as without one, so marking it done takes its alert away
+# and brings up none: the figure drops by the number marked done. (The tile lists eight rows at most, so the ids of all alerts are not at hand;
+# the figure, which figures_match() holds equal to the list, is the check.)
+figure_before = figure(at, "Alerts")
 for aid in overdue:
     at.session_state["ws"]["activities"][aid]["done"] = True
-figures_match(at, "figures/overdue done")
-if any(r["id"] in overdue for r in (component_data(at, "h_alerts") or {}).get("rows", [])):
+at.session_state["goto"] = "home"
+run(at, "figures/done after")
+after = {r["id"] for r in (component_data(at, "h_alerts") or {}).get("rows", [])}
+if after & set(overdue):
     fail("figures/overdue done", "an alert marked done is still listed")
+if figure(at, "Alerts") != [str(number(figure_before[0]) - len(overdue))]:
+    fail("figures/overdue done", f"Alerts went from {figure_before} to {figure(at, 'Alerts')} after {len(overdue)} marked done")
+figures_match(at, "figures/overdue done")
 at = fresh()
 older(at.session_state["ws"], 2)
 figures_match(at, "figures/two days older")
