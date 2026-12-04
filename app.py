@@ -184,17 +184,16 @@ STRENGTHS = {"Top 1%": 0.01, "Top 5%": 0.05, "Top 10%": 0.10, "Top 20%": 0.20, "
 # front and fills in the year. Kept short enough that at desktop width the tooltip box (at most 300 px high in Streamlit 1.67) shows
 # it without scrolling, the first line included. On a phone the box is narrower, the same text runs to more lines and the tooltip
 # scrolls (eighth app test, 4.12.2026: about 500 px of text in the 300 px box at 375 px).
-CLASS_HELP = ("**“Top 5%”:** among the 5% of buildings that the model rates most likely to get PV. A rank, not a 5% chance.\n\n"
-              "**Ranked among:** buildings of its type without PV (1–2 dwellings, or 3+ dwellings and other) in the canton, or in your "
-              "territory if “Compared with” on Leads says so; new builds only if “Include new builds” is on (under More).\n\n"
-              "**Adoption rate:** of 100 buildings of its type and canton-wide class at the start of {year}, how many got PV that year, from "
-              "any installer. A rate for the group, not a promise for one building. New builds have their own rate.\n\n")
+# Plan section 4 (decision E-058): at most four paragraphs with the control's own first line and the last one, each opened by a bold
+# keyword, short whole sentences, no semicolons.
+CLASS_HELP = ("**Top 5%.** Among the 5% of buildings of its type that the model rates most likely to get solar panels. The type is "
+              "houses with 1 or 2 dwellings or larger buildings, ranked in the canton or in your territory. It is a rank, not a 5% chance.\n\n"
+              "**Adoption rate.** Of 100 buildings of its type and class at the start of {year}, how many got a first solar system that "
+              "year, from any installer. New builds have their own rate.\n\n")
 # The last paragraph: for single leads (Leads with its map, the trip) and for audiences, which are groups of buildings.
-LEAD_END = ("**Badge and adoption rate can disagree,** most when ranked by territory: in one, a “Top 1%” lead can have the rate of “Top 20%”; "
-            "in another, a “Top 10%” lead that of “Top 1%”. The badge sets the order; the rate, how often such buildings got PV. Building "
-            "page: badge at the top, “Class for the adoption rate” in Overview.")
-AUDIENCE_END = ("**Class and adoption rate can disagree** when ranked by territory: the “Top 5%” of a weak territory can adopt less often "
-                "than those of the canton.")
+LEAD_END = ("**Badge and rate.** The badge sets the order. The rate says how often such buildings got solar panels. Ranked within a "
+            "territory, the two can disagree: a “Top 1%” lead can have the rate of “Top 20%”.")
+AUDIENCE_END = ("**Class and rate.** Ranked within a weak territory, its “Top 5%” can install less often than the “Top 5%” of the canton.")
 
 
 def class_help(first: str = "", end: str = LEAD_END) -> str:
@@ -231,9 +230,10 @@ def about_roof() -> str:
     # The yield per kWp is the canton's median (load(): roof yield ÷ roof potential), rounded to tens of kWh.
     # The last paragraph: the solar roof cadastre has no roof data for new builds yet (none of the 2'955 in data version 10), so a total
     # leaves them out; with "Include new builds" on, a total can therefore fall while the number of buildings rises (eighth app test).
-    return (f"<p>Solar capacity the roof can carry, in kWp (kilowatt-peak), from the solar roof cadastre. An upper limit: not every "
-            f"suitable roof surface is used.</p><p>One kWp yields about {fmt_int(round(CTX.extras['yield_per_kwp'], -1))} kWh a year here.</p>"
-            f"<p>New builds have no roof data yet: they show none and add nothing to a total.</p>")
+    return (f"<p><b>Roof potential.</b> Solar capacity the roof can carry, in kWp (kilowatt-peak), from the solar roof cadastre. It is an "
+            f"upper limit, because not every suitable roof surface is used.</p>"
+            f"<p><b>Yield.</b> One kWp yields about {fmt_int(round(CTX.extras['yield_per_kwp'], -1))} kWh a year here.</p>"
+            f"<p><b>New builds.</b> They have no roof data yet, so they show none and add nothing to a total.</p>")
 
 
 def about_area(row: pd.Series | None = None, by_class: float | None = None) -> str:
@@ -249,7 +249,7 @@ def about_area(row: pd.Series | None = None, by_class: float | None = None) -> s
     lists = (f" For the same buildings that sum is {fmt_count(by_class)}." if by_class is not None
              else " For one area the two numbers can differ a lot, most in the city districts of Zurich and Winterthur.")
     # What the number counts, how the area estimate shares out the canton's number, and the minimum size of an area.
-    out = (f"<p><b>Area forecast.</b> How many buildings without PV in the area are likely to get a first solar system in the next 12 "
+    out = (f"<p><b>Area forecast.</b> How many buildings without solar panels in the area are likely to get a first solar system in the next 12 "
            f"months, from any installer. The app shares out the canton's expected number by the model's probabilities for each area's "
            f"buildings. This is the method tested for whole areas (notebook 04). Areas under {fmt_int(ar['too_small_below'])} buildings get "
            f"no forecast.</p>"
@@ -270,23 +270,26 @@ def protected_help() -> str:
     switch holds for the whole app (decision E-058, D-1)."""
     # The number of heritage-protected buildings without PV in the canton, new builds included (load() marks them as "listed").
     n = int((CTX.df["listed"] & (CTX.df["stage"] == "no_pv")).sum())
-    return (f"Buildings in the canton's register of protected monuments ({fmt_int(n)} without PV in the canton). Solar panels on them come "
-            "with conditions, so the app leaves them out of every list, map, number and campaign. Switch this on to count them. The switch "
-            "holds for the whole app.")
+    return (f"**Which.** Buildings in the canton's register of protected monuments, {fmt_int(n)} of them without solar panels.\n\n"
+            "**Left out.** Solar panels on them come with conditions, so the app leaves them out of every list, map, number and campaign. "
+            "Switch this on to count them.\n\n"
+            "**Whole app.** The switch holds on every page.")
 
 
 def new_build_help() -> str:
     """Help of the switch "Include new builds" (decision E-058, D-7 B): which buildings, why the app leaves them out, and that the switch
     holds for the whole app."""
     m = CTX.meta
-    return (f"Residential buildings built in the last {m.get('new_build_years', NEW_BUILD_YEARS)} years ({fmt_int(CTX.extras['new_builds'])} "
-            "without PV in the canton). The model ranks them very high, but the solar roof cadastre has no roof data for them yet. So the "
-            "app leaves them out of every list, map, number and campaign. Switch this on to count them. "
-            f"Those built in {m['new_build_facts']['year_built']} take their grid operator, tariff and area from the nearest building. "
-            "The switch holds for the whole app.")
+    return (f"**Which.** Residential buildings built in the last {m.get('new_build_years', NEW_BUILD_YEARS)} years, "
+            f"{fmt_int(CTX.extras['new_builds'])} of them without solar panels in the canton.\n\n"
+            "**Left out.** The model ranks them very high, but the solar roof cadastre has no roof data for them yet. So the app leaves "
+            "them out of every list, map, number and campaign. Switch this on to count them.\n\n"
+            f"**Newest.** Those built in {m['new_build_facts']['year_built']} take their grid operator, tariff and area from the nearest "
+            "building.\n\n"
+            "**Whole app.** The switch holds on every page.")
 
 
-def recent_text() -> tuple[str, str]:
+def recent_text() -> list[tuple[str, str]]:
     """What the signal "Heat pump added recently" means (hp_recent), as two paragraphs: the rule, and how often such buildings got a first
     solar system in the final test (metadata final_test). Used by the filter help, the tiles and the area profile."""
     # hp_recent: a heat pump entered in the register in the reference year or the year before, on a building older than 25 years.
@@ -298,25 +301,26 @@ def recent_text() -> tuple[str, str]:
     # The final test (notebook 04): of 100 buildings with the signal at the start of the outcome year, how many got a first system.
     result = (f"In {test['outcome_year']}, {q['signal_per_100']:.1f} in 100 such buildings got a first solar system. The average was "
               f"{test['base_rate_per_100']:.1f}.") if {"outcome_year", "base_rate_per_100"} <= set(test) and "signal_per_100" in q else ""
-    return rule, result
+    # Each paragraph with its bold keyword (plan section 4, rule 3); the result only if the data file has the final test.
+    return [(k, p) for k, p in (("Signal", rule), ("Final test", result)) if p]
 
 
 def recent_help() -> str:
     """recent_text() as the help of a filter (Markdown, one paragraph each)."""
-    return "\n\n".join(p for p in recent_text() if p)
+    return "\n\n".join(f"**{k}.** {p}" for k, p in recent_text())
 
 
 def about_recent() -> str:
     """recent_text() as an (i) box (HTML)."""
-    return "".join(f"<p>{p}</p>" for p in recent_text() if p)
+    return "".join(f"<p><b>{k}.</b> {p}</p>" for k, p in recent_text())
 
 
 def newpv_help() -> str:
     """Help of the filter "Neighbour got PV in …": this year's first systems in the same 100 m square, which the model does not know."""
     m = CTX.meta
-    return (f"Only buildings with a neighbour in the same 100 m square who put up a first solar system in {m['pv_new_year']}, as far as the "
-            f"PV register of {fmt_date(m['pv_register_as_of'])} shows it. The model does not know these systems yet. A neighbour's new "
-            "system is a good reason to call.")
+    return (f"**Neighbour.** Only buildings with a neighbour in the same 100 m square who put up a first solar system in {m['pv_new_year']}, "
+            f"as far as the PV register of {fmt_date(m['pv_register_as_of'])} shows it.\n\n"
+            "**Why call.** The model does not know these systems yet. A neighbour's new system is a good reason to call.")
 
 
 # Help of the filter "No PV nearby yet" (Leads and Audiences) and of the switch "PV on the same plot: list last".
@@ -330,13 +334,14 @@ ORDER_HELP = ("**Rank in building type.** The list ranks houses with 1 or 2 dwel
               "**Rank overall.** One ranking for the whole canton. Houses with 1 or 2 dwellings then fill almost the whole top.\n\n"
               "**Likelihood × roof.** Buildings where the most solar capacity is likely to go up come first. Large roofs move up.")
 # Help of "Rank by" on Areas (decision E-058, D-8): what each order shows and which decision it supports, in full sentences.
-RANK_HELP = ("**Per 100 buildings.** How many of every 100 buildings without PV in the area are likely to get a first solar system in the "
+RANK_HELP = ("**Per 100 buildings.** How many of every 100 buildings without solar panels in the area are likely to get a first solar system in the "
              "next 12 months. Use it for letters and flyers: they cost the same for every building, so they pay off best where the share "
              "of likely buyers is highest.\n\n"
              "**Expected installations.** How many first solar systems the area is likely to get in total in the next 12 months. Use it for "
              "an information evening or a team going door to door: their cost hardly depends on the number of buildings, so they pay off "
              "best where the most future customers live. Large areas move up.\n\n"
-             "Both orders use the area forecast. Areas with fewer than 300 buildings without PV get no forecast and stay grey at the end.")
+             "**Grey areas.** Both orders use the area forecast. Areas with fewer than 300 buildings without solar panels get no forecast "
+             "and stay grey at the end.")
 
 
 def app_switches() -> None:
@@ -409,11 +414,11 @@ RATE_YEAR_COLUMNS = ("rate_y1", "rate_y2", "rate_y3", "rate_y4")   # adoption ra
 # Swiss VAT of 8.1 %, as a factor on prices without VAT (used for the cost of a system in calculation()).
 VAT = 1.081
 # Defaults of the calculation for the owner, each with its source (read on 1 Dec 2026).
-SOURCES = {"subsidy": "Federal one-off payment for attached systems (Energy Promotion Ordinance, Annex 2.1): CHF 360 per kW below 30 kW and CHF 300 from 30 kW; CHF 400 and CHF 340 for systems commissioned from 1 April 2027 (Federal Council, 25 Nov 2026).",
-           "own": "Reference systems of the Swiss Federal Office of Energy (explanatory report on the Energy Ordinance, 19 Feb 2025): 35 % for a 15 kW system on a single-family house, 47 % for 60 kW shared in a multi-family building.",
-           "cost": "Price monitoring study 2025 (EnergieSchweiz, 3 Aug 2026): cost of a rooftop system = CHF 1'628 per kW + CHF 5'278, plus 8.1 % VAT.",
-           "feed_in": "Assumption between the legal minimum of 6 Rp/kWh below 30 kW (Energy Ordinance, Art. 12) and the 2026 tariff of ewz (9.5 to 13.5 Rp/kWh).",
-           "tax": "In the Canton of Zurich the investment in an existing building is deductible from taxable income, after the subsidy (Zurich tax manual 30.4, 30.8). Enter the owner's marginal tax rate; 0 leaves it out."}
+SOURCES = {"subsidy": "**Federal one-off payment** for attached systems: CHF 360 per kW below 30 kW and CHF 300 from 30 kW. Systems commissioned from 1 April 2027 get CHF 400 and CHF 340.\n\n**Sources.** Energy Promotion Ordinance, Annex 2.1. Federal Council, 25 Nov 2026.",
+           "own": "**Reference systems** of the Swiss Federal Office of Energy: 35 % for a 15 kW system on a single-family house, 47 % for 60 kW shared in a multi-family building.\n\n**Source.** Explanatory report on the Energy Ordinance, 19 Feb 2025.",
+           "cost": "**Cost of a rooftop system** = CHF 1'628 per kW + CHF 5'278, plus 8.1 % VAT.\n\n**Source.** Price monitoring study 2025, EnergieSchweiz, 3 Aug 2026.",
+           "feed_in": "**Assumption** between the legal minimum of 6 Rp/kWh below 30 kW and the 2026 tariff of ewz, 9.5 to 13.5 Rp/kWh.\n\n**Source.** Energy Ordinance, Art. 12.",
+           "tax": "**Tax deduction.** In the Canton of Zurich the investment in an existing building, after the subsidy, is deductible from taxable income. Enter the owner's marginal tax rate. 0 leaves it out.\n\n**Source.** Zurich tax manual 30.4 and 30.8."}
 # Two more defaults of the calculation: the feed-in remuneration in Rp/kWh (its source is SOURCES["feed_in"]) and the yearly running
 # cost as a percentage of the investment.
 ASSUMPTIONS = {"feed_in_rp": 8.0, "operating_share": 1.0}
@@ -919,7 +924,7 @@ def load(path: str, modified: float) -> tuple[pd.DataFrame, dict, dict]:
     # pyarrow keeps metadata as bytes; b"solarfinder" is the key notebook 03 writes.
     raw = (table.schema.metadata or {}).get(b"solarfinder")
     if raw is None:
-        raise ValueError("This parquet file carries no Solarfinder metadata; it was not written by notebook 03.")
+        raise ValueError("This parquet file carries no Solarfinder metadata. It was not written by notebook 03.")
     # The metadata are JSON text and must decode to a JSON object (a dict).
     try:
         meta = json.loads(raw.decode("utf-8"))
@@ -929,7 +934,7 @@ def load(path: str, modified: float) -> tuple[pd.DataFrame, dict, dict]:
         raise ValueError("Its Solarfinder metadata are not a JSON object.")
     # The schema version must be a whole number of at least MIN_SCHEMA (_is_int is defined in section workspace).
     if not _is_int(meta.get("schema", 0)) or meta.get("schema", 0) < MIN_SCHEMA:
-        raise ValueError(f"This data file has schema {meta.get('schema', 0)!r}; the app needs schema {MIN_SCHEMA} or later.")
+        raise ValueError(f"This data file has schema {meta.get('schema', 0)!r}. The app needs schema {MIN_SCHEMA} or later.")
     # The data contract: every column of REQUIRED_COLUMNS and every key of REQUIRED_META; the message names at most twelve.
     missing = [c for c in REQUIRED_COLUMNS if c not in table.schema.names] + [f"metadata '{k}'" for k in REQUIRED_META if k not in meta]
     if missing:
@@ -937,12 +942,12 @@ def load(path: str, modified: float) -> tuple[pd.DataFrame, dict, dict]:
     # Values the app computes with (dates, years, adoption rates): meta_problems().
     wrong = meta_problems(meta)
     if wrong:
-        raise ValueError("This data file has metadata the app cannot compute with: " + "; ".join(wrong[:6]) + (" …" if len(wrong) > 6 else ""))
+        raise ValueError("This data file has metadata the app cannot compute with: " + " · ".join(wrong[:6]) + (" …" if len(wrong) > 6 else ""))
     # The file passed every check: convert it to a pandas table.
     frame = table.to_pandas()
     # Pages look a building up by its number and expect one row back, so the numbers must be filled in and unique.
     if frame.empty or frame["egid"].isna().any() or frame["egid"].duplicated().any():
-        raise ValueError("It needs one row per building, each with its own building number (egid); this file has no rows, rows without a number or numbers that repeat.")
+        raise ValueError("It needs one row per building, each with its own building number (egid). This file has no rows, rows without a number or numbers that repeat.")
     # The label of a building: its address where a local data file has one, otherwise "Building <number>". The public data file has no
     # address column (decision E-048). `search` is the lower-case label for the search in the sidebar.
     building = "Building " + frame["egid"].astype(str)
@@ -1337,7 +1342,7 @@ def ws() -> dict:
                 aside = path.with_name(f"{path.stem}.unreadable-{dt.datetime.now():%Y%m%d-%H%M%S}{path.suffix}")
                 try:
                     os.replace(path, aside)
-                    st.session_state["ws_error"] = f"The workspace file could not be used ({problem}). It was kept as {aside.name}; starting with an empty workspace."
+                    st.session_state["ws_error"] = f"The workspace file could not be used ({problem}). It was kept as {aside.name}. Starting with an empty workspace."
                 except OSError:
                     st.session_state["ws_error"] = "The workspace file could not be used. Starting with an empty workspace."
         # A deep copy of EMPTY (through JSON) if there is no usable file.
@@ -2026,7 +2031,7 @@ def activity_dialog(aid: str | None = None, egid: int | None = None, customer: s
     # The kind; `or` keeps the old kind if the user clicks the chosen one off.
     kind = st.segmented_control("Type", KINDS, default=a.get("kind", kind), width="stretch") or a.get("kind", kind)
     # Subject, date (the activity's date, the date passed in, or today) and time (steps of 15 minutes).
-    title = st.text_input("Subject", a.get("title", ""), placeholder="e.g. Site visit, call back, send offer")
+    title = st.text_input("Subject", a.get("title", ""), placeholder="Site visit, call back, send offer")
     c1, c2 = st.columns(2)
     day = c1.date_input("Date", value=dt.date.fromisoformat(a["date"]) if a.get("date") else (date or dt.date.today()), format="DD.MM.YYYY")
     time = c2.time_input("Time", value=dt.time.fromisoformat(a["time"]) if a.get("time") else None, step=900)
@@ -2324,36 +2329,36 @@ def talking_points(row: pd.Series) -> list[str]:
         # ql: the final test's figures for buildings with the signal; ft: the whole final test (metadata final_test).
         ql, ft = (c.meta.get("final_test") or {}).get("qualified_leads"), c.meta.get("final_test") or {}
         # e.g. 3.0 against 1.0 in 100 -> "about 3.0 times as often"; without those figures: "more often than others".
-        often = f"about {ql['signal_per_100'] / ft['base_rate_per_100']:.1f} times as often as the average building ({ql['signal_per_100']:.1f} against {ft['base_rate_per_100']:.1f} in 100 in {ft['outcome_year']}; the entry date is sometimes set later)" if ql and ft.get("base_rate_per_100") else "more often than others"
-        out.append(f"Heat pump entered in the register in {int(row['heating_year'])}: owners of older buildings who have just replaced their heating installed solar {often}." if known(row["heating_year"]) else "Heat pump entered in the register recently.")
+        often = f"about {ql['signal_per_100'] / ft['base_rate_per_100']:.1f} times as often as the average building, {ql['signal_per_100']:.1f} against {ft['base_rate_per_100']:.1f} in 100 in {ft['outcome_year']}. The register sometimes enters the date late" if ql and ft.get("base_rate_per_100") else "more often than others"
+        out.append(f"Heat pump entered in the register in {int(row['heating_year'])}: owners of older buildings who had just replaced their heating installed solar panels {often}." if known(row["heating_year"]) else "Heat pump entered in the register recently.")
     # Roof: suitable area, potential and the orientation of the best face.
     if known(row["roof_potential_kwp"]) and row["roof_potential_kwp"] >= 1:
         side = str(row["roof_orientation"]) if known(row["roof_orientation"]) else ""
         # "Flat" for a flat roof, else the direction of the best face.
-        face = "; flat roof" if side == "Flat" else (f"; the best roof face points {side.lower()}" if side else "")
+        face = ". Flat roof" if side == "Flat" else (f". The best roof face points {side.lower()}" if side else "")
         out.append(f"{fmt_int(row['roof_area_m2'])} m² of suitable roof, room for up to {row['roof_potential_kwp']:.0f} kWp{face}.")
     # PV: on the building itself, in the same building complex, on the same parcel, or in the same 100 m square (the first that applies).
     if row["stage"] == "has_pv":
-        out.append(f"PV since {int(row['pv_first_year'])}: {row['pv_kwp']:.1f} kWp installed" + (f", about {row['expansion_kwp']:.0f} kWp of roof still unused." if known(row["expansion_kwp"]) and row["expansion_kwp"] >= 1 else "."))
+        out.append(f"Solar panels since {int(row['pv_first_year'])}: {row['pv_kwp']:.1f} kWp installed" + (f", about {row['expansion_kwp']:.0f} kWp of roof still unused." if known(row["expansion_kwp"]) and row["expansion_kwp"] >= 1 else "."))
     elif row["covered"]:
-        out.append("Another building of the same complex already has PV. This roof may be covered by that system: ask before you offer.")
+        out.append("Another building of the same complex already has solar panels. This roof may be covered by that system: ask before you offer.")
     elif row.get("pv_on_parcel", False):
-        out.append(f"Another building on the same parcel already has PV{' (it lies in a neighbouring 100 m square)' if parcel_pv_elsewhere(row) else ''}, perhaps a barn or garage of the same owner. Buildings like this installed {parcel_rate(row['segment'])}: ask what the existing system covers.")
+        out.append(f"Another building on the same parcel already has solar panels{', in a neighbouring 100 m square' if parcel_pv_elsewhere(row) else ''}, perhaps a barn or garage of the same owner. Buildings like this installed {parcel_rate(row['segment'])}: ask what the existing system covers.")
     elif known(row["pv_in_hectare"]) and (int(row["pv_in_hectare"]) > 0 or not (known(row["pv_new_in_hectare"]) and int(row["pv_new_in_hectare"]) > 0)):
         # Older PV in the same 100 m square, or none at all (also none this year): "new ground".
-        out.append(f"{int(row['pv_in_hectare'])} PV installation{'s' if int(row['pv_in_hectare']) != 1 else ''} within the same 100 m square by the end of {c.meta['pv_new_year'] - 1}." if int(row["pv_in_hectare"]) > 0 else "No PV within the same 100 m square yet: new ground.")
+        out.append(f"{int(row['pv_in_hectare'])} solar installation{'s' if int(row['pv_in_hectare']) != 1 else ''} within the same 100 m square by the end of {c.meta['pv_new_year'] - 1}." if int(row["pv_in_hectare"]) > 0 else "No solar panels within the same 100 m square yet: new ground.")
     # A neighbour who has just installed: first PV systems of this year in the same 100 m square, registered so far.
     if row["stage"] == "no_pv" and known(row["pv_new_in_hectare"]) and int(row["pv_new_in_hectare"]) > 0:
         n, year = int(row["pv_new_in_hectare"]), c.meta["pv_new_year"]
-        out.append(f"{'A neighbour' if n == 1 else f'{n} neighbours'} in the same 100 m square installed PV in {year} (registered by {fmt_date(c.meta['pv_register_as_of'])}; "
-                   "more are still being reported): ask about their experience.")
+        out.append(f"{'A neighbour' if n == 1 else f'{n} neighbours'} in the same 100 m square installed solar panels in {year}: ask about their experience. "
+                   f"Registered by {fmt_date(c.meta['pv_register_as_of'])}, more are still being reported.")
     # Heating from the register, unless the heat pump point above already covers it.
     if not row["hp_recent"] and known(row["heating_group"]) and row["heating_group"] not in ("Other or unknown",):
         out.append(f"Heating according to the register: {str(row['heating_group']).lower()}" + (f", entered {int(row['heating_year'])}." if known(row["heating_year"]) else "."))
     # Context: the PV share of the municipality and the electricity price with its change.
     share = c.extras["pv_share_municipality"].get(row["municipality"])
     if share is not None:
-        out.append(f"{100 * share:.0f} % of the residential buildings in {row['municipality']} already have PV.")
+        out.append(f"{100 * share:.0f} % of the residential buildings in {row['municipality']} already have solar panels.")
     if known(row["tariff_rp_kwh"]):
         # price_change() adds the change against one and three years before, e.g. ": 5 % more than in 2025".
         out.append(f"Electricity costs {row['tariff_rp_kwh']:.1f} Rp/kWh here (household tariff {c.meta['tariff']['category']}, {c.meta['tariff']['year']})" + price_change(row, c.meta["tariff"]["year"]) + ".")
@@ -2412,7 +2417,7 @@ def reason_fact(theme: str, row: pd.Series) -> str:
     # Uptake in the municipality: the PV share computed in load().
     if theme == "Solar uptake in the municipality":
         share = CTX.extras["pv_share_municipality"].get(row["municipality"])
-        return f"{100 * share:.0f} % of the residential buildings in {row['municipality']} have PV" if share is not None else ""
+        return f"{100 * share:.0f} % of the residential buildings in {row['municipality']} have solar panels" if share is not None else ""
     if theme == "Heritage protection":
         return "heritage-protected building" if row["listed"] else "no protection recorded"
     # Themes of the neighbourhood (buildings, people, zoning) have no single fact.
@@ -2716,8 +2721,8 @@ def campaign_row(k: dict, compact: bool = False) -> dict:
     """A campaign as a row: name, channel, recipients and dates, a chip for its status and, once launched, how many were reached and won
     against the expected number. `compact` leaves bar and result out (the campaign list on the campaign page)."""
     s = campaign_stats(k)
-    # e.g. "01.12.2026 – 31.12.2026"; only the dates that are set.
-    period = " – ".join(fmt_date(k[x]) for x in ("start", "end") if k.get(x))
+    # e.g. "01.12.2026 to 31.12.2026" (no dash between words, plan section 4); only the dates that are set.
+    period = " to ".join(fmt_date(k[x]) for x in ("start", "end") if k.get(x))
     # Row: name; channel, recipients and period; status chip; once launched also the bar of reached recipients and won against
     # expected. fmt_n writes "1 recipient" for a single one.
     return {"id": k["id"], "title": k["name"], "sub": " · ".join([k["channel"]] + ([fmt_n(s["recipients"], "recipient")] if s["recipients"] else ["no recipients yet"]) + ([period] if period else [])),
@@ -2757,7 +2762,7 @@ def tile_areas() -> None:
     t = t[~t["small"]].sort_values("per_100", ascending=False).head(5)   # areas under area_ranges["too_small_below"] buildings (300) get no forecast (Model plan 12.11)
     # Bars relative to the highest rate shown (at least 0.01, so that nothing divides by 0).
     r = rows("h_areas", [{"id": a, "n": i + 1, "title": a, "sub": f"{fmt_n(x.buildings, 'building')} without PV · {x.share_pv:.0f} % already have PV", "bar": [x.per_100 / max(t["per_100"].max(), 0.01), f"{x.per_100:.1f} per 100"], "right": f"{fmt_count(x.expected)} expected"}
-                          for i, (a, x) in enumerate(zip(t.index, t.itertuples()))], empty="No area in this territory has the 300 buildings without PV a forecast needs.", dense=True)
+                          for i, (a, x) in enumerate(zip(t.index, t.itertuples()))], empty="No area in this territory has the 300 buildings without solar panels a forecast needs.", dense=True)
     # A click opens the area on the Areas page.
     if r.pick is not None:
         go("areas", a_area=r.pick)
@@ -2822,7 +2827,7 @@ def tile_market() -> None:
     """Tile "Installations per year": first installations in the territory per year, the ten years up to the latest complete year
     of the PV register. The subtitle names the territory, the whole canton included."""
     section("Installations per year", f"{installation_years()} · {esc(CTX.territory_name)}",
-            about=f"First PV systems per year. {CTX.complete_year + 1} is left out: systems are reported late.")
+            about=f"First solar systems per year. {CTX.complete_year + 1} is left out, because systems are reported late.")
     # One bar per year.
     bars_with_labels(installations_per_year(CTX.territory), "year", "installations")
 
@@ -2887,7 +2892,7 @@ def tile_strong_areas() -> None:
 
 def tile_share_areas() -> None:
     """Tile "Solar share by area": the eight areas with the highest share of residential buildings with PV."""
-    section("Solar share by area", "share with PV")
+    section("Solar share by area", "% of residential buildings")
     t_ = area_table()
     # Only areas with at least 300 buildings without PV if there are at least five of them; otherwise all areas (e.g. in a small territory).
     t_ = t_[t_["buildings"] >= (300 if (t_["buildings"] >= 300).sum() >= 5 else 0)].sort_values("share_pv", ascending=False).head(8)
@@ -2937,7 +2942,7 @@ def tile_expected_areas() -> None:
     t = area_table()
     t = t[~t["small"]]   # areas under area_ranges["too_small_below"] buildings (300) get no forecast (Model plan 12.11)
     if len(t) == 0:
-        st.html("<div class='sf-note'>No area in this territory has the 300 buildings without PV a forecast needs.</div>")
+        st.html("<div class='sf-note'>No area in this territory has the 300 buildings without solar panels a forecast needs.</div>")
         return
     # The eight highest expected numbers, rounded to whole installations.
     hbars(t["expected"].sort_values(ascending=False).head(8).round(0).rename("installations").rename_axis("area").reset_index(), "area", "installations", CTX.theme, height=250)
@@ -3020,9 +3025,10 @@ def home(sales: bool) -> None:
         stall = int(setting("stall_days", 14))
         kpis([("Appointments today", str(len(now)), f"next: {now[0]['time'] or 'all day'} · {esc(now[0]['title'] or now[0]['kind'])}" if now else "nothing planned"),
               ("Alerts", str(len(open_alerts)), alert_note, "alert" if open_alerts else "",
-               f"Overdue activities, open deals without a next step (a new deal: no first contact planned), and open deals more than {stall} days in one stage (change the days under Customise)."),
+               f"<p><b>Counted.</b> Overdue activities, open deals without a next step, and open deals more than {stall} days in one stage.</p>"
+               "<p><b>New deals.</b> Without a next step means no first contact planned.</p><p><b>Days.</b> Change them under Customise.</p>"),
               ("Deals in progress", str(len(working)), f"{sum(deal_kwp(e) for e in working):.0f} kWp", "",
-               "Deals from Contacted to Negotiation. New deals are not counted here; Pipeline counts them as open."),
+               "Deals from Contacted to Negotiation. New deals are not counted here. Pipeline counts them as open."),
               (f"Won in {t_[:4]}", str(len(won)), f"{sum(deal_kwp(e) for e in won):.0f} kWp", "good")])
     else:
         # Marketing figures: buildings without PV, expected first installations (class adoption rates), running campaigns, and the share of the
@@ -3164,28 +3170,29 @@ def page_leads() -> None:
         if with_pv:
             # The same control ranks buildings with PV by unused roof capacity within their building type (room_ranks()).
             f1.segmented_control("Room to expand", list(STRENGTHS), key=sticky("l_strength", LEAD_DEFAULTS["l_strength"]), required=True,
-                                 help=f"Buildings with solar panels and at least {ROOM_MIN} kWp of unused roof, ranked by unused roof capacity within their "
-                                      "building type (houses with 1 or 2 dwellings, larger buildings). “Top 1%” is the 1 in 100 with the most room. "
-                                      "“Top 10%” includes the Top 1% and Top 5%.\n\nThe model forecasts first installations only, so this list has no likelihood.")
+                                 help=f"**Ranking.** Buildings with solar panels and at least {ROOM_MIN} kWp of unused roof, ranked by unused roof capacity "
+                                      "within their building type: houses with 1 or 2 dwellings, or larger buildings.\n\n"
+                                      "**Top 1%.** The 1 in 100 with the most room. “Top 10%” includes the Top 1% and Top 5%.\n\n"
+                                      "**No likelihood.** The model forecasts first installations only, so this list has none.")
         else:
             # The line in front of CLASS_HELP: why the control is greyed out, else that the filter is cumulative while a badge shows one
             # class. One line, so that at desktop width the tooltip still shows without scrolling (on a phone it scrolls; see CLASS_HELP).
-            first = ("**Not used now:** Status is “In pipeline” or a pipeline stage, so every building in the pipeline is shown.\n\n" if by_stage
-                     else "Filter: “Top 10%” includes the Top 1% and Top 5%. A lead's badge shows the highest class it reaches.\n\n")
+            first = ("**Not used now.** Status is “In pipeline” or a stage, so every building in the pipeline shows.\n\n" if by_stage
+                     else "**Filter.** “Top 10%” includes the Top 1% and Top 5%. A lead's badge shows the highest class it reaches.\n\n")
             f1.segmented_control("Lead strength", list(STRENGTHS), key=sticky("l_strength", LEAD_DEFAULTS["l_strength"]), required=True, disabled=by_stage, help=class_help(first))
         # In "Best leads for PV expansion" the controls that concern buildings without PV are greyed out, and their help starts with this line.
-        no_pv_only = "Only for buildings without PV. " if with_pv else ""
+        no_pv_only = "**Not used now.** Only for buildings without solar panels.\n\n" if with_pv else ""
         # Rank within the territory or the canton: a workspace setting, which the shell reads to set CTX.scope; it holds for both lists.
         # Without a territory the same control stands greyed out on "Canton", so the place and the choice stay the same; it has its own key
         # and no callback, so it never writes the setting.
         if c.has_territory:
             f2.segmented_control("Compared with", ["My territory", "Canton"], default=setting("scope", "My territory"), key="l_scope", on_change=keep, args=("scope", "l_scope"), required=True,
-                                 help="My territory: the best of the buildings you can work on. Canton: the best of all buildings in the canton. A city then has few strong leads.")
+                                 help="**My territory.** The best of the buildings you can work on.\n\n**Canton.** The best of all buildings in the canton. A city then has few strong leads.")
         else:
             f2.segmented_control("Compared with", ["My territory", "Canton"], default="Canton", key="l_scope_off", disabled=True, help="Choose a territory in the sidebar to rank within it.")
         # Building type and status; the status box is greyed out in "Best leads for PV expansion".
         f3.multiselect("Building type", TYPES, key=sticky("l_type", []), placeholder="All")
-        f4.selectbox("Status", LEAD_STATUS, key=sticky("l_status", "Any"), disabled=with_pv, help=no_pv_only + "Untouched: not in your pipeline yet. In pipeline or a stage: every building there, whatever its lead strength and also if heritage-protected. The other filters still apply.")
+        f4.selectbox("Status", LEAD_STATUS, key=sticky("l_status", "Any"), disabled=with_pv, help=no_pv_only + "**Untouched.** Not in your pipeline yet.\n\n**In pipeline or a stage.** Every building there, whatever its lead strength and also if heritage-protected. The other filters still apply.")
         # More: period, heating, roof, the three signals, "PV on the same plot" and the two switches of the whole app. The label counts the
         # settings that differ from their defaults; the key keeps the popover open while that label changes.
         with g5.popover(more_label(MORE_DEFAULTS), icon=":material/tune:", width="stretch", key="l_more"):
@@ -3207,9 +3214,9 @@ def page_leads() -> None:
         # deleted again; the list then returns to the default view. A saved view reopens the list of buildings without PV with its filters, so
         # it cannot be saved from "Best leads for PV expansion" (it would come back as a different list); the button is greyed out and says why.
         with g6.popover("Save", icon=":material/bookmark:", width="stretch", disabled=with_pv,
-                        help="Only for buildings without PV: a saved view always reopens the list of buildings without PV, not this one." if with_pv else None):
+                        help="Only for buildings without solar panels. A saved view always reopens that list, not this one." if with_pv else None):
             # A new name that is not one of the built-in views (nor their label with the year); the filters are read from their widget keys.
-            name = st.text_input("Save these filters as a view", placeholder="e.g. Oil-heated houses in Uster")
+            name = st.text_input("Save these filters as a view", placeholder="Oil-heated houses in Uster")
             taken = name.strip() in VIEWS or name.strip() in {view_label(v) for v in VIEWS}
             # Save: store the current filters under the name and make it the chosen view. The name goes into the sticky store and the widget
             # key is dropped, so that the pills take it from there on the next run.
@@ -3226,7 +3233,7 @@ def page_leads() -> None:
                 preset_view(DEFAULT_VIEW)
                 st.rerun()
         # Order, layout, columns and rows per page; columns and rows per page are workspace settings (keep).
-        g1.selectbox("Order by", ORDERS, key=sticky("l_order", ORDERS[0]), disabled=with_pv, help=(no_pv_only + "The list shows the most room first.\n\n" if with_pv else "") + ORDER_HELP)
+        g1.selectbox("Order by", ORDERS, key=sticky("l_order", ORDERS[0]), disabled=with_pv, help=("**Not used now.** This list shows the most room first.\n\n" if with_pv else "") + ORDER_HELP)
         mode = g2.segmented_control("Show as", ["Split", "List", "Map"], key=sticky("l_mode", "Split"), required=True)
         with g3.popover("Columns", icon=":material/view_column:", width="stretch"):
             st.pills("Shown in each row", LEAD_COLUMNS, selection_mode="multi", default=setting("lead_cols", LEAD_COLUMNS), key="l_cols", on_change=keep, args=("lead_cols", "l_cols"))
@@ -3341,7 +3348,7 @@ def page_leads() -> None:
         square chooses it. The building in the quick view is marked. Returns the chosen square in hotspot mode, else None."""
         m1, m2 = st.columns([1.3, 1], vertical_alignment="bottom")
         style = m1.segmented_control("Map", ["Dots", "Hotspots"], key=sticky("l_dots", "Dots"), required=True,
-                                     help="**Dots:** the buildings of this page in colour, further matches in grey.\n\n**Hotspots:** 100 m squares with many matching buildings. A click on a square lists its buildings.")
+                                     help="**Dots.** The buildings of this page in colour, further matches in grey.\n\n**Hotspots.** 100 m squares with many matching buildings. A click on a square lists its buildings.")
         mark = selected_layer(current())
         if style == "Hotspots":
             # The minimum per square appears only here.
@@ -3448,7 +3455,7 @@ def trip(row: pd.Series) -> None:
     # Controls: radius (straight line), minimum lead strength, untouched only.
     f1, f2, f3 = st.columns([2.2, 2.6, 1.2], vertical_alignment="bottom")
     radius = f1.segmented_control("Within", RADII, format_func=lambda r: f"{r} km", key=sticky("t_radius", 2), required=True)
-    strength = f2.segmented_control("Lead strength, at least", list(STRENGTHS), key=sticky("t_strength", "Top 5%"), required=True, help=class_help())
+    strength = f2.segmented_control("Lead strength, at least", list(STRENGTHS), key=sticky("t_strength", "Top 5%"), required=True, help=class_help("**At least.** “Top 10%” includes the Top 1% and Top 5%.\n\n"))
     untouched = f3.toggle("Untouched only", key=sticky("t_free", False), help="Leave out buildings that are already in your pipeline.")
     # Leads of the ranked pool within the radius and of at least the chosen strength, the nearest first.
     # The ranked pool without this building; km: the straight-line distance of each to this building.
@@ -3578,7 +3585,7 @@ def calculation(row: pd.Series, title: str) -> None:
     c1, c2, c3 = st.columns(3)
     # Size between 1 kWp and the room on the roof; a change can move cost and subsidy (size_changed).
     size = c1.number_input("System size (kWp)", min_value=1.0, max_value=float(max(1.0, round(room, 1))), step=1.0, key=sticky(f"size_{egid}", start), on_change=size_changed,
-                           help=f"Default: the median first installation on buildings of this type in {c.meta['typical_kwp_year']} ({typical} kWp, register), at most what the roof carries ({room:.0f} kWp).")
+                           help=f"**Default.** {typical} kWp, the median first installation on buildings of this type in {c.meta['typical_kwp_year']}, from the PV register.\n\n**Limit.** At most what the roof carries, {room:.0f} kWp.")
     # Default self-consumption: 35 % for 1–2 dwellings, 47 % otherwise (SOURCES["own"]).
     own = c1.slider("Self-consumption (%)", 0, 100, key=sticky(f"own_{egid}", 35 if small else 47), help=SOURCES["own"])
     # The building's tariff, else 25 Rp/kWh as an assumption (the help says which).
@@ -3617,10 +3624,11 @@ def calculation(row: pd.Series, title: str) -> None:
            ("Saving per year", f"CHF {fmt_int(production * (own / 100 * price + (1 - own / 100) * feed_in) / 100 - running)}", "after running cost")])
     # Where the defaults and the two rates behind production and saving come from, in the (i) box of the heading.
     with heading:
-        section(title, about=f"<p>Roof yield and tariff are facts of this building; every other default names its source in the help of its field. Price study for "
-                             f"{size:.0f} kWp: CHF {fmt_int(study(size))} per kWp incl. VAT.</p><p>Production: {fmt_int(per_kwp)} kWh per kWp a year "
-                             f"{'on this roof' if own_yield else '(median of the canton: no yield data for this roof)'}. Running cost: {a['operating_share']:.0f} % of the investment a year.</p>"
-                             "<p>A conversation aid for the owner, not part of the ranking.</p>")
+        section(title, about=f"<p><b>Defaults.</b> Roof yield and tariff are facts of this building. Every other default names its source in the help of its field.</p>"
+                             f"<p><b>Price.</b> The price study gives CHF {fmt_int(study(size))} per kWp for {size:.0f} kWp, VAT included.</p>"
+                             f"<p><b>Production.</b> {fmt_int(per_kwp)} kWh per kWp a year {'on this roof' if own_yield else 'as the median of the canton, because this roof has no yield data'}. "
+                             f"Running cost: {a['operating_share']:.0f} % of the investment a year.</p>"
+                             "<p><b>Use.</b> A conversation aid for the owner, not part of the ranking.</p>")
 
 
 def page_building() -> None:
@@ -3630,7 +3638,8 @@ def page_building() -> None:
     egid = st.session_state.get("egid")
     # Without an open building the page points to the lead list.
     if egid not in c.df.index:
-        head("Building", "Open a building from a list, a map or the search.")
+        head("Building")
+        st.info("Open a building from a list, a map or the search.")
         st.page_link(PAGES["leads"], label="Go to Leads", icon=":material/format_list_bulleted:")
         return
     # Opened from further down another page: scroll the main area to the top (a small script in the parent page).
@@ -3678,8 +3687,9 @@ def page_building() -> None:
                 with st.container(border=True):
                     # The same title for every building: a new build left out of the ranking has reasons too, but no rank.
                     section("What the model weighs at this building",
-                            about=f"▲ lifts the likelihood, ▼ lowers it, each compared with {c.meta.get('reasons_compared_with') or 300} random buildings of the canton. "
-                                  "The reasons describe the model, not the owner. Themes overlap: hints for the conversation, not causes.")
+                            about=f"<p><b>Arrows.</b> ▲ lifts the likelihood, ▼ lowers it, each compared with {c.meta.get('reasons_compared_with') or 300} random buildings of the canton.</p>"
+                                  "<p><b>Model, not owner.</b> The reasons describe the model, not the owner.</p>"
+                                  "<p><b>Hints.</b> Themes overlap. They are hints for the conversation, not causes.</p>")
                     st.html(why)
             with st.container(border=True):
                 if has_pv:
@@ -3715,16 +3725,18 @@ def page_building() -> None:
                     # differs: the building's own rate rounds to another value than its bar.
                     differs = split and f"{100 * row['rate']:.1f}" != f"{bar:.1f}"
                     section("Where the model ranks it",
-                            about=f"<p>Bars: all buildings of a class, new builds (built in the last {c.meta.get('new_build_years', NEW_BUILD_YEARS)} years) included"
-                                  + (f"; “Adoption rate of buildings like it” counts {'new builds only' if row['new_build'] else 'the class without them'}, hence {100 * row['rate']:.1f} there and {bar:.1f} in the bar. " if differs else ". ")
-                                  + "Blue: the class of this building.</p><p>The model ranks; it does not say that a contact causes an installation.</p>")
+                            about=f"<p><b>Bars.</b> All buildings of a class, new builds included. Blue: the class of this building.</p>"
+                                  + (f"<p><b>Why the bar differs.</b> “Adoption rate of buildings like it” counts {'new builds only' if row['new_build'] else 'the class without new builds'}. "
+                                     f"New builds are those built in the last {c.meta.get('new_build_years', NEW_BUILD_YEARS)} years. Hence {100 * row['rate']:.1f} there and {bar:.1f} in the bar.</p>" if differs else "")
+                                  + "<p><b>No cause.</b> The model ranks. It does not say that a contact causes an installation.</p>")
                     # Three facts: rank in the reference, adoption rate of buildings like it with the type average, the class behind the rate.
                     facts([(f"Rank in {where}", fmt_int(row["rank"]), f"of {fmt_int(row['size'])} · {seg}"),
                            ("Adoption rate of buildings like it", f"{100 * row['rate']:.1f} in 100", f"{basis} · type average {100 * seg_rate:.1f}",
-                            f"<p>Of 100 buildings like it at the start of {year}, how many got a first PV system that year, from any installer.</p>"
-                            "<p>Type average: all buildings of this type, each class weighted by its size.</p>"),
+                            f"<p><b>Rate.</b> Of 100 buildings like it at the start of {year}, how many got a first solar system that year, from any installer.</p>"
+                            "<p><b>Type average.</b> All buildings of this type, each class weighted by its size.</p>"),
                            ("Class for the adoption rate", str(cls) if cls != "Other" else "Below top 20%", "",
-                            f"Adoption rates are measured for classes formed among all buildings of a type in the canton, new builds included. This building's rate counts {group}.")])
+                            f"<p><b>Classes.</b> Adoption rates are measured for classes formed among all buildings of a type in the canton, new builds included.</p>"
+                            f"<p><b>This building.</b> Its rate counts {group}.</p>")])
                     # Bars: the adoption rate of every class of this building type; the building's class in blue.
                     data = pd.DataFrame({"class": CLASSES, "per_100": [100 * level * c.extras["rates"][(seg, k, year, None)] for k in CLASSES], "this": [k == cls for k in CLASSES]})
                     # Class on x in the order of CLASSES, rate on y; the building's class blue (condition on `this`), the others grey; values above.
@@ -3766,13 +3778,13 @@ def page_building() -> None:
                 # Each part is a list of zero or one note, and the parts are joined with +. nb_year (assigned with := inside) is the construction
                 # year of the newest buildings in the data file.
                 notes = (["Shared roof: only the part above this building's footprint is counted, so the roof figures are about a seventh lower than for a building with a roof of its own."] if row["roof_shared"] and known(row["roof_area_m2"]) else []) + \
-                        ([f"The PV register links a system from {int(row['pv_first_year'])} to this building, which was built in {int(row['year_built'])}: the system may have stood on a building this one replaced."]
+                        ([f"The PV register links solar panels from {int(row['pv_first_year'])} to this building, which was built in {int(row['year_built'])}: the system may have stood on a building this one replaced."]
                          if row["stage"] == "has_pv" and known(row["pv_first_year"]) and known(row["year_built"]) and not row["year_estimated"] and int(row["pv_first_year"]) < int(row["year_built"]) else []) + \
                         ([f"Check on site: the roof data cover {float(row['roof_to_footprint']):.1f} times the footprint and probably include neighbouring roofs."] if row["doubtful_roof"] else []) + \
                         ([f"Built in {nb_year}: the solar roof cadastre has no roof data for it yet. Its grid operator, tariff and area are taken from the nearest building in {row['municipality']}, because the data behind this app do not link buildings this new to them."]
                          if known(row["year_built"]) and int(row["year_built"]) == (nb_year := c.meta["new_build_facts"]["year_built"]) else []) + \
-                        (["Another building of the same complex already has PV; larger buildings in that situation hardly ever add their own installation."] if row["covered"] else
-                         ([f"Another building on the same parcel already has PV (register of electricity production plants{', in a neighbouring 100 m square' if parcel_pv_elsewhere(row) else ''}). Buildings like this installed {parcel_rate(row['segment'])}; the model does not know this."]
+                        (["Another building of the same complex already has solar panels. Larger buildings in that situation hardly ever add their own installation."] if row["covered"] else
+                         ([f"The register of electricity production plants shows solar panels on another building of the same parcel{', in a neighbouring 100 m square' if parcel_pv_elsewhere(row) else ''}. Buildings like this installed {parcel_rate(row['segment'])}. The model does not know this."]
                           if row.get("pv_on_parcel", False) and row["stage"] == "no_pv" else []))
                 if notes:
                     st.html("<div class='sf-note' style='margin-top:8px'>" + "<br>".join(notes) + "</div>")
@@ -3787,7 +3799,7 @@ def page_building() -> None:
                 # that appeared only for "Lost" would need a second save. Saving logs a stage change.
                 with st.form(f"deal_{egid}", border=False):
                     # The help lists every stage with its meaning.
-                    stage = st.selectbox("Stage", STAGES, index=STAGES.index(d["stage"]), help="; ".join(f"{k}: {v}" for k, v in STAGE_NOTES.items()))
+                    stage = st.selectbox("Stage", STAGES, index=STAGES.index(d["stage"]), help="\n".join(f"- **{k}:** {v}" for k, v in STAGE_NOTES.items()))
                     c1, c2 = st.columns(2)
                     owner = c1.text_input("Owner", d.get("owner", ""), placeholder="Who works this deal")
                     kwp = c2.number_input("Size (kWp)", min_value=0.0, value=float(d["kwp"]) if d.get("kwp") is not None else default_size(row), step=1.0)
@@ -3903,7 +3915,7 @@ def page_customer() -> None:
         activity_dialog(customer=cid, kind="Meeting")
     # Deleting a customer unlinks it from its deals; buildings, deals and activities stay.
     with a4.popover("Delete", icon=":material/delete:", width="stretch"):
-        st.write("The customer is removed; buildings, deals and activities stay.")
+        st.write("The customer is removed. Buildings, deals and activities stay.")
         if st.button("Delete this customer", type="primary"):
             for d in w["deals"].values():
                 if d.get("customer") == cid:
@@ -3954,8 +3966,9 @@ def page_pipeline() -> None:
     # Dragging is the one action a card does not show, so the board names it (the list has no cards); how to read a card and what
     # the stages mean are in the (i) box. sticky() is called here already so that the choice of "Show as" is known before its control.
     board = st.session_state[sticky("p_mode", "Board")] == "Board"
-    head("Pipeline", "Drag a card to change its stage." if board else "",
-         about=f"<p>On each card: size, days in this stage and, right, the next step. Red: overdue. Amber: no next step, or more than {stall} days in one stage.</p>" + about_stages())
+    head("Pipeline",
+         about=("<p><b>Stage.</b> Drag a card to change its stage.</p>" if board else "") + f"<p><b>Cards.</b> Each card shows size, days in this stage and, on the right, the next step.</p>"
+               f"<p><b>Colours.</b> Red: overdue. Amber: no next step, or more than {stall} days in one stage.</p>" + about_stages())
     deals = my_deals()
     # Filter by owner; deals without an owner count as "Unassigned".
     owners = sorted({d.get("owner") or "Unassigned" for d in deals.values()})
@@ -3974,7 +3987,7 @@ def page_pipeline() -> None:
           ("Won", str(len(by_stage["Won"])), f"{100 * len(by_stage['Won']) / closed:.0f} % of closed deals" if closed else "no closed deal yet", "good"), ("Without next step", str(sum(next_activity(e) is None for e in working)), "", "warn" if any(next_activity(e) is None for e in working) else "")])
     # No deal to show: only a hint where deals come from.
     if not deals:
-        st.info("No deal yet. Add a building to the pipeline from Leads or a building page; the demo workspace (sidebar) fills an example.")
+        st.info("No deal yet. Add a building to the pipeline from Leads or from a building page, or load the demo data in the sidebar.")
         return
 
     def card(e: int) -> dict:
@@ -4229,7 +4242,7 @@ def page_areas() -> None:
     """Page "Areas": the areas of the territory ranked for campaigns, as a map or an opportunity matrix, with the profile of one area,
     a ranked list and an export."""
     c = CTX
-    head("Areas", about="Unit: municipality; in Zurich and Winterthur the city district.")
+    head("Areas", about="<p><b>Unit.</b> The municipality. In Zurich and Winterthur, the city district.</p>")
     # `full`: all areas of the territory (decision E-058, D-8: no size filter any more, areas under 300 buildings stay grey at the end);
     # `t`: the same areas in the chosen order.
     full = area_table()
@@ -4319,8 +4332,8 @@ def page_areas() -> None:
         forecast_areas = full[~full["small"]]
         base = 100 * float(forecast_areas["expected"].sum()) / float(forecast_areas["buildings"].sum()) if len(forecast_areas) else None
         # The (i) box of that fact: which count it is, and why Leads and Audiences can show another "per 100" (decision E-046).
-        about_per_100 = ("<p>The area estimate per 100 buildings without PV. The territory's figure is the same, over its areas with a forecast.</p>"
-                         "<p>Leads and Audiences add up the adoption rates of the buildings' classes instead, so their “per 100” can differ.</p>")
+        about_per_100 = ("<p><b>Area estimate.</b> Per 100 buildings without solar panels. The territory's figure is the same, over its areas with a forecast.</p>"
+                         "<p><b>Other pages.</b> Leads and Audiences add up the adoption rates of the buildings' classes instead, so their “per 100” can differ.</p>")
         section(str(chosen), "area profile")
         # Planned residential buildings come from the building register of today; they are not part of the model. Where the range of the
         # expected number comes from is in its (i) box (about_area).
@@ -4346,7 +4359,7 @@ def page_areas() -> None:
             # The composition of the area against the territory.
             compare_bars(composition(part, c.pool), (str(chosen), "Territory"), c.theme, 330)
         with st.expander("Installations per year"):
-            st.caption(f"{installation_years()}; {CTX.complete_year + 1} is still being reported.")
+            st.caption(f"{installation_years()} · {CTX.complete_year + 1} still being reported")
             bars_with_labels(installations_per_year(c.territory[c.territory["area"] == chosen]), "year", "installations", 180)
         # Median electricity price of the area's buildings and its change; party shares of the area's municipality (for a city district, the city).
         with st.expander("Electricity price and voting here"):
@@ -4488,8 +4501,9 @@ def page_audiences() -> None:
     campaign, Export and Delete."""
     c, w = CTX, ws()
     pool, own = c.pool, w["audiences"]
-    head("Audiences", about="An audience is a group of buildings without PV that share attributes, e.g. oil-heated houses built "
-                            "1946–1980. Save it to use it as the target of one or more campaigns. Its figures count the buildings of your territory.")
+    head("Audiences", about="<p><b>Audience.</b> A group of buildings without solar panels that share attributes, for example oil-heated houses "
+                            "built 1946–1980.</p><p><b>Campaigns.</b> Save it to use it as the target of one or more campaigns.</p>"
+                            "<p><b>Figures.</b> They count the buildings of your territory.</p>")
     # An audience chosen in the last run (open_audience): its filters go into the sticky store before any widget is drawn.
     pending = st.session_state.pop("s_pending", None)
     if pending:
@@ -4527,7 +4541,7 @@ def page_audiences() -> None:
         with st.container(border=True):
             # First row: the name, whether it is saved, and the two switches of the whole app (the pool already follows them).
             n1, n2, n3 = st.columns([2.6, 1, 0.8], vertical_alignment="bottom")
-            name = n1.text_input("Name", key=sticky("s_name", ""), placeholder="e.g. Oil-heated houses 1946–1980").strip()
+            name = n1.text_input("Name", key=sticky("s_name", ""), placeholder="Oil-heated houses 1946–1980").strip()
             switches_popover(n3)
             # Filters, named as on Leads and with the same help texts (D-8): the attributes, then lead strength and roof potential, then the
             # two signals. Three multiselects per row at most: in this column four left about 120 px each, and a chosen "Since 2001"
@@ -4537,7 +4551,7 @@ def page_audiences() -> None:
             f2.multiselect("Built", BUILT[1:], key=sticky("s_built", []), placeholder="Any")
             f3.multiselect("Heating (register)", c.meta["heating_groups"], key=sticky("s_heat", []), placeholder="All")
             f4, f5 = st.columns([1.7, 1], vertical_alignment="bottom")
-            f4.segmented_control("Lead strength", list(STRENGTHS), key=sticky("s_strength", "All"), required=True, help=class_help("Filter: “Top 10%” includes the Top 1% and Top 5%.\n\n", AUDIENCE_END))
+            f4.segmented_control("Lead strength", list(STRENGTHS), key=sticky("s_strength", "All"), required=True, help=class_help("**Filter.** “Top 10%” includes the Top 1% and Top 5%.\n\n", AUDIENCE_END))
             f5.number_input("Roof potential at least (kWp)", min_value=0, max_value=500, step=5, key=sticky("s_roof", 0))
             f6, f7 = st.columns(2)
             f6.toggle("Heat pump added recently", key=sticky("s_recent", False), help=recent_help())
@@ -4663,8 +4677,8 @@ def page_campaigns() -> None:
     (before launch) or what became of the recipients (after launch)."""
     c, w = CTX, ws()
     ks = w["campaigns"]
-    head("Campaigns", about="Plan what a budget buys, launch it to freeze the recipients, then follow what became of them. "
-                            "Buildings you add by hand from the lead list stay in the campaign even if a filter would leave them out.")
+    head("Campaigns", about="<p><b>Steps.</b> Plan what a budget buys, launch it to freeze the recipients, then follow what became of them.</p>"
+                            "<p><b>Added by hand.</b> Buildings you add from the lead list stay in the campaign, even if a filter would leave them out.</p>")
     # A campaign started from another page (Areas, Audiences) arrives in `k_new` with its target already set.
     fresh = st.session_state.pop("k_new", None)
     left, right = st.columns([1, 2.3], gap="medium")
@@ -4713,7 +4727,7 @@ def page_campaigns() -> None:
             e8, e9, e10, e11 = st.columns([1.2, 2.2, 1.3, 1.1], vertical_alignment="bottom")
             # Share of the control group and target; then areas or audience, depending on the target.
             fields["control"] = e10.number_input("Control group (%)", min_value=0, max_value=50, value=int(k.get("control", 10)), step=5, key=f"k_ctrl_{kid}", disabled=launched,
-                                                 help="A random part of the chosen buildings that is held back and not contacted. Afterwards it shows what the campaign added: the model alone cannot tell.")
+                                                 help="**Control group.** A random part of the chosen buildings, held back and not contacted.\n\n**Why.** Afterwards it shows what the campaign added. The model alone cannot tell.")
             targets = ["Whole territory", "Areas", "Audience"]
             fields["target"] = e8.selectbox("Target", targets, index=targets.index(k["target"]), key=f"k_target_{kid}", disabled=launched)
             if fields["target"] == "Areas":
@@ -4743,8 +4757,8 @@ def page_campaigns() -> None:
             kpis([("Recipients", fmt_int(s["recipients"]), f"launched {fmt_date(k.get('launched', ''))}"), ("Reached", fmt_int(s["contacted"]), f"{100 * s['contacted'] / max(1, s['recipients']):.0f} % of recipients", "", ABOUT_REACHED),
                   ("Won", str(s["won"]), f"{s['qualified']} qualified or further"),
                   ("Expected first installations", fmt_count(s["expected"]), "12 months, with or without it", "model",
-                   "Recipients likely to get a first PV system in the next 12 months even without the campaign: the adoption rates of their classes at launch, "
-                   "added up. The baseline for what the campaign added.")])
+                   "<p><b>Count.</b> Recipients likely to get a first solar system in the next 12 months, even without the campaign. The number adds up "
+                   "the adoption rates of their classes at launch.</p><p><b>Baseline.</b> What the campaign added is measured against it.</p>")])
             with st.container(border=True):
                 section("What became of the recipients", "read from your pipeline")
                 top = max(s["recipients"], 1)
@@ -4755,7 +4769,8 @@ def page_campaigns() -> None:
             # The contacted recipients against the control group: the difference is what the campaign added.
             if k.get("control_group"):
                 with st.container(border=True):
-                    section("Did the campaign add anything?")
+                    section("Did the campaign add anything?", about="<p><b>Difference.</b> The gap between the two groups is what the campaign added.</p>"
+                                                                     "<p><b>Chance.</b> Small groups vary by chance, so a small gap can mean nothing.</p>")
 
                     def group(egids: list) -> dict:
                         """Size of a group of buildings, how many of them are in the pipeline beyond "New", and how many were won."""
@@ -4773,7 +4788,6 @@ def page_campaigns() -> None:
                     st.html("<table class='sf-table'><tr><th></th><th>Buildings</th><th>In the pipeline</th><th>Won</th></tr>" +
                             "".join(f"<tr><td>{name_}</td><td>{fmt_int(g_['n'])}</td><td>{share(g_['pipeline'], g_['n'])}</td><td>{share(g_['won'], g_['n'])}</td></tr>"
                                     for name_, g_ in (("Contacted", one), ("Control group, not contacted", two))) + "</table>")
-                    st.html("<div class='sf-note'>The difference is what the campaign added; small groups vary by chance.</div>")
             # Export the recipients with their stage, or reopen the planning (drops the frozen recipients and the control group).
             b1, b2, b3 = st.columns(3)
             b1.download_button("Export recipients (CSV)", pd.DataFrame({"egid": got_["egid"].to_numpy(), "building": got_["label"].to_numpy(), "municipality": got_["municipality"].to_numpy(), "area": got_["area"].to_numpy(), "stage": [stage_of(e) or "" for e in got_["egid"]]}).pipe(csv_bytes),
@@ -4789,7 +4803,7 @@ def page_campaigns() -> None:
             # An empty target: its buildings are all heritage-protected, or its areas (saved earlier) lie outside the current territory.
             # The message says which, instead of blaming the budget (ninth app test).
             st.warning("No building of this target can be addressed. " + ("All of its buildings are heritage-protected, and the app leaves them out unless you include them."
-                                                                          if protected_left_out(k) else "It has no building without PV in your current territory."))
+                                                                          if protected_left_out(k) else "It has no building without solar panels in your current territory."))
         # Before launch: what the budget buys.
         else:
             # What the budget buys from the pool; None if it buys not one contact.
@@ -4807,7 +4821,8 @@ def page_campaigns() -> None:
                        + (f" · plus {len(extra)} added by hand" if extra else "")),
                       ("Expected first installations", fmt_count(e), f"12 months · {fmt_count(s['low'], e)}–{fmt_count(s['high'], e)}" + (f" · plus {fmt_count(by_hand)} from those added by hand" if extra else ""), "model", about_expected()),
                       ("Cost per likely installer", f"CHF {fmt_int(s['spent'] / e)}" if e > 0 else "–", f"random pick: CHF {fmt_int(s['spent'] / s['random'])}" if s["random"] > 0 else "", "model",
-                       "Campaign cost ÷ expected first installations among the contacts. These owners are likely to install anyway, with you or a competitor: reached, not won."),
+                       "<p><b>Formula.</b> Campaign cost ÷ expected first installations among the contacts.</p>"
+                       "<p><b>Reached, not won.</b> These owners are likely to install anyway, with you or a competitor.</p>"),
                       kpi_random(e, s["reach"])])
                 g1, g2 = st.columns([1.3, 1], gap="medium")
                 with g1, st.container(border=True):
@@ -4838,10 +4853,9 @@ def page_campaigns() -> None:
                     # One table row per scenario; rows without a random pick to compare with are left out. The first number is what the
                     # contacts cost (contacts × cost per contact), not the budget: a budget larger than the pool spends less, so the column
                     # is headed "Cost" (eighth app test: three budgets in a small municipality all read 768).
-                    st.html("<table class='sf-table'><tr><th></th><th>Cost (CHF)</th><th>Contacts</th><th>Expected first installations</th><th>CHF per likely installer</th><th>Against a random pick</th></tr>" +
+                    st.html("<table class='sf-table'><tr><th></th><th>Cost (CHF)</th><th>Contacts</th><th>Expected first installations</th><th>CHF per likely installer" + info("CHF per likely installer", "<p><b>Rising cost.</b> Each further franc buys a little less, because the best-ranked buildings come first.</p>") + "</th><th>Against a random pick</th></tr>" +
                             "".join(f"<tr><td>{name_}</td><td>{fmt_int(o_['spent'])}</td><td>{fmt_int(o_['reach'])}</td><td>{fmt_count(o_['expected'])}</td><td>{fmt_int(o_['spent'] / o_['expected']) if o_['expected'] > 0 else '–'}</td>"
                                     f"<td>{o_['expected'] / o_['random']:.1f}×</td></tr>" for name_, o_ in options_ if o_ is not None and o_["random"] > 0) + "</table>")
-                    st.html("<div class='sf-note'>Each further franc buys a little less: the best-ranked come first.</div>")
                 # Break-even: deals needed = campaign cost ÷ value of one won deal (kept with the campaign), compared with the contacts, the likely
                 # installers and a random pick.
                 with st.expander("Does it pay off?"):
@@ -4851,7 +4865,7 @@ def page_campaigns() -> None:
                         save()
 
                     worth = st.number_input("Value of one won deal (CHF)", min_value=0, value=int(k.get("deal_value") or 0), step=500, key=f"k_value_{kid}", on_change=value_changed,
-                                            help="Your figure: what one signed contract is worth to you after your own costs. It is kept with the campaign; the data file knows nothing about it.")
+                                            help="**Your figure.** What one signed contract is worth to you after your own costs.\n\n**Stored.** Only with this campaign, not in the data file.")
                     if worth > 0 and s["reach"] > 0:
                         # need: deals needed to cover the cost; of_likely: that number as a share of the expected installers.
                         need = s["spent"] / worth
@@ -4861,9 +4875,9 @@ def page_campaigns() -> None:
                                 "The campaign pays for itself once you win this many deals."),
                                ("Close rate needed", f"{100 * need / s['reach']:.2f} %", f"of the {fmt_n(s['reach'], 'contact')}"),
                                ("Share of the likely installers", of_likely, f"of about {fmt_count(e)} expected installers",
-                                "A likely installer is not a won deal: they may buy from a competitor, and the model does not say whether your contact changes their mind."),
+                                "<p><b>Not a won deal.</b> A likely installer may buy from a competitor. The model does not say whether your contact changes their mind.</p>"
+                                "<p><b>Reading.</b> The lower this share, the safer the campaign.</p>"),
                                ("With a random pick", f"{100 * need / s['random']:.0f} %" if 0 < need <= s["random"] else "more than all", f"of about {fmt_count(s['random'])} with random contacts")])
-                        st.html("<div class='sf-note'>A likely installer is not a won deal: the fewer you need, the safer the campaign.</div>")
                     else:
                         st.html("<div class='sf-note'>Enter the value of one won deal to see the break-even.</div>")
                 # Launch: the recipients are the budget's buildings plus those added by hand. A share is drawn at random as control group and held
@@ -5019,7 +5033,7 @@ with st.sidebar:
         if setting("demo", False):
             st.button("Remove demo data", on_click=remove_demo, width="stretch", icon=":material/delete_sweep:")
         else:
-            st.button("Load demo data", on_click=remember, args=("do_demo", True), width="stretch", icon=":material/science:", help="Invented customers, deals, appointments and campaigns on buildings of your territory. Marked as demo; removable.")
+            st.button("Load demo data", on_click=remember, args=("do_demo", True), width="stretch", icon=":material/science:", help="Invented customers, deals, appointments and campaigns on buildings of your territory. They are marked as demo and can be removed.")
         # Export: the whole workspace as JSON.
         st.download_button("Export workspace (JSON)", json.dumps(w_, ensure_ascii=False, indent=1).encode("utf-8"), file_name="solarfinder_workspace.json", mime="application/json", width="stretch", icon=":material/download:")
         # Import: accepted only if it passes the checks of clean_workspace(); otherwise the current workspace stays as it is. The same upload
@@ -5042,12 +5056,14 @@ with st.sidebar:
     # (section "Data sources", paragraph "Attribution"), so that the app itself carries it: visitors of the public app may never see the
     # README (eighth app test). The addresses stand as text, not as links.
     mode_note = f"Buildings as of {fmt_date(meta['reference_date'])}" + (f" · PV register {fmt_date(meta['pv_register_as_of'])}" if meta.get("pv_register_as_of") else "")
-    sources = "Data: FSO, SFOE, Canton of Zurich, ElCom, © swisstopo, Energie Reporter (geoimpact AG, EnergieSchweiz; CC BY 4.0) · sources and terms in the README"
-    attribution = ("<p>Federal Statistical Office (FSO): Federal Register of Buildings and Dwellings; STATPOP and GWS (GEOSTAT); register of "
-                   "municipalities; federal elections. Swiss Federal Office of Energy (SFOE): electricity production plants, Sonnendach, thermal "
-                   "networks. Canton of Zurich: zoning, monuments, townscapes, grid areas, energy plan, cadastral survey (via geodienste.ch). "
-                   "ElCom: electricity tariffs. © swisstopo: swissBOUNDARIES3D. Energie Reporter (energiereporter.ch), with geoimpact AG and "
-                   "EnergieSchweiz, licensed under CC BY 4.0.</p><p>The terms of opendata.swiss apply: opendata.swiss/en/terms-of-use.</p>")
+    sources = "Data: FSO, SFOE, Canton of Zurich, ElCom, © swisstopo, Energie Reporter (geoimpact AG, EnergieSchweiz), CC BY 4.0 · sources and terms in the README"
+    attribution = ("<p><b>Sources.</b></p><ul style='margin:0 0 8px;padding-left:1.1em'>"
+                   "<li>Federal Statistical Office (FSO): Federal Register of Buildings and Dwellings, STATPOP and GWS from GEOSTAT, register of "
+                   "municipalities, federal elections.</li><li>Swiss Federal Office of Energy (SFOE): electricity production plants, Sonnendach, "
+                   "thermal networks.</li><li>Canton of Zurich: zoning, monuments, townscapes, grid areas, energy plan, cadastral survey via "
+                   "geodienste.ch.</li><li>ElCom: electricity tariffs.</li><li>© swisstopo: swissBOUNDARIES3D.</li><li>Energie Reporter "
+                   "(energiereporter.ch), with geoimpact AG and EnergieSchweiz, licensed under CC BY 4.0.</li></ul>"
+                   "<p><b>Terms.</b> The terms of opendata.swiss apply: opendata.swiss/en/terms-of-use.</p>")
     st.html(f"<div class='sf-note' style='margin-top:10px'>{mode_note}<br>v{APP_VERSION} · open data" + ("" if "address" in df.columns else ", no addresses")
             + f"<br>{sources} {info('Data sources', attribution)}</div>")
     # Shown on every page (decision E-048): the app is public, and it must not read as knowledge about a person.

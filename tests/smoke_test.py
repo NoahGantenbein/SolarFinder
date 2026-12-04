@@ -27,7 +27,9 @@ Coverage, kept short so the check takes a few minutes (the full run of the proje
       "Leads in this area" on Areas opening Leads on as many buildings as the area's profile counts;
     - Marketing (D-8, D-9): Areas without a size filter, with two orders (an App 4 order falls back) and key figures as numbers;
       Audiences built like Campaigns: open, change, rename (campaigns follow), save, plan a campaign on as many buildings, refuse a
-      name already taken, delete.
+      name already taken, delete;
+    - the texts (E-058, plan section 4, rule 4): no semicolon, no dash as punctuation and no "e.g." in what the app shows, read
+      from app.py by tests/check_texts.py.
 """
 from __future__ import annotations
 
@@ -155,7 +157,7 @@ for label, values, count in (("view Neighbour got PV", {"l_view": "Neighbour got
         fail(f"canton leads/{label}", f"filters for buildings without PV found: {sorted(toggles)}")
     elif any(t.disabled != greyed for t in toggles.values()):
         fail(f"canton leads/{label}", f"filters for buildings without PV should be {'greyed out' if greyed else 'usable'}")
-    elif greyed and not all("Only for buildings without PV" in (t.help or "") for t in toggles.values()):
+    elif greyed and not all("Only for buildings without solar panels" in (t.help or "") for t in toggles.values()):
         fail(f"canton leads/{label}", "a greyed-out filter does not say why")
     # A saved view reopens the list of buildings without PV, so "Save" is greyed out in "Best leads for PV expansion" as well.
     save = popovers(at.main, {}).get("Save")
@@ -167,7 +169,7 @@ for label, values, count in (("view Neighbour got PV", {"l_view": "Neighbour got
         fail(f"canton leads/{label}", "the button Save was not found")
     elif save[0] != greyed:
         fail(f"canton leads/{label}", f"the button Save should be {'greyed out' if greyed else 'usable'}")
-    elif greyed and "Only for buildings without PV" not in save[1]:
+    elif greyed and "Only for buildings without solar panels" not in save[1]:
         fail(f"canton leads/{label}", "the greyed-out button Save does not say why")
 
 # The switch "Include heritage-protected buildings" must act in "Best leads for PV expansion" too. The number of buildings the view
@@ -481,6 +483,12 @@ run(at, "v5 marketing/audiences reopen")
 run(at, "v5 marketing/audiences delete")
 if "Smoke test audience" in at.session_state["ws"]["audiences"] or badge(at) != ["Not saved yet"]:
     fail("v5 marketing/audiences delete", "the audience was not deleted")
+
+# Texts (decision E-058, plan section 4, rule 4), checked on the source of app.py; each finding names its line.
+sys.path.insert(0, str(ROOT / "tests"))
+from check_texts import findings  # noqa: E402  (tests/ is not a package)
+for line, rule, text in findings(ROOT / "app.py"):
+    fail("v5 texts", f"app.py:{line}: {rule}: {text[:80]}")
 
 print(f"\nDONE: {runs} runs, {len(failures)} failures")
 sys.exit(1 if failures else 0)
