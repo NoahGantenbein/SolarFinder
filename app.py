@@ -186,7 +186,7 @@ STRENGTHS = {"Top 1%": 0.01, "Top 5%": 0.05, "Top 10%": 0.10, "Top 20%": 0.20, "
 # scrolls (eighth app test, 4.12.2026: about 500 px of text in the 300 px box at 375 px).
 CLASS_HELP = ("**“Top 5%”:** among the 5% of buildings that the model rates most likely to get PV. A rank, not a 5% chance.\n\n"
               "**Ranked among:** buildings of its type without PV (1–2 dwellings, or 3+ dwellings and other) in the canton, or in your "
-              "territory if “Compared with” on Leads says so; new builds only if “Include new builds” is on (sidebar).\n\n"
+              "territory if “Compared with” on Leads says so; new builds only if “Include new builds” is on (under More).\n\n"
               "**Adoption rate:** of 100 buildings of its type and canton-wide class at the start of {year}, how many got PV that year, from "
               "any installer. A rate for the group, not a promise for one building. New builds have their own rate.\n\n")
 # The last paragraph: for single leads (Leads, map, trip) and for audiences, which are groups of buildings.
@@ -275,17 +275,87 @@ def protected_help() -> str:
             "holds for the whole app.")
 
 
+def new_build_help() -> str:
+    """Help of the switch "Include new builds" (decision E-058, D-7 B): which buildings, why the app leaves them out, and that the switch
+    holds for the whole app."""
+    m = CTX.meta
+    return (f"Residential buildings built in the last {m.get('new_build_years', NEW_BUILD_YEARS)} years ({fmt_int(CTX.extras['new_builds'])} "
+            "without PV in the canton). The model ranks them very high, but the solar roof cadastre has no roof data for them yet. So the "
+            "app leaves them out of every list, map, number and campaign. Switch this on to count them. "
+            f"Those built in {m['new_build_facts']['year_built']} take their grid operator, tariff and area from the nearest building. "
+            "The switch holds for the whole app.")
+
+
+def recent_text() -> tuple[str, str]:
+    """What the signal "Heat pump added recently" means (hp_recent), as two paragraphs: the rule, and how often such buildings got a first
+    solar system in the final test (metadata final_test). Used by the filter help, the tiles and the area profile."""
+    # hp_recent: a heat pump entered in the register in the reference year or the year before, on a building older than 25 years.
+    y = CTX.ref_year
+    rule = (f"The owner switched to a heat pump in {y - 1} or {y}. Only buildings older than 25 years count. In newer buildings the heat "
+            "pump usually came with the building.")
+    test = CTX.meta.get("final_test") or {}
+    q = test.get("qualified_leads") or {}
+    # The final test (notebook 04): of 100 buildings with the signal at the start of the outcome year, how many got a first system.
+    result = (f"In {test['outcome_year']}, {q['signal_per_100']:.1f} in 100 such buildings got a first solar system. The average was "
+              f"{test['base_rate_per_100']:.1f}.") if {"outcome_year", "base_rate_per_100"} <= set(test) and "signal_per_100" in q else ""
+    return rule, result
+
+
+def recent_help() -> str:
+    """recent_text() as the help of a filter (Markdown, one paragraph each)."""
+    return "\n\n".join(p for p in recent_text() if p)
+
+
+def about_recent() -> str:
+    """recent_text() as an (i) box (HTML)."""
+    return "".join(f"<p>{p}</p>" for p in recent_text() if p)
+
+
+def newpv_help() -> str:
+    """Help of the filter "Neighbour got PV in …": this year's first systems in the same 100 m square, which the model does not know."""
+    m = CTX.meta
+    return (f"Only buildings with a neighbour in the same 100 m square who put up a first solar system in {m['pv_new_year']}, as far as the "
+            f"PV register of {fmt_date(m['pv_register_as_of'])} shows it. The model does not know these systems yet. A neighbour's new "
+            "system is a good reason to call.")
+
+
+# Help of the filter "No PV nearby yet" (Leads and Audiences) and of the switch "PV on the same plot: list last".
+NEW_GROUND_HELP = ("Only buildings in a 100 m square where no building has solar panels yet, not even on the same plot. Use it to win the "
+                   "first reference in a neighbourhood.")
+COVERED_HELP = ("Another building on the same plot or in the same complex already has solar panels. Such buildings rarely add their own. "
+                "With this switch on, they move to the end of the list.")
+# Help of "Order by" on Leads: one paragraph per order (ORDERS), in their order.
+ORDER_HELP = ("**Rank in building type.** The list ranks houses with 1 or 2 dwellings and larger buildings separately, then merges them. "
+              "Both appear at the top.\n\n"
+              "**Rank overall.** One ranking for the whole canton. Houses with 1 or 2 dwellings then fill almost the whole top.\n\n"
+              "**Likelihood × roof.** Buildings where the most solar capacity is likely to go up come first. Large roofs move up.")
+
+
+def app_switches() -> None:
+    """The two switches that hold for the whole app (decision E-058, D-1 and D-7 B): new builds and heritage-protected buildings. Drawn in
+    the popover "More" of Leads, Areas, Audiences and Campaigns, always with the same keys, so that each has one value for the whole app;
+    the shell reads both before a page draws them (app_flag())."""
+    st.toggle("Include new builds", key=sticky("t_new", False), help=new_build_help())
+    st.toggle("Include heritage-protected buildings", key=sticky("t_protected", False), help=protected_help())
+
+
+def switches_popover(where) -> None:
+    """A popover "More" that holds only the two switches of the whole app, in the column or container `where` (Areas, Audiences,
+    Campaigns). Its label counts the switches that are on; the key keeps the popover open while its label changes."""
+    with where.popover(more_label({"t_new": False, "t_protected": False}), icon=":material/tune:", width="stretch", key="more_app"):
+        app_switches()
+
+
 def about_stages() -> str:
     """The open stages of a deal, one per line (STAGE_NOTES), for the (i) boxes of the pipeline tile and the board."""
     # e.g. "<b>New</b>: in the pipeline, not yet contacted<br><b>Contacted</b>: …"; STAGE_NOTES is defined in section Home.
     return "<p>" + "<br>".join(f"<b>{s}</b>: {STAGE_NOTES[s]}" for s in OPEN_STAGES) + "</p>"
 
 
-# (i) boxes that recur word for word: open deals (pipeline, customers), reached recipients (marketing home, campaign), and the rule of
-# the signal "Heating replaced recently" (tiles and area profile; the filters say the same in their help).
+# (i) boxes that recur word for word: open deals (pipeline, customers) and reached recipients (marketing home, campaign). The signal
+# "Heat pump added recently" explains itself through about_recent() and recent_help().
 ABOUT_OPEN = "Deals in the stages New to Negotiation: not yet won or lost."
 ABOUT_REACHED = "A recipient counts as reached once its deal has moved beyond New in the pipeline."
-ABOUT_RECENT = "Heat pump entered in the register in the last two years on a building older than 25 years."
 
 # ---- constants: choices, defaults and assumptions
 # Building types used in filters and charts. The model ranks two segments, "1–2 dwellings" and "3+ dwellings and other", each on its own.
@@ -318,12 +388,15 @@ SALES_EXTRA = ["Installations per year", "Leads by strength and type", "Activiti
 # The same for the marketing home: the default tiles, then the optional ones. TILES and MTILES (section Home) map each name to the
 # function that draws the tile.
 MARKETING_TILES = ["Campaigns", "Coming up", "Where to go next", "Alerts"]
-MARKETING_EXTRA = ["Installations per year", "Solar share by area", "Leads by strength and type", "Heating replaced recently by area", "Expected installations by area", "Untapped roof potential by area",
+MARKETING_EXTRA = ["Installations per year", "Solar share by area", "Leads by strength and type", "Heat pump added recently by area", "Expected installations by area", "Untapped roof potential by area",
                    "Buildings without PV by period", "Campaign funnel"]
+# Tiles renamed since App 4: old name -> new name. home() reads a saved choice through this map, so an older workspace keeps the tile.
+TILE_NAMES = {"Heating replaced recently by area": "Heat pump added recently by area"}
 CHANNEL_COST = {"Letter": 2.5, "Door to door": 12.0, "Phone": 6.0, "Event": 20.0}   # CHF per contact: starting values, assumptions
 NEW_BUILD_YEARS = 3    # a building counts as a new build if it was built in the last three years before the reference date
 ROOF_FACTOR = 2.0      # roof data above this multiple of the footprint probably include neighbouring roofs (assumption)
 MAX_DOTS = 20_000      # clickable dots on one map
+ROOM_MIN = 10          # kWp of unused roof from which a building with PV counts as a lead for expansion (view "Best leads for PV expansion")
 RATE_YEAR_COLUMNS = ("rate_y1", "rate_y2", "rate_y3", "rate_y4")   # adoption rates of the years of the range, one column per year (load)
 # Swiss VAT of 8.1 %, as a factor on prices without VAT (used for the cost of a system in calculation()).
 VAT = 1.081
@@ -787,7 +860,7 @@ def meta_problems(meta: dict) -> list[str]:
     if not (isinstance(segments, list) and len(segments) == 2 and all(isinstance(s, str) for s in segments) and segments[0] != segments[1]):
         problems.append("'segments' is not a list of the two building types the model ranks")
         segments = []
-    # The new-build window in years, and the year of the signal "New PV nearby".
+    # The new-build window in years, and the year of the signal "Neighbour got PV".
     if not (whole(meta.get("new_build_years")) and meta.get("new_build_years") >= 1):
         problems.append("'new_build_years' is not a whole number of 1 or more")
     if not whole(meta.get("pv_new_year")):
@@ -915,7 +988,7 @@ def load(path: str, modified: float) -> tuple[pd.DataFrame, dict, dict]:
     # Buildings without PV today: the ones the model ranks and expected numbers count.
     leads = (frame["stage"] == "no_pv").to_numpy()
     # Expected first installations in the canton with the adoption rates of each year of the range: the level of the last years (Model plan 12.11)
-    # "all" counts every building without PV, "established" leaves out new builds (the default in the sidebar). Each holds the total per
+    # "all" counts every building without PV, "established" leaves out new builds (the default of the switch "Include new builds"). Each holds the total per
     # year of the range and the "central" total; level_span() divides them.
     # e.g. {"all": {2023: …, 2024: …, 2025: …, "central": …}, "established": {…}}; nansum skips buildings without a rate.
     level_years = {key: {int(y): float(np.nansum(per_year[y][leads & mask])) for y in meta["rates_range_years"]} | {"central": float(np.nansum(frame["rate"].to_numpy()[leads & mask]))}
@@ -978,6 +1051,44 @@ def with_ranks(frame: pd.DataFrame) -> pd.DataFrame:
     # Strong lead: in the Top 5 % of the chosen scope (Top 1 % included).
     out["strong"] = (out["pct"] <= 0.05).to_numpy()
     return out
+
+
+# Cached and shared like ranks().
+@st.cache_resource(show_spinner=False, max_entries=12)
+def room_ranks(path: str, modified: float, column: str, chosen: tuple) -> pd.DataFrame:
+    """Where a building with PV stands by the room left on its roof (decision E-058, D-5): among buildings of its type with at least
+    ROOM_MIN kWp of unused roof and roof data that are not doubtful, in the canton and in the chosen territory, the most room first. The
+    two types are those the model ranks separately (1–2 dwellings, the rest), so that houses are not crowded out by large roofs.
+    Heritage-protected buildings are ranked too, as in ranks(); the pages leave them out afterwards unless the user includes them."""
+    frame = load(path, modified)[0]
+    base = frame[(frame["stage"] == "has_pv") & (frame["expansion_kwp"] >= ROOM_MIN) & ~frame["doubtful_roof"]]
+    # The model's segment from the building type (buildings with PV have no segment in the data file): 1 or 2 dwellings, or the rest.
+    seg = pd.Series(np.where(base["building_type"].isin(TYPES[:2]), 0, 1), index=base.index)
+    out = pd.DataFrame(index=base.index)
+    # Rank in the canton: the most unused kWp first; "first" gives ties different ranks in file order. pct = rank / size, as for leads,
+    # e.g. rank 30 of 6'961 houses -> 0.004, in the Top 1 %.
+    room = base["expansion_kwp"].astype("float64")
+    g = room.groupby(seg)
+    out["rank_can"], out["size_can"] = g.rank(method="first", ascending=False), g.transform("size")
+    out["pct_canton"] = out["rank_can"] / out["size_can"]
+    # Rank in the territory: the same within the chosen municipalities or grid areas (NaN outside it); without a territory as in the canton.
+    part = room if not column else room[base[column].isin(chosen)]
+    gp = part.groupby(seg.loc[part.index])
+    out["rank_terr"], out["size_terr"] = gp.rank(method="first", ascending=False).reindex(out.index), gp.transform("size").reindex(out.index)
+    out["pct_terr"] = out["rank_terr"] / out["size_terr"]
+    return out
+
+
+def room_pool() -> pd.DataFrame:
+    """The buildings of the view "Best leads for PV expansion": buildings with PV and room to expand in the territory (room_ranks()), with
+    `pct`, `rank` and `size` of the chosen scope (CTX.scope, as for leads), sorted by that percentile and then by unused kWp, so that both
+    building types interleave. Heritage-protected buildings only if the user includes them (counted()). No class: the badge reads "Has PV"."""
+    r, local = CTX.room, CTX.scope == "territory"
+    t = counted(CTX.territory[CTX.territory.index.isin(r.index)])
+    rr = r.reindex(t.index)
+    out = t.assign(pct=rr["pct_terr" if local else "pct_canton"].to_numpy(), rank=rr["rank_terr" if local else "rank_can"].to_numpy(),
+                   size=rr["size_terr" if local else "size_can"].to_numpy(), cls=None)
+    return out.sort_values(["pct", "expansion_kwp"], ascending=[True, False], kind="stable")
 
 
 # Cached like ranks(); max_entries limits how many territories and settings stay in memory.
@@ -1458,7 +1569,7 @@ def load_demo() -> None:
         if i < len(picks):
             add_activity(kind, title, date=day(offset), time=time, egid=picks[i], demo=True, store=False)
     # A saved demo audience: buildings whose heating was replaced recently. The running demo campaign below is aimed at it.
-    audience = "Demo · Heating replaced recently"
+    audience = "Demo · Heat pump added recently"
     w["audiences"][audience] = {"types": [], "built": [], "heating": [], "strength": "All", "roof_min": 0, "new_ground": False, "recent_heating": True, "demo": True}
     # The budget, CHF 750 at CHF 2.50 per letter, buys exactly these 300 buildings, so that "Reopen planning" plans the 300 plus the ten
     # added by hand again (ninth app test: CHF 1'000 planned 400).
@@ -1757,22 +1868,22 @@ def signals(row: pd.Series) -> list[str]:
     out = []
     # Signals about heating, neighbours and new builds only for buildings without PV; "Heritage-protected" for every building.
     if row["stage"] == "no_pv":
-        # Heat pump entered recently (hp_recent, see ABOUT_RECENT), with its year if known.
+        # Heat pump added recently (hp_recent, see recent_text()), with its year if known.
         if row["hp_recent"]:
             out.append(f"Heat pump {int(row['heating_year'])}" if known(row["heating_year"]) else "Heat pump, recent")
         # The PV situation around the building, only the closest that applies: same building complex, same parcel, same 100 m square.
         # First PV systems of this year in the same 100 m square, as far as the PV register shows them (not known to the model); such a
         # square is no longer new ground.
         new_pv = known(row["pv_new_in_hectare"]) and int(row["pv_new_in_hectare"]) > 0
-        # e.g. two older PV systems in the square -> "PV next door"; none there and no new one this year -> "New ground".
+        # e.g. two older PV systems in the square -> "PV next door"; none there and no new one this year -> "No PV nearby yet".
         if row["covered"]:
             out.append("Probably covered")
         elif row.get("pv_on_parcel", False):
-            out.append("PV on the parcel")
+            out.append("PV on the same plot")
         elif known(row["pv_in_hectare"]) and (int(row["pv_in_hectare"]) > 0 or not new_pv):
-            out.append("PV next door" if int(row["pv_in_hectare"]) > 0 else "New ground")
+            out.append("PV next door" if int(row["pv_in_hectare"]) > 0 else "No PV nearby yet")
         if new_pv:
-            out.append(f"New PV nearby {CTX.meta['pv_new_year']}")
+            out.append(f"Neighbour got PV {CTX.meta['pv_new_year']}")
         if row["new_build"]:
             out.append("New build")
     if row["listed"]:
@@ -2136,7 +2247,7 @@ def composition(a: pd.DataFrame, b: pd.DataFrame) -> list[tuple[str, float, floa
     out = [(f"Type: {k}", 100 * float((a["building_type"] == k).mean()), 100 * float((b["building_type"] == k).mean())) for k in TYPES[:3]]
     out += [(f"Built: {k.lower()}", 100 * float((a["built_band"] == k).mean()), 100 * float((b["built_band"] == k).mean())) for k in BUILT[1:]]
     out += [(f"Heating: {k.lower()}", 100 * float((a["heating_group"] == k).mean()), 100 * float((b["heating_group"] == k).mean())) for k in CTX.meta["heating_groups"][:4]]
-    out += [("Heating replaced recently", 100 * float(a["hp_recent"].mean()), 100 * float(b["hp_recent"].mean()))]
+    out += [("Heat pump added recently", 100 * float(a["hp_recent"].mean()), 100 * float(b["hp_recent"].mean()))]
     return out + ([("Heritage-protected", 100 * float(a["listed"].mean()), 100 * float(b["listed"].mean()))] if CTX.include_protected else [])
 
 
@@ -2480,7 +2591,7 @@ def tile_pipeline() -> None:
     picked = got(C_PIPE(key="h_pipe", data=data, on_pick_change=_noop), "pick")
     # The pool opens the lead list on untouched Top 5 % leads; a stage or a box opens the pipeline.
     if picked == "pool":
-        preset_view("Best leads", l_strength="Top 5%", l_status="Untouched")
+        preset_view(DEFAULT_VIEW, l_strength="Top 5%", l_status="Untouched")
         go("leads")
     elif picked in STAGES:
         go("pipeline")
@@ -2776,8 +2887,8 @@ def tile_share_areas() -> None:
 
 
 def tile_recent_areas() -> None:
-    """Tile "Heating replaced recently by area": the eight areas with the most buildings with that signal."""
-    section("Heating replaced recently by area", "heat pump entered in the last 2 years", about=ABOUT_RECENT)
+    """Tile "Heat pump added recently by area": the eight areas with the most buildings with that signal."""
+    section("Heat pump added recently by area", f"buildings without PV, heat pump {CTX.ref_year - 1} or {CTX.ref_year}", about=about_recent())
     # Buildings with the signal per area, the eight with the most.
     hbars(CTX.pool[CTX.pool["hp_recent"]].groupby("area").size().sort_values(ascending=False).head(8).rename("buildings").rename_axis("area").reset_index(), "area", "buildings", CTX.theme, height=250)
 
@@ -2860,7 +2971,7 @@ def tile_campaign_funnel() -> None:
 TILES = {"Sales pipeline": tile_pipeline, "Agenda": tile_agenda, "Next best leads": tile_next, "Alerts": tile_alerts, "Installations per year": tile_market, "Leads by strength and type": tile_strength, "Activities per week": tile_activity,
          "Pipeline value by stage": tile_value, "Won and lost by month": tile_closed, "Strong leads by area": tile_strong_areas, "Days in stage": tile_days, "Strong leads by heating": tile_heating}
 MTILES = {"Campaigns": tile_campaigns, "Coming up": tile_upcoming, "Where to go next": tile_areas, "Alerts": tile_malerts, "Installations per year": tile_market, "Solar share by area": tile_share_areas, "Leads by strength and type": tile_strength,
-          "Heating replaced recently by area": tile_recent_areas, "Expected installations by area": tile_expected_areas, "Untapped roof potential by area": tile_roof_areas, "Buildings without PV by period": tile_periods,
+          "Heat pump added recently by area": tile_recent_areas, "Expected installations by area": tile_expected_areas, "Untapped roof potential by area": tile_roof_areas, "Buildings without PV by period": tile_periods,
           "Campaign funnel": tile_campaign_funnel}
 
 
@@ -2870,19 +2981,21 @@ def home(sales: bool) -> None:
     # Defaults and options of this home, the key of the saved choice in the workspace, and the tile functions.
     default, extra, name, drawn = (SALES_TILES, SALES_EXTRA, "tiles_sales", TILES) if sales else (MARKETING_TILES, MARKETING_EXTRA, "tiles_marketing", MTILES)
     options = default + extra
+    # The saved choice, with tiles renamed since App 4 under their new name (TILE_NAMES), so that an older workspace keeps them.
+    saved = [TILE_NAMES.get(x, x) for x in s.get(name, default)]
     # Title on the left, the button Customise on the right.
     left, right = st.columns([6, 1], vertical_alignment="bottom")
     left.html(f"<div class='sf-title'>{'Sales' if sales else 'Marketing'} home</div>")
     # Customise: choose and order the tiles; the sales home also sets after how many days in one stage a deal counts as stalled.
     with right.popover("Customise", icon=":material/tune:", width="stretch"):
         # The saved tiles (only names that still exist) are the default; on_change=keep saves a new choice in the workspace.
-        st.multiselect("Tiles, in this order", options, default=[x for x in s.get(name, default) if x in options], key=f"h_{name}", on_change=keep, args=(name, f"h_{name}"),
+        st.multiselect("Tiles, in this order", options, default=[x for x in saved if x in options], key=f"h_{name}", on_change=keep, args=(name, f"h_{name}"),
                        help="Remove a tile to hide it, add one of the charts from the list. Tiles appear in the order in which you pick them, two per row.")
         if sales:
             st.number_input("Stalled after (days)", min_value=3, max_value=120, value=int(s.get("stall_days", 14)), key="h_stall", on_change=keep, args=("stall_days", "h_stall"),
                             help="An open deal that stays longer than this in one stage shows as an alert.")
     # Only names that still exist are drawn (a saved choice may name a tile that is gone).
-    tiles = [x for x in s.get(name, default) if x in options]
+    tiles = [x for x in saved if x in options]
     if sales:
         # Sales figures: appointments today, open alerts in the territory, deals from Contacted to Negotiation, deals won this year.
         deals, t_ = my_deals(), today()
@@ -2934,23 +3047,46 @@ def page_mhome() -> None:
 
 # ----------------------------------------------------------------------------------------------------- Sales · Leads
 # The lead list: residential buildings without PV, ranked by the model and filtered by the user, shown as a list, a map or both, with a
-# quick view of one building. A view is a named set of filters. "Has PV, room to expand" lists buildings with PV instead: a second
-# stage computed from the roof, not a forecast.
+# quick view of one building. A view is a named set of filters. "Best leads for PV expansion" (EXPAND) lists buildings with PV instead,
+# ranked by the room left on their roof: a second stage computed from the roof, not a forecast.
 #
-# Built-in views: the filters each one sets on top of LEAD_DEFAULTS. Views the user saves live in the workspace.
-VIEWS = {"Best leads": {}, "Qualified leads": {"l_recent": True, "l_strength": "Top 20%"}, "Heating replaced recently": {"l_recent": True, "l_strength": "All"}, "New PV nearby": {"l_newpv": True, "l_strength": "Top 20%"},
-         "New ground": {"l_new": True}, "Has PV, room to expand": {}}
-# Default value of every lead filter, keyed by its widget key.
-LEAD_DEFAULTS = {"l_strength": "Top 5%", "l_type": [], "l_status": "Any", "l_built": "Any", "l_heat": [], "l_roof": 0, "l_new": False, "l_recent": False, "l_newpv": False, "l_covered": True,
+# Built-in views (decision E-058, D-5): the filters each one sets on top of LEAD_DEFAULTS. The names are the keys of the view pills and
+# never change; view_label() adds the year to "Neighbour got PV". Views the user saves live in the workspace.
+DEFAULT_VIEW, EXPAND = "Best leads without PV", "Best leads for PV expansion"
+VIEWS = {DEFAULT_VIEW: {}, EXPAND: {}, "Heat pump added recently": {"l_recent": True, "l_strength": "All"}, "Neighbour got PV": {"l_newpv": True, "l_strength": "Top 20%"},
+         "No PV nearby yet": {"l_new": True, "l_strength": "Top 5%"}}
+# The built-in views of App 4 and the view that takes their place, so that a list opened under an old name shows the right filters.
+# "Qualified leads" (top 20 % and a recent heat pump) is no longer a built-in view; it opens the default view.
+OLD_VIEWS = {"Best leads": DEFAULT_VIEW, "Qualified leads": DEFAULT_VIEW, "Heating replaced recently": "Heat pump added recently", "New PV nearby": "Neighbour got PV",
+             "New ground": "No PV nearby yet", "Has PV, room to expand": EXPAND}
+# Default value of every lead filter, keyed by its widget key. The default view shows the Top 1 % (decision E-058, D-5).
+LEAD_DEFAULTS = {"l_strength": "Top 1%", "l_type": [], "l_status": "Any", "l_built": "Any", "l_heat": [], "l_roof": 0, "l_new": False, "l_recent": False, "l_newpv": False, "l_covered": True,
                  "l_order": ORDERS[0]}
+# The filters in the popover "More" with their defaults, the two switches of the whole app included; the popover's label counts those
+# that differ (more_label()).
+MORE_DEFAULTS = {"l_built": "Any", "l_heat": [], "l_roof": 0, "l_recent": False, "l_new": False, "l_newpv": False, "l_covered": True, "t_new": False, "t_protected": False}
 # Status filter: any building, not in the pipeline, in the pipeline, or one stage.
 LEAD_STATUS = ["Any", "Untouched", "In pipeline"] + STAGES
+
+
+def view_label(name: str) -> str:
+    """The text of a view pill: the year of the PV register in "Neighbour got PV" (e.g. "Neighbour got PV in 2026"), a saved name as typed."""
+    return f"{name} in {CTX.meta['pv_new_year']}" if name == "Neighbour got PV" else md_plain(name)
+
+
+def more_label(defaults: dict, label: str = "More") -> str:
+    """The label of a popover "More": the number of its settings that differ from their defaults, e.g. "More (2)", so that a filter
+    hidden in the popover is not forgotten."""
+    # A widget's own state if this run has it, else the value sticky() kept, else the default.
+    store = st.session_state.get("_sticky", {})
+    n = sum(st.session_state.get(k, store.get(k, v)) != v for k, v in defaults.items())
+    return f"{label} ({n})" if n else label
 
 
 def apply_view() -> None:
     """Callback of the view pills: a view is a named set of filters, so choosing one sets them all (the defaults first, then the
     view's filters) and starts the list at page 1."""
-    name = st.session_state.get("l_view") or "Best leads"
+    name = st.session_state.get("l_view") or DEFAULT_VIEW
     # A built-in view, else a saved one (an unknown name sets only the defaults).
     for k, v in {**LEAD_DEFAULTS, **view_filters(name)}.items():
         st.session_state[k] = v
@@ -2973,11 +3109,11 @@ def lead_filters(base: pd.DataFrame, f: dict, ranked: bool = True) -> pd.DataFra
         base = base[base["heating_group"].isin(f["l_heat"])]
     if f["l_roof"]:
         base = base[base["roof_potential_kwp"] >= f["l_roof"]]
-    if f["l_new"]:   # no PV in the 100 m square (not even this year's), and none on the same parcel or in the same building complex (as the signal "New ground")
+    if f["l_new"]:   # no PV in the 100 m square (not even this year's), and none on the same parcel or in the same building complex (as the signal "No PV nearby yet")
         base = base[(base["pv_in_hectare"] == 0) & (base["pv_new_in_hectare"] == 0) & ~base["set_back"]]
     if f["l_recent"]:
         base = base[base["hp_recent"]]
-    if f.get("l_newpv"):   # a first PV system of this year in the same 100 m square (signal "New PV nearby"); audiences do not use it
+    if f.get("l_newpv"):   # a first PV system of this year in the same 100 m square (signal "Neighbour got PV"); audiences do not use it
         base = base[base["pv_new_in_hectare"] > 0]
     return base
 
@@ -2988,85 +3124,93 @@ def page_leads() -> None:
     head("Leads")
     # The built-in views, then the user's saved views; choosing one sets all its filters (apply_view).
     views = list(VIEWS) + [v for v in w["views"] if v not in VIEWS]
-    # st.pills: md_plain shows saved names as typed; sticky keeps the view across page switches; `or` falls back if none is chosen.
-    view = st.pills("View", views, format_func=md_plain, key=sticky("l_view", "Best leads"), on_change=apply_view, label_visibility="collapsed") or "Best leads"
-    # The view "Has PV, room to expand" lists buildings with PV, so the model's filters (strength, scope, status, order) are switched off.
-    with_pv = view == "Has PV, room to expand"
-    # These two views combine the model with a signal whose filter sits in the popover "More", so the note names both. That the model
-    # does not know this year's installations is in the help of the filter "New PV nearby".
-    if view == "Qualified leads":
-        st.html("<div class='sf-note' style='margin:-4px 0 8px'>Filter: top 20 % and a heat pump entered recently.</div>")
-    if view == "New PV nearby":
-        st.html(f"<div class='sf-note' style='margin:-4px 0 8px'>Filter: top 20 % and a neighbour who installed PV in {c.meta['pv_new_year']}.</div>")
+    # A view name that is not among the pills (a built-in view of App 4, or a saved view deleted meanwhile) opens the view that took its
+    # place (OLD_VIEWS) or the default view, with all its filters; st.pills would not accept the old name.
+    shown = st.session_state.get("l_view", st.session_state.get("_sticky", {}).get("l_view", DEFAULT_VIEW))
+    if shown is not None and shown not in views:
+        preset_view(OLD_VIEWS.get(shown, DEFAULT_VIEW))
+    # st.pills: view_label shows the year of "Neighbour got PV" and saved names as typed; sticky keeps the view across page switches; `or`
+    # falls back if none is chosen.
+    view = st.pills("View", views, format_func=view_label, key=sticky("l_view", DEFAULT_VIEW), on_change=apply_view, label_visibility="collapsed") or DEFAULT_VIEW
+    # The view "Best leads for PV expansion" lists buildings with PV, ranked by the room left on their roof: the model's filters (status,
+    # order, signals) are switched off there, the strength control ranks by room.
+    with_pv = view == EXPAND
     # Filter bar, in two rows of columns.
     with st.container(border=True):
         # Row 1: strength, scope, layout. Row 2: type, status, order, More, Columns, Save, rows per page. Widths are relative. Row 2 gives
-        # the three popover buttons the width of icon, label and arrow plus about 10 px (measured at 1440 px with the sidebar open: More
-        # 92, Columns 115, Save 91 px of a 948 px row); before, they read "M…", "Colu…" and "S…" (eighth app test). The other columns
-        # still fit their longest value ("Rank in building type", "Negotiation", "50").
+        # the three popover buttons the width of icon, label and arrow plus about 10 px (measured at 1440 px with the sidebar open); "More"
+        # gets room for a count, e.g. "More (2)". The other columns still fit their longest value ("Rank in building type", "Negotiation", "50").
         f1, f2, g2 = st.columns([3.4, 2.4, 1.8], vertical_alignment="bottom")
-        f3, f4, g1, g5, g3, g6, g4 = st.columns([1.75, 1.4, 2.0, 1.25, 1.5, 1.2, 0.9], vertical_alignment="bottom")
+        f3, f4, g1, g5, g3, g6, g4 = st.columns([1.6, 1.35, 2.05, 1.45, 1.5, 1.2, 0.9], vertical_alignment="bottom")
         # Status "In pipeline" or a stage lists every building in the pipeline, whatever its lead strength and also if heritage-protected
         # (lead_filters with ranked=False); the strength filter is then greyed out and says why.
         # sticky() runs first, so that st.session_state["l_status"] exists before the status box is drawn.
         by_stage = not with_pv and (st.session_state[sticky("l_status", "Any")] in STAGES or st.session_state["l_status"] == "In pipeline")
-        not_by_stage = "**Not used now:** Status is “In pipeline” or a pipeline stage, so every building in the pipeline is shown.\n\n" if by_stage else ""
-        # The line in front of CLASS_HELP: why the control is greyed out, else that the filter is cumulative while a badge shows one class.
-        # One line, so that at desktop width the tooltip still shows without scrolling (on a phone it scrolls; see CLASS_HELP).
-        first = not_by_stage or ("**Not used now:** only for buildings without PV.\n\n" if with_pv else "Filter: “Top 10%” includes the Top 1% and Top 5%; a lead's badge shows the highest class it reaches.\n\n")
-        # The strength control; class_help() builds its help with the first line chosen above.
-        f1.segmented_control("Lead strength", list(STRENGTHS), key=sticky("l_strength", "Top 5%"), required=True, disabled=with_pv or by_stage,
-                             help=class_help(first))
-        # In "Has PV, room to expand" the controls that concern buildings without PV are greyed out, and their help starts with this line.
+        if with_pv:
+            # The same control ranks buildings with PV by unused roof capacity within their building type (room_ranks()).
+            f1.segmented_control("Room to expand", list(STRENGTHS), key=sticky("l_strength", LEAD_DEFAULTS["l_strength"]), required=True,
+                                 help=f"Buildings with solar panels and at least {ROOM_MIN} kWp of unused roof, ranked by unused roof capacity within their "
+                                      "building type (houses with 1 or 2 dwellings, larger buildings). “Top 1%” is the 1 in 100 with the most room. "
+                                      "“Top 10%” includes the Top 1% and Top 5%.\n\nThe model forecasts first installations only, so this list has no likelihood.")
+        else:
+            # The line in front of CLASS_HELP: why the control is greyed out, else that the filter is cumulative while a badge shows one
+            # class. One line, so that at desktop width the tooltip still shows without scrolling (on a phone it scrolls; see CLASS_HELP).
+            first = ("**Not used now:** Status is “In pipeline” or a pipeline stage, so every building in the pipeline is shown.\n\n" if by_stage
+                     else "Filter: “Top 10%” includes the Top 1% and Top 5%. A lead's badge shows the highest class it reaches.\n\n")
+            f1.segmented_control("Lead strength", list(STRENGTHS), key=sticky("l_strength", LEAD_DEFAULTS["l_strength"]), required=True, disabled=by_stage, help=class_help(first))
+        # In "Best leads for PV expansion" the controls that concern buildings without PV are greyed out, and their help starts with this line.
         no_pv_only = "Only for buildings without PV. " if with_pv else ""
-        # Rank within the territory or the canton: a workspace setting, which the shell reads to set CTX.scope. Without a territory the
-        # same control stands greyed out on "Canton", so the place and the choice stay the same; it has its own key and no callback, so
-        # it never writes the setting. "Has PV, room to expand" has no rank: without a territory the control is left out there, with a
-        # territory it stays greyed out and says why, like the other greyed-out controls of that view (eighth app test).
+        # Rank within the territory or the canton: a workspace setting, which the shell reads to set CTX.scope; it holds for both lists.
+        # Without a territory the same control stands greyed out on "Canton", so the place and the choice stay the same; it has its own key
+        # and no callback, so it never writes the setting.
         if c.has_territory:
-            f2.segmented_control("Compared with", ["My territory", "Canton"], default=setting("scope", "My territory"), key="l_scope", on_change=keep, args=("scope", "l_scope"), required=True, disabled=with_pv,
-                                 help=no_pv_only + "My territory: the best of the buildings you can work on. Canton: the best of all buildings in the canton; a city then has few strong leads.")
-        elif not with_pv:
+            f2.segmented_control("Compared with", ["My territory", "Canton"], default=setting("scope", "My territory"), key="l_scope", on_change=keep, args=("scope", "l_scope"), required=True,
+                                 help="My territory: the best of the buildings you can work on. Canton: the best of all buildings in the canton. A city then has few strong leads.")
+        else:
             f2.segmented_control("Compared with", ["My territory", "Canton"], default="Canton", key="l_scope_off", disabled=True, help="Choose a territory in the sidebar to rank within it.")
-        # Building type and status; the status box is greyed out in "Has PV, room to expand".
+        # Building type and status; the status box is greyed out in "Best leads for PV expansion".
         f3.multiselect("Building type", TYPES, key=sticky("l_type", []), placeholder="All")
-        f4.selectbox("Status", LEAD_STATUS, key=sticky("l_status", "Any"), disabled=with_pv, help="Untouched: not in your pipeline yet. In pipeline or a stage: every building there, whatever its lead strength and also if heritage-protected; the other filters still apply.")
-        with g5.popover("More", icon=":material/tune:", width="stretch"):
+        f4.selectbox("Status", LEAD_STATUS, key=sticky("l_status", "Any"), disabled=with_pv, help=no_pv_only + "Untouched: not in your pipeline yet. In pipeline or a stage: every building there, whatever its lead strength and also if heritage-protected. The other filters still apply.")
+        # More: period, heating, roof, the three signals, "PV on the same plot" and the two switches of the whole app. The label counts the
+        # settings that differ from their defaults; the key keeps the popover open while that label changes.
+        with g5.popover(more_label(MORE_DEFAULTS), icon=":material/tune:", width="stretch", key="l_more"):
             # Period, heating and roof potential.
             st.selectbox("Built", BUILT, key=sticky("l_built", "Any"))
             st.multiselect("Heating (register)", c.meta["heating_groups"], key=sticky("l_heat", []), placeholder="All")
             st.number_input("Roof potential at least (kWp)", min_value=0, max_value=500, step=5, key=sticky("l_roof", 0))
-            # The three signal filters and "PV next to it: list last" concern buildings without PV; in the view "Has PV, room to expand" they
-            # are greyed out and say why (no_pv_only, set above). The switch for heritage-protected buildings holds for the whole app.
-            st.toggle("Heating replaced recently", key=sticky("l_recent", False), disabled=with_pv, help=no_pv_only + "Heat pump entered in the register in the last two years on a building older than 25 years.")
-            st.toggle("New ground only", key=sticky("l_new", False), disabled=with_pv, help=no_pv_only + "Only buildings in a 100 m square without any PV installation yet, and without PV on the same parcel or in the same building complex.")
-            st.toggle(f"New PV nearby in {c.meta['pv_new_year']}", key=sticky("l_newpv", False), disabled=with_pv, help=no_pv_only + f"Only buildings with a neighbour in the same 100 m square who installed a first PV system in {c.meta['pv_new_year']}, "
-                      f"as far as the PV register of {fmt_date(c.meta['pv_register_as_of'])} shows it. The model does not know these installations.")
-            st.toggle("Include heritage-protected buildings", key=sticky("t_protected", False), help=protected_help())
-            st.toggle("PV next to it: list last", key=sticky("l_covered", True), disabled=with_pv, help=no_pv_only + "Buildings whose parcel or building complex already has PV: larger buildings in that situation hardly ever add their own installation, and buildings with PV on the same parcel installed less often in the validation years (1 or 2 dwellings: about a third as often; other residential buildings: somewhat less often).")
+            # The three signal filters and "PV on the same plot: list last" concern buildings without PV; in "Best leads for PV expansion"
+            # they are greyed out and say why (no_pv_only, set above).
+            st.toggle("Heat pump added recently", key=sticky("l_recent", False), disabled=with_pv, help=no_pv_only + recent_help())
+            st.toggle(view_label("Neighbour got PV"), key=sticky("l_newpv", False), disabled=with_pv, help=no_pv_only + newpv_help())
+            st.toggle("No PV nearby yet", key=sticky("l_new", False), disabled=with_pv, help=no_pv_only + NEW_GROUND_HELP)
+            st.toggle("PV on the same plot: list last", key=sticky("l_covered", True), disabled=with_pv, help=no_pv_only + COVERED_HELP)
+            # The two switches of the whole app, apart from the filters of this list.
+            st.divider()
+            app_switches()
         # Save the current filters as a named view; it becomes the chosen view on the next run (through the sticky store). A saved view can be
-        # deleted again; the list then returns to "Best leads". A saved view reopens the list of buildings without PV with its filters, so
-        # it cannot be saved from "Has PV, room to expand" (it would come back as a different list); the button is greyed out and says why.
+        # deleted again; the list then returns to the default view. A saved view reopens the list of buildings without PV with its filters, so
+        # it cannot be saved from "Best leads for PV expansion" (it would come back as a different list); the button is greyed out and says why.
         with g6.popover("Save", icon=":material/bookmark:", width="stretch", disabled=with_pv,
                         help="Only for buildings without PV: a saved view always reopens the list of buildings without PV, not this one." if with_pv else None):
-            # A new name that is not one of the built-in views; the filters are read from their widget keys.
+            # A new name that is not one of the built-in views (nor their label with the year); the filters are read from their widget keys.
             name = st.text_input("Save these filters as a view", placeholder="e.g. Oil-heated houses in Uster")
+            taken = name.strip() in VIEWS or name.strip() in {view_label(v) for v in VIEWS}
             # Save: store the current filters under the name and make it the chosen view. The name goes into the sticky store and the widget
             # key is dropped, so that the pills take it from there on the next run.
-            if st.button("Save view", disabled=with_pv or not name.strip() or name.strip() in VIEWS, width="stretch"):   # locked here too, not only by the browser
+            if st.button("Save view", disabled=with_pv or not name.strip() or taken, width="stretch"):   # locked here too, not only by the browser
                 w["views"][name.strip()] = {k: st.session_state.get(k, v) for k, v in LEAD_DEFAULTS.items()}
                 save()
                 st.session_state["_sticky"]["l_view"] = name.strip()
                 st.session_state.pop("l_view", None)
                 st.rerun()
             # Delete only while a saved view is shown.
-            if view in w["views"] and st.button(f"Delete the view “{md_plain(view)}”", width="stretch"):
+            if view in w["views"] and view not in VIEWS and st.button(f"Delete the view “{md_plain(view)}”", width="stretch"):
                 w["views"].pop(view)
                 save()
-                preset_view("Best leads")
+                preset_view(DEFAULT_VIEW)
                 st.rerun()
         # Order, layout, columns and rows per page; columns and rows per page are workspace settings (keep).
-        g1.selectbox("Order by", ORDERS, key=sticky("l_order", ORDERS[0]), disabled=with_pv, help="In building type: the top of each type first, so that large buildings are not crowded out. Likelihood × roof: where the most capacity is expected.")
+        g1.selectbox("Order by", ORDERS, key=sticky("l_order", ORDERS[0]), disabled=with_pv, help=(no_pv_only + "The list shows the most room first.\n\n" if with_pv else "") + ORDER_HELP)
         mode = g2.segmented_control("Show as", ["Split", "List", "Map"], key=sticky("l_mode", "Split"), required=True)
         with g3.popover("Columns", icon=":material/view_column:", width="stretch"):
             st.pills("Shown in each row", LEAD_COLUMNS, selection_mode="multi", default=setting("lead_cols", LEAD_COLUMNS), key="l_cols", on_change=keep, args=("lead_cols", "l_cols"))
@@ -3076,14 +3220,11 @@ def page_leads() -> None:
     cols, per_page = setting("lead_cols", LEAD_COLUMNS), int(setting("per_page", 25))
     # Buildings that are in the pipeline already (they have a deal).
     touched = [int(e) for e in w["deals"]]
-    # Has PV, room to expand: buildings with PV and at least 10 kWp of unused roof whose roof data are not doubtful, the most room first.
-    # The signal filters (recent heating, new ground, new PV nearby) do not apply to them. Heritage-protected buildings follow the switch
-    # of the whole app (counted()), as everywhere.
+    # Best leads for PV expansion: buildings with PV and room to expand (room_pool(), the most room first within each building type), the
+    # chosen share of them, type, period, heating and roof potential. The signal filters do not apply to them. Heritage-protected buildings
+    # follow the switch of the whole app (counted()), as everywhere.
     if with_pv:
-        cand = with_ranks(counted(c.territory[c.territory["stage"] == "has_pv"]))
-        # Lead filters without the strength filter and without the three signals.
-        cand = lead_filters(cand[(cand["expansion_kwp"] >= 10) & ~cand["doubtful_roof"]], {**f, "l_recent": False, "l_new": False, "l_newpv": False}, ranked=False)
-        cand = cand.sort_values("expansion_kwp", ascending=False)
+        cand = lead_filters(room_pool(), {**f, "l_recent": False, "l_new": False, "l_newpv": False})
     # Filter by stage: every building in that stage (or in the pipeline at all), whatever its rank; ranked ones first, the best first.
     elif f["l_status"] in STAGES or f["l_status"] == "In pipeline":
         # The buildings of the chosen stage, or of every deal for "In pipeline".
@@ -3105,7 +3246,7 @@ def page_leads() -> None:
         return
     # Key figures of the matches. For buildings with PV: room on the roof and installed capacity.
     if with_pv:
-        kpis([("Buildings", fmt_int(len(cand)), "≥ 10 kWp unused roof"),
+        kpis([("Buildings", fmt_int(len(cand)), f"of {fmt_int(len(room_pool()))} with ≥ {ROOM_MIN} kWp unused roof"),
               ("Unused roof capacity", fmt_mwp(cand['expansion_kwp'].sum()), "upper limit", "", "Roof potential minus installed capacity."),
               ("Installed today", fmt_mwp(cand['pv_kwp'].sum()), f"median {cand['pv_kwp'].median():.1f} kWp per building"), ("Median room", f"{cand['expansion_kwp'].median():.0f} kWp", "")])
     else:
@@ -3175,9 +3316,9 @@ def page_leads() -> None:
         """The map: this page's buildings in their class colour, further matches as small grey dots, and the building in the quick view marked."""
         # Further matches beyond this page, at most MAX_DOTS. A click on any dot puts that building into the quick view.
         rest = cand.drop(index=top.index).head(MAX_DOTS)
-        # Colours: the class colours (or yellow for "Has PV"), grey for further matches.
-        colours = {"Has PV, room to expand": SUN, "Other match": CONTEXT_DOT[c.theme]} if with_pv else {**CLASS_COLOURS[c.theme], "Other match": CONTEXT_DOT[c.theme]}
-        group = "Has PV, room to expand" if with_pv else top["cls"].fillna("Other")
+        # Colours: the class colours (or yellow for "Has PV", as its badge in the list), grey for further matches.
+        colours = {"Has PV": SUN, "Other match": CONTEXT_DOT[c.theme]} if with_pv else {**CLASS_COLOURS[c.theme], "Other match": CONTEXT_DOT[c.theme]}
+        group = "Has PV" if with_pv else top["cls"].fillna("Other")
         # Layers: outlines, grey further matches, this page's buildings, the marked building on top; a click puts a building into the
         # quick view (peek).
         deck([borders(), dot_layer(rest.assign(group="Other match"), colours, "context", small=True), dot_layer(top.assign(group=group), colours)] + selected_layer(current()), top, "{label}\n{group}", "map_leads", height,
@@ -3612,7 +3753,7 @@ def page_building() -> None:
                 # No rank: a new build while new builds are left out, or no rank in the current selection.
                 elif not known(row["pct"]):
                     section("Where the model ranks it")
-                    st.html("<div class='sf-note'>" + ("New build: not ranked unless “Include new builds” is on (sidebar). No roof data yet." if row["new_build"]
+                    st.html("<div class='sf-note'>" + ("New build: not ranked unless “Include new builds” is on (under More on Leads). No roof data yet." if row["new_build"]
                                                        else "No rank for this building in the current selection.") + "</div>")
                 else:
                     # The class of the building in the canton (class_segment) decides its adoption rate, because adoption rates are measured for those classes.
@@ -4086,7 +4227,7 @@ def area_table(territory: pd.DataFrame | None = None) -> pd.DataFrame:
     t = pool.groupby("area").agg(buildings=("egid", "size"), expected=("rate", "sum"), strong=("strong", "sum"), recent=("hp_recent", "sum"))
     # The app's area estimate: the area's share of the canton's summed model probabilities (p_expected) times the canton's expected number from the
     # class adoption rates, with the same setting for new builds. e.g. an area with 2 % of the probabilities gets 2 % of the canton's number.
-    # canton: buildings without PV of the whole canton (new builds as set in the sidebar); weight: the sum of their probabilities.
+    # canton: buildings without PV of the whole canton (new builds as the switch of the whole app says); weight: the sum of their probabilities.
     canton = no_pv(c.df)
     weight = float(canton["p_expected"].astype("float64").sum())
     # Without probabilities (weight 0) the sum of adoption rates from above stays.
@@ -4103,9 +4244,9 @@ def area_table(territory: pd.DataFrame | None = None) -> pd.DataFrame:
 
 
 # Ready-made audiences compared in the area profile ("Whom to address here"); each spec uses the keys of saved audiences.
-AUDIENCE_IDEAS = [("Heating replaced recently", {"recent_heating": True}), ("1 dwelling, built 1981–2000", {"types": ["1 dwelling"], "built": ["1981–2000"]}), ("1 dwelling, built since 2001", {"types": ["1 dwelling"], "built": ["Since 2001"]}),
+AUDIENCE_IDEAS = [("Heat pump added recently", {"recent_heating": True}), ("1 dwelling, built 1981–2000", {"types": ["1 dwelling"], "built": ["1981–2000"]}), ("1 dwelling, built since 2001", {"types": ["1 dwelling"], "built": ["Since 2001"]}),
                   ("Heat pump", {"heating": ["Heat pump"]}), ("Heating oil, 1–2 dwellings", {"types": ["1 dwelling", "2 dwellings"], "heating": ["Heating oil"]}), ("3+ dwellings, potential from 30 kWp", {"types": ["3+ dwellings"], "roof_min": 30}),
-                  ("New ground", {"new_ground": True})]
+                  ("No PV nearby yet", {"new_ground": True})]
 
 
 def best_audiences(part: pd.DataFrame, limit: int = 4) -> list[tuple]:
@@ -4153,7 +4294,9 @@ def page_areas() -> None:
     # `full`: all areas of the territory; `t`: the areas shown after the size filter, in the chosen order.
     full = area_table()
     t = full
-    f1, f2, _ = st.columns([3, 1.3, 2], vertical_alignment="bottom")
+    f1, f2, f3, _ = st.columns([3, 1.3, 0.8, 1.2], vertical_alignment="bottom")
+    # The two switches of the whole app (new builds, heritage-protected buildings); the area table already follows them (area_table()).
+    switches_popover(f3)
     # Ranking measure (label -> column of the area table) and a minimum size for the areas shown.
     measures = {"Expected per 100 buildings": "per_100", "Expected installations": "expected", "Strong leads": "strong"}
     measure = f1.segmented_control("Rank by", list(measures), key=sticky("a_measure", "Expected per 100 buildings"), required=True)
@@ -4252,7 +4395,7 @@ def page_areas() -> None:
                 about_area(x, expected(part)[0])),
                ("Per 100 buildings", "–" if small else f"{x['per_100']:.1f}", f"territory: {base:.1f}" if base is not None else "", about_per_100),
                ("Strong leads", fmt_int(x["strong"]), f"top 5 % of the {'territory' if c.scope == 'territory' else 'canton'}"),
-               ("Heating replaced recently", fmt_int(x["recent"]), "heat pump, last 2 years", ABOUT_RECENT)]
+               ("Heat pump added recently", fmt_int(x["recent"]), f"heat pump {c.ref_year - 1} or {c.ref_year}", about_recent())]
               + ([("Heat pumps", f"{100 * c.extras['hp_share_area'][chosen]:.0f} %", "of all residential buildings")] if chosen in c.extras.get("hp_share_area", {}) else [])
               + ([("Planned residential buildings", fmt_int(sum(planned.values())), f"{fmt_int(planned['under_construction'])} under construction · {fmt_int(planned['approved'])} approved · {fmt_int(planned['projected'])} projected", not_model)] if planned else
                  [("Planned residential buildings", "0", "none under construction, approved or projected", not_model)]))
@@ -4304,7 +4447,7 @@ def page_areas() -> None:
             cols_ = [chosen] + others
             # The lines of the comparison table: a label and a function that formats the value of one area row.
             lines = [("Buildings without PV", lambda r: fmt_int(r["buildings"])), ("Already with PV", lambda r: f"{r['share_pv']:.1f} %"), ("Area forecast", lambda r: "too small" if r.get("small", False) else fmt_count(r["expected"])), ("Expected per 100", lambda r: "too small" if r.get("small", False) else f"{r['per_100']:.1f}"),
-                     ("Strong leads", lambda r: fmt_int(r["strong"])), ("Heating replaced recently", lambda r: fmt_int(r["recent"]))]
+                     ("Strong leads", lambda r: fmt_int(r["strong"])), ("Heat pump added recently", lambda r: fmt_int(r["recent"]))]
             # A table with one column per area.
             st.html("<table class='sf-table'><tr><th></th>" + "".join(f"<th>{esc(a_)}</th>" for a_ in cols_) + "</tr>" + "".join("<tr><td>" + name_ + "</td>" + "".join(f"<td>{f_(t.loc[a_])}</td>" for a_ in cols_) + "</tr>" for name_, f_ in lines) + "</table>")
         # Open the area on the map page, or start a new campaign aimed at it.
@@ -4397,18 +4540,20 @@ def page_audiences() -> None:
     keys = {"types": "s_type", "built": "s_built", "heating": "s_heat", "strength": "s_strength", "roof_min": "s_roof", "new_ground": "s_new", "recent_heating": "s_recent"}
     with st.container(border=True):
         # Filters: type, period and heating in the first row; strength, roof potential and the two signals in the second. All are sticky.
-        f1, f2, f3 = st.columns(3)
+        f1, f2, f3, f7 = st.columns([1, 1, 1, 0.42], vertical_alignment="bottom")
         f1.multiselect("Building type", TYPES, key=sticky("s_type", []), placeholder="All")
         f2.multiselect("Built", BUILT[1:], key=sticky("s_built", []), placeholder="Any")
         f3.multiselect("Heating (register)", c.meta["heating_groups"], key=sticky("s_heat", []), placeholder="All")
+        # The two switches of the whole app; the pool of this page already follows them.
+        switches_popover(f7)
         # The two signal switches share the third column, one above the other, so that "Lead strength" gets the width of its five
         # options: in four columns it had 344 px for 368 px at 1440 px with the sidebar open and scrolled "Top 1%" out of view (eighth
         # app test). The order of the controls stays the same.
         f4, f5, f6 = st.columns([2.6, 1.2, 1.5], vertical_alignment="bottom")
         f4.segmented_control("Lead strength", list(STRENGTHS), key=sticky("s_strength", "All"), required=True, help=class_help("Filter: “Top 10%” includes the Top 1% and Top 5%.\n\n", AUDIENCE_END))
         f5.number_input("Roof potential at least (kWp)", min_value=0, max_value=500, step=5, key=sticky("s_roof", 0))
-        f6.toggle("Heating replaced recently", key=sticky("s_recent", False), help="Heat pump entered in the register in the last two years on a building older than 25 years.")
-        f6.toggle("New ground only", key=sticky("s_new", False), help="Only buildings in a 100 m square without any PV installation yet, and without PV on the same parcel or in the same building complex.")
+        f6.toggle("Heat pump added recently", key=sticky("s_recent", False), help=recent_help())
+        f6.toggle("No PV nearby yet", key=sticky("s_new", False), help=NEW_GROUND_HELP)
     # The audience as the filters define it, and its buildings in the territory.
     spec = {k: st.session_state[v] for k, v in keys.items()}
     part = audience_filter(pool, spec)
@@ -4594,7 +4739,7 @@ def page_campaigns() -> None:
             end = e7.date_input("End", value=dt.date.fromisoformat(k["end"]) if k.get("end") else None, format="DD.MM.YYYY", key=f"k_end_{kid}")
             # Dates as ISO text, "" if empty.
             fields["start"], fields["end"] = start.isoformat() if start else "", end.isoformat() if end else ""
-            e8, e9, e10 = st.columns([1.2, 2.5, 1.1])
+            e8, e9, e10, e11 = st.columns([1.2, 2.2, 1.3, 1.1], vertical_alignment="bottom")
             # Share of the control group and target; then areas or audience, depending on the target.
             fields["control"] = e10.number_input("Control group (%)", min_value=0, max_value=50, value=int(k.get("control", 10)), step=5, key=f"k_ctrl_{kid}", disabled=launched,
                                                  help="A random part of the chosen buildings that is held back and not contacted. Afterwards it shows what the campaign added: the model alone cannot tell.")
@@ -4608,6 +4753,9 @@ def page_campaigns() -> None:
                 names = list(w["audiences"])
                 # index None: no audience chosen yet.
                 fields["audience"] = e9.selectbox("Audience", names, index=names.index(k["audience"]) if k.get("audience") in names else None, placeholder="Choose a saved audience", key=f"k_aud_{kid}", disabled=launched) or ""
+            # The two switches of the whole app: before launch they decide which buildings the plan may take; after launch the
+            # recipients are fixed and the switches change only the other pages.
+            switches_popover(e11)
             # Any change is written to the campaign at once, and the page is drawn again with it.
             if any(k.get(a) != b for a, b in fields.items()):
                 k.update(fields)
@@ -4808,12 +4956,12 @@ style(theme)
 
 # ---- shell: run context and theme colours
 # CTX holds what every page needs in this run. The sidebar and the lines after it fill in territory, territory_name, include_new,
-# include_protected, has_territory, scope, ranks and pool.
+# include_protected, has_territory, scope, ranks, pool and room.
 # complete_year: the latest complete year of the PV register, the year before the date of the register (the project counts a year
 # as complete only in the course of the next year, because systems are reported late). The installation charts end with it.
 CTX = SimpleNamespace(df=df, meta=meta, extras=extras, theme=theme, ref_year=int(meta["reference_date"][:4]), outcome_year=int(meta["outcome_year"]),
                       complete_year=int(meta["pv_register_as_of"][:4]) - 1, territory=df, territory_name="Whole canton", include_new=False, include_protected=False, has_territory=False,
-                      scope="canton", ranks=None, pool=None)
+                      scope="canton", ranks=None, pool=None, room=None)
 
 STAGE_COLOURS, SIG = STAGE_PALETTE[theme], SIGNAL_PALETTE[theme]   # one colour concept, in the palette of the theme
 
@@ -4867,10 +5015,6 @@ with st.sidebar:
     if column:
         CTX.territory, CTX.has_territory = df[df[column].isin(chosen)], True
         CTX.territory_name = chosen[0] if len(chosen) == 1 else f"{len(chosen)} {'municipalities' if column == 'municipality' else 'grid areas'}"
-    # The switch for new builds; its help names the window, the count and the facts taken from the nearest building.
-    CTX.include_new = st.toggle("Include new builds", key=sticky("t_new", False), help=f"Buildings built in the last {meta.get('new_build_years', NEW_BUILD_YEARS)} years ({fmt_int(extras['new_builds'])} without PV in the canton). The model ranks them very high, "
-                                "but the solar roof cadastre has no roof data for them yet, so they are left out of leads, areas and campaigns unless you switch this on. "
-                                f"Those built in {meta['new_build_facts']['year_built']} take their grid operator, tariff and area from the nearest building.")
     # Search: up to five buildings and up to four customers; a click opens them.
     query = st.text_input("Search", key=sticky("q", ""), placeholder="Building, address or customer" if "address" in df.columns else "Building number or customer", label_visibility="collapsed", icon=":material/search:").strip()
     if query:
@@ -4946,9 +5090,12 @@ CTX.scope = "territory" if CTX.has_territory and setting("scope", "My territory"
 # pct is a percentile within the building type, so sorting by it interleaves both types.
 # Heritage-protected buildings: one switch for the whole app (decision E-058, D-1), read here because the pool depends on it and the
 # page draws the switch only later; app_flag() takes the value the user set last, on whichever page.
-CTX.include_protected = app_flag("t_protected")
+# New builds likewise (decision E-058, D-7 B): the switch moved from the sidebar into the popovers "More".
+CTX.include_new, CTX.include_protected = app_flag("t_new"), app_flag("t_protected")
 CTX.ranks = ranks(str(path), path.stat().st_mtime, bool(CTX.include_new), column, tuple(chosen))
 CTX.pool = ranked_pool(str(path), path.stat().st_mtime, bool(CTX.include_new), CTX.include_protected, column, tuple(chosen), CTX.scope)
+# Ranks of buildings with PV by the room left on their roof, for the view "Best leads for PV expansion" (cached like ranks()).
+CTX.room = room_ranks(str(path), path.stat().st_mtime, column, tuple(chosen))
 # Demo data are placed on the best buildings of the pool, so they are loaded once the pool exists; the sidebar button only sets a flag.
 # A new session starts with the demo workspace (decision E-050), so that the dashboards show at once how the app is used: only on the
 # session's first run and only into an empty workspace. A workspace file with entries is left alone, and "Remove demo data" stays done.

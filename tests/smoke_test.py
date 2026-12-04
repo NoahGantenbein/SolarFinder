@@ -10,14 +10,18 @@ Coverage, kept short so the check takes a few minutes (the full run of the proje
     - a new session starts with the demo workspace (decision E-050);
     - whole canton: every page, empty workspace and demo workspace, the tabs of the building page;
     - a large city (many areas) and a small municipality (areas under 300 buildings get no number): leads, map, areas;
-    - the parts of decision E-054: the lead view "New PV nearby", the new builds switched on, the filters for buildings without
-      PV and the button "Save" greyed out in the view "Has PV, room to expand" (and usable elsewhere), and the building page of a
-      new build of the current year, whose Facts tab must say where its grid operator, tariff and area come from;
-    - that heritage-protected buildings follow one switch for the whole app (decision E-058, D-1): the view "Has PV, room to
-      expand" against a count from the data file, and the same buildings and expected numbers on Marketing home, Leads ("All"),
-      Map, Audiences and a new campaign, in the canton and in one municipality, with the switch off and on;
+    - the parts of decision E-054: the lead view "Neighbour got PV", the new builds switched on, the filters for buildings without
+      PV and the button "Save" greyed out in the view "Best leads for PV expansion" (and usable elsewhere), and the building page
+      of a new build of the current year, whose Facts tab must say where its grid operator, tariff and area come from;
+    - that heritage-protected buildings follow one switch for the whole app (decision E-058, D-1): the view "Best leads for PV
+      expansion" against a count from the data file (all of it, and the top 1 % by unused roof within each building type, D-5),
+      and the same buildings and expected numbers on Marketing home, Leads ("All"), Map, Audiences and a new campaign, in the
+      canton and in one municipality, with the switch off and on;
     - that the area forecast is named so on Areas and adds up to the canton's expected number there (D-2), and that "Against a
-      random pick" reads 1.0× for all buildings (D-4).
+      random pick" reads 1.0× for all buildings (D-4);
+    - the five built-in lead views (D-5), the switches for new builds and heritage-protected buildings in every popover "More"
+      and not in the sidebar, with one value for the whole app (D-1, D-7 B), and that a session or workspace of App 4 still opens:
+      an old view name and an old tile name.
 """
 from __future__ import annotations
 
@@ -94,7 +98,7 @@ for demo in (False, True):
 # A large city and a small municipality: the pages whose numbers depend on the size of the areas.
 for place in ("Zürich", "Regensberg"):
     at = fresh(place)
-    for page, switches in (("leads", [("l_mode", "Map"), ("l_view", "New ground")]),
+    for page, switches in (("leads", [("l_mode", "Map"), ("l_view", "No PV nearby yet")]),
                            ("map", [("m_layer", "Hotspots"), ("m_focus", None)]),   # None: the first area the map offers
                            ("areas", [("a_min", 0), ("a_show", "Opportunity matrix")]),
                            ("mhome", [])):
@@ -131,22 +135,28 @@ def popovers(node, found: dict) -> dict:
 NO_PV_ONLY = ("l_recent", "l_new", "l_newpv", "l_covered")   # the filters that only apply to buildings without PV
 at = fresh(empty=True)
 at.session_state["goto"] = "leads"
-for label, values in (("view New PV nearby", {"l_view": "New PV nearby", "l_newpv": True, "l_strength": "Top 20%"}),
-                      ("new builds on", {"t_new": True}),
-                      ("view Has PV, room to expand", {"l_view": "Has PV, room to expand", "l_newpv": False, "l_strength": "Top 5%"})):
+# `count`: what the label of the popover "More" must count, the values of the steps before included (a signal filter, then the new
+# builds as well, then the new builds alone).
+for label, values, count in (("view Neighbour got PV", {"l_view": "Neighbour got PV", "l_newpv": True, "l_strength": "Top 20%"}, 1),
+                             ("new builds on", {"t_new": True}, 2),
+                             ("view Best leads for PV expansion", {"l_view": "Best leads for PV expansion", "l_newpv": False, "l_strength": "All"}, 1)):
     for key, value in values.items():
         at.session_state[key] = value
     run(at, f"canton leads/{label}")
     toggles = {t.key: t for t in at.toggle if t.key in NO_PV_ONLY}
-    greyed = label.startswith("view Has PV")
+    greyed = label.startswith("view Best leads for PV")
     if len(toggles) != len(NO_PV_ONLY):
         fail(f"canton leads/{label}", f"filters for buildings without PV found: {sorted(toggles)}")
     elif any(t.disabled != greyed for t in toggles.values()):
         fail(f"canton leads/{label}", f"filters for buildings without PV should be {'greyed out' if greyed else 'usable'}")
     elif greyed and not all("Only for buildings without PV" in (t.help or "") for t in toggles.values()):
         fail(f"canton leads/{label}", "a greyed-out filter does not say why")
-    # A saved view reopens the list of buildings without PV, so "Save" is greyed out in "Has PV, room to expand" as well.
+    # A saved view reopens the list of buildings without PV, so "Save" is greyed out in "Best leads for PV expansion" as well.
     save = popovers(at.main, {}).get("Save")
+    # The popover "More" counts the settings in it that differ from their defaults.
+    more = [k for k in popovers(at.main, {}) if k.startswith("More")]
+    if more != [f"More ({count})"]:
+        fail(f"canton leads/{label}", f"the popover More reads {more}, not More ({count})")
     if save is None:
         fail(f"canton leads/{label}", "the button Save was not found")
     elif save[0] != greyed:
@@ -154,9 +164,11 @@ for label, values in (("view New PV nearby", {"l_view": "New PV nearby", "l_newp
     elif greyed and "Only for buildings without PV" not in save[1]:
         fail(f"canton leads/{label}", "the greyed-out button Save does not say why")
 
-# The switch "Include heritage-protected buildings" must act in "Has PV, room to expand" too. The number of buildings the view shows,
-# with the switch off and on, against a count from the data file by the rule of that view: PV, at least 10 kWp of unused roof, roof
-# data not above ROOF_FACTOR times the footprint (read from app.py); heritage-protected buildings count only with the switch on.
+# The switch "Include heritage-protected buildings" must act in "Best leads for PV expansion" too. The number of buildings the view
+# shows, with the switch off and on, against a count from the data file by the rule of that view: PV, at least ROOM_MIN kWp of unused
+# roof, roof data not above ROOF_FACTOR times the footprint (both read from app.py); heritage-protected buildings count only with the
+# switch on. "All" shows every such building; "Top 1%" those whose rank by unused roof within their building type (1 or 2 dwellings,
+# the rest), the most first and protected buildings ranked too, is at most 1 % of the type's count.
 data = ROOT / "data" / "solarfinder.parquet"
 
 
@@ -173,23 +185,29 @@ def constant(name: str):
     return None
 
 
-roof_factor = constant("ROOF_FACTOR")
-if not isinstance(roof_factor, (int, float)):
-    fail("canton leads/view Has PV", "ROOF_FACTOR in app.py is not a plain number; the count from the data file needs it")
+roof_factor, room_min = constant("ROOF_FACTOR"), constant("ROOM_MIN")
+if not isinstance(roof_factor, (int, float)) or not isinstance(room_min, (int, float)):
+    fail("canton leads/view PV expansion", "ROOF_FACTOR or ROOM_MIN in app.py is not a plain number; the count from the data file needs them")
 else:
-    pv = pq.read_table(data, columns=["stage", "expansion_kwp", "roof_to_footprint", "protected", "protected_location"]).to_pandas()
-    pv = pv[(pv["stage"] == "has_pv") & (pv["expansion_kwp"] >= 10) & ~(pv["roof_to_footprint"].astype("float64") > roof_factor)]
+    pv = pq.read_table(data, columns=["stage", "building_type", "expansion_kwp", "roof_to_footprint", "protected", "protected_location"]).to_pandas()
+    pv = pv[(pv["stage"] == "has_pv") & (pv["expansion_kwp"] >= room_min) & ~(pv["roof_to_footprint"].astype("float64") > roof_factor)]
     listed = (pv["protected"].fillna(False).astype(bool) | pv["protected_location"].fillna(False).astype(bool)).to_numpy()
-    for include in (False, True):
-        at.session_state["t_protected"] = include
-        run(at, f"canton leads/view Has PV, protected included={include}")
-        # Label and value of a key figure: the label sits in a wrapper (<div class='lh'>) with an optional (i) button and its box.
-        shown = [m.group(1) for h in at.get("html") if (m := re.search(r"<div class='l'>Buildings</div>(?:<button.*?</div>)?</div><div class='v'[^>]*>([0-9']+)<", str(h.value)))]
-        wanted = f"{len(listed) if include else int((~listed).sum()):,}".replace(",", "'")
-        if not shown:
-            fail(f"canton leads/view Has PV, protected included={include}", "the key figure Buildings was not found")
-        elif shown != [wanted]:
-            fail(f"canton leads/view Has PV, protected included={include}", f"the view shows {', '.join(shown)} buildings, the data file gives {wanted}")
+    # Rank by unused roof within the building type, the most first, ties in file order (as room_ranks() in app.py).
+    kind = pv["building_type"].isin(["1 dwelling", "2 dwellings"])
+    top1 = (pv.groupby(kind)["expansion_kwp"].rank(method="first", ascending=False) / pv.groupby(kind)["expansion_kwp"].transform("size") <= 0.01).to_numpy()
+    for strength in ("All", "Top 1%"):
+        for include in (False, True):
+            at.session_state["l_strength"] = strength
+            at.session_state["t_protected"] = include
+            run(at, f"canton leads/view PV expansion {strength}, protected included={include}")
+            # Label and value of a key figure: the label sits in a wrapper (<div class='lh'>) with an optional (i) button and its box.
+            shown = [m.group(1) for h in at.get("html") if (m := re.search(r"<div class='l'>Buildings</div>(?:<button.*?</div>)?</div><div class='v'[^>]*>([0-9']+)<", str(h.value)))]
+            chosen = top1 if strength == "Top 1%" else (listed == listed)   # all of them for "All"
+            wanted = f"{int(chosen.sum() if include else (chosen & ~listed).sum()):,}".replace(",", "'")
+            if not shown:
+                fail(f"canton leads/view PV expansion {strength}, protected included={include}", "the key figure Buildings was not found")
+            elif shown != [wanted]:
+                fail(f"canton leads/view PV expansion {strength}, protected included={include}", f"the view shows {', '.join(shown)} buildings, the data file gives {wanted}")
     at.session_state["t_protected"] = False
 
 # The building page of a new build of the current year (its building number is not printed).
@@ -313,6 +331,49 @@ else:
     run(at, "v5 building/Next")
     if at.session_state["egid"] != two[1] or at.session_state["b_tab"] != "Overview":
         fail("v5 building", f"Next opened section {at.session_state['b_tab']} instead of Overview")
+
+# Version 5, step 3 (decision E-058, D-1, D-5, D-7 B): five built-in views; the switches for new builds and heritage-protected
+# buildings in the popover "More" of Leads, Areas, Audiences and Campaigns, not in the sidebar, with one value for the whole app.
+VIEWS = ["Best leads without PV", "Best leads for PV expansion", "Heat pump added recently", f"Neighbour got PV in {meta['pv_new_year']}", "No PV nearby yet"]
+SWITCHES = {"t_new", "t_protected"}
+at = fresh(empty=True)
+if any(t.label == "Include new builds" for t in at.sidebar.toggle):
+    fail("v5 sidebar", "the switch Include new builds is still in the sidebar")
+counts = {}
+for page in ("areas", "leads", "audiences", "campaigns"):
+    at.session_state["goto"] = page
+    run(at, f"v5 switches/{page}")
+    if page == "campaigns":   # the settings of a campaign, with their popover, show once a campaign is open
+        new = [b for b in at.button if b.label == "New campaign"]
+        if new:
+            new[0].click()
+            run(at, "v5 switches/campaigns new")
+    if page == "areas":   # switched on here, it must hold on every later page
+        at.session_state["t_new"] = True
+        run(at, "v5 switches/areas new builds on")
+    found = {t.key: t.value for t in at.toggle if t.key in SWITCHES}
+    if set(found) != SWITCHES:
+        fail(f"v5 switches/{page}", f"switches of the whole app found: {sorted(found)}")
+    elif found["t_new"] is not True:
+        fail(f"v5 switches/{page}", "the new builds switched on on Areas are off here")
+    if not any(k.startswith("More") for k in popovers(at.main, {})):
+        fail(f"v5 switches/{page}", "the popover More was not found")
+    if page == "leads":
+        pills = [p.options for p in at.get("pills")]
+        if not pills or list(pills[0]) != VIEWS:
+            fail("v5 leads/views", f"the built-in views read {pills[:1]}")
+# A session of App 4: an old view name opens the view that took its place; a saved tile under its old name still shows.
+at = fresh(empty=True)
+at.session_state["_sticky"]["l_view"] = "Has PV, room to expand"
+at.session_state["ws"]["settings"]["tiles_marketing"] = ["Heating replaced recently by area"]
+at.session_state["goto"] = "leads"
+run(at, "v5 old view name")
+if at.session_state["l_view"] != "Best leads for PV expansion":
+    fail("v5 old view name", f"the old view opened {at.session_state['l_view']}")
+at.session_state["goto"] = "mhome"
+run(at, "v5 old tile name")
+if "Heat pump added recently by area" not in page_text(at):
+    fail("v5 old tile name", "a tile saved under its old name is gone")
 
 print(f"\nDONE: {runs} runs, {len(failures)} failures")
 sys.exit(1 if failures else 0)
