@@ -13,9 +13,11 @@ Coverage, kept short so the check takes a few minutes (the full run of the proje
     - the parts of decision E-054: the lead view "New PV nearby", the new builds switched on, the filters for buildings without
       PV and the button "Save" greyed out in the view "Has PV, room to expand" (and usable elsewhere), and the building page of a
       new build of the current year, whose Facts tab must say where its grid operator, tariff and area come from;
-    - that "Hide listed buildings" acts in "Has PV, room to expand": the number of buildings shown, with the switch on and off,
-      against a count from the data file;
-    - that a campaign on the whole territory leaves listed buildings out, as audiences do.
+    - that heritage-protected buildings follow one switch for the whole app (decision E-058, D-1): the view "Has PV, room to
+      expand" against a count from the data file, and the same buildings and expected numbers on Marketing home, Leads ("All"),
+      Map, Audiences and a new campaign, in the canton and in one municipality, with the switch off and on;
+    - that the area forecast is named so on Areas and adds up to the canton's expected number there (D-2), and that "Against a
+      random pick" reads 1.0× for all buildings (D-4).
 """
 from __future__ import annotations
 
@@ -152,9 +154,9 @@ for label, values in (("view New PV nearby", {"l_view": "New PV nearby", "l_newp
     elif greyed and "Only for buildings without PV" not in save[1]:
         fail(f"canton leads/{label}", "the greyed-out button Save does not say why")
 
-# "Hide listed buildings" must act in "Has PV, room to expand" too. The number of buildings the view shows, with the switch on and
-# off, against a count from the data file by the rule of that view: PV, at least 10 kWp of unused roof, roof data not above
-# ROOF_FACTOR times the footprint (read from app.py); listed buildings are left out only with the switch on.
+# The switch "Include heritage-protected buildings" must act in "Has PV, room to expand" too. The number of buildings the view shows,
+# with the switch off and on, against a count from the data file by the rule of that view: PV, at least 10 kWp of unused roof, roof
+# data not above ROOF_FACTOR times the footprint (read from app.py); heritage-protected buildings count only with the switch on.
 data = ROOT / "data" / "solarfinder.parquet"
 
 
@@ -178,16 +180,17 @@ else:
     pv = pq.read_table(data, columns=["stage", "expansion_kwp", "roof_to_footprint", "protected", "protected_location"]).to_pandas()
     pv = pv[(pv["stage"] == "has_pv") & (pv["expansion_kwp"] >= 10) & ~(pv["roof_to_footprint"].astype("float64") > roof_factor)]
     listed = (pv["protected"].fillna(False).astype(bool) | pv["protected_location"].fillna(False).astype(bool)).to_numpy()
-    for hide in (True, False):
-        at.session_state["l_listed"] = hide
-        run(at, f"canton leads/view Has PV, hide listed={hide}")
+    for include in (False, True):
+        at.session_state["t_protected"] = include
+        run(at, f"canton leads/view Has PV, protected included={include}")
         # Label and value of a key figure: the label sits in a wrapper (<div class='lh'>) with an optional (i) button and its box.
         shown = [m.group(1) for h in at.get("html") if (m := re.search(r"<div class='l'>Buildings</div>(?:<button.*?</div>)?</div><div class='v'[^>]*>([0-9']+)<", str(h.value)))]
-        wanted = f"{int((~listed).sum()) if hide else len(listed):,}".replace(",", "'")
+        wanted = f"{len(listed) if include else int((~listed).sum()):,}".replace(",", "'")
         if not shown:
-            fail(f"canton leads/view Has PV, hide listed={hide}", "the key figure Buildings was not found")
+            fail(f"canton leads/view Has PV, protected included={include}", "the key figure Buildings was not found")
         elif shown != [wanted]:
-            fail(f"canton leads/view Has PV, hide listed={hide}", f"the view shows {', '.join(shown)} buildings, the data file gives {wanted}")
+            fail(f"canton leads/view Has PV, protected included={include}", f"the view shows {', '.join(shown)} buildings, the data file gives {wanted}")
+    at.session_state["t_protected"] = False
 
 # The building page of a new build of the current year (its building number is not printed).
 year = json.loads(pq.read_schema(data).metadata[b"solarfinder"])["new_build_facts"]["year_built"]
@@ -203,36 +206,63 @@ else:
     if not any("taken from the nearest building" in str(h.value) for h in at.get("html")):
         fail("new build", "the Facts tab does not say where the facts of a new build come from")
 
-# Listed buildings are left out of every campaign target, as in audiences (eighth app test, T8-16). A new campaign aims at the
-# whole territory; the number of buildings it can address ("of … buildings" under Contacts) must equal the audience without any
-# filter, which leaves listed buildings out, and must be smaller than the territory's buildings without PV on the map.
+# One switch for heritage-protected buildings, the same numbers on every page (decision E-058, D-1 to D-4). In the canton and in one
+# municipality, with the switch off and on: the buildings without PV and the expected first installations must be the same on Marketing
+# home, Leads ("All"), Map (whole territory) and Audiences (no filter); a new campaign on the whole territory can address as many
+# buildings; Areas names its number "Area forecast" and, for the whole canton with every area shown, it equals the canton's expected
+# number; "Against a random pick" reads 1.0× for all buildings. The count of buildings is also checked against the data file.
 def figure(at: AppTest, label: str) -> list[str]:
     """The value of the key figure `label` on the page (same markup as above)."""
-    return [m.group(1) for h in at.get("html") if (m := re.search(rf"<div class='l'>{label}</div>(?:<button.*?</div>)?</div><div class='v'[^>]*>([0-9']+)<", str(h.value)))]
+    return [m.group(1) for h in at.get("html") if (m := re.search(rf"<div class='l'>{label}</div>(?:<button.*?</div>)?</div><div class='v'[^>]*>([0-9'.×–]+)<", str(h.value)))]
 
 
-at = fresh(empty=True)
-at.session_state["goto"] = "audiences"
-run(at, "canton audiences/no filter")
-audience = figure(at, "Buildings")
-at.session_state["goto"] = "map"
-run(at, "canton map/whole territory")
-territory = figure(at, "Buildings without PV")
-at.session_state["goto"] = "campaigns"
-run(at, "canton campaigns")
-new = [b for b in at.button if b.label == "New campaign"]
-if not new:
-    fail("canton campaigns", "the button New campaign was not found")
-else:
-    new[0].click()
-    run(at, "canton campaigns/new, whole territory")
-    reach = [m.group(1) for h in at.get("html") if (m := re.search(r"of ([0-9']+) buildings", str(h.value)))]
-    if len(audience) != 1 or len(territory) != 1 or not reach:
-        fail("canton campaigns/new", f"a number was not found (audience {audience}, territory {territory}, campaign {reach})")
-    elif reach[0] != audience[0]:
-        fail("canton campaigns/new", f"the campaign can address {reach[0]} buildings, the audience without filter has {audience[0]}: listed buildings are counted")
-    elif int(reach[0].replace("'", "")) >= int(territory[0].replace("'", "")):
-        fail("canton campaigns/new", f"the campaign can address {reach[0]} of {territory[0]} buildings without PV: listed buildings are counted")
+# New builds are left out by default; the data file has no column for them, so they are marked by the rule of load() in app.py:
+# built in the last NEW_BUILD_YEARS years before the reference date (the data file may state its own number of years).
+meta = json.loads(pq.read_schema(data).metadata[b"solarfinder"])
+no_pv = pq.read_table(data, columns=["stage", "year_built", "municipality", "protected", "protected_location"]).to_pandas()
+new_build = no_pv["year_built"].astype("float64") > int(meta["reference_date"][:4]) - meta.get("new_build_years", constant("NEW_BUILD_YEARS"))
+no_pv = no_pv[(no_pv["stage"] == "no_pv") & ~new_build]
+no_pv["listed"] = no_pv["protected"].fillna(False).astype(bool) | no_pv["protected_location"].fillna(False).astype(bool)
+for place in (None, "Uster"):
+    for include in (False, True):
+        tag = f"{place or 'canton'}, protected included={include}"
+        at = fresh(place, empty=True)
+        at.session_state["_sticky"]["t_protected"] = include
+        seen = {}
+        for page, count_label in (("mhome", "Buildings without PV"), ("leads", "Matching buildings"), ("map", "Buildings without PV"), ("audiences", "Buildings")):
+            at.session_state["goto"] = page
+            if page == "leads":
+                at.session_state["_sticky"]["l_strength"] = "All"
+            run(at, f"same numbers/{tag}/{page}")
+            seen[page] = (figure(at, count_label), figure(at, "Expected first installations"))
+            if page in ("leads", "audiences") and figure(at, "Against a random pick") != ["1.0×"]:
+                fail(f"same numbers/{tag}/{page}", f"all buildings read {figure(at, 'Against a random pick')} against a random pick, not 1.0×")
+        if len({str(v) for v in seen.values()}) != 1 or any(len(c_) != 1 or len(e_) != 1 for c_, e_ in seen.values()):
+            fail(f"same numbers/{tag}", f"buildings and expected numbers differ between pages: {seen}")
+        part = no_pv if place is None else no_pv[no_pv["municipality"] == place]
+        wanted = f"{len(part) if include else int((~part['listed']).sum()):,}".replace(",", "'")
+        if seen["mhome"][0] != [wanted]:
+            fail(f"same numbers/{tag}", f"Marketing home counts {seen['mhome'][0]} buildings without PV, the data file gives {wanted}")
+        at.session_state["goto"] = "campaigns"
+        run(at, f"same numbers/{tag}/campaigns")
+        new = [b for b in at.button if b.label == "New campaign"]
+        if not new:
+            fail(f"same numbers/{tag}/campaigns", "the button New campaign was not found")
+        else:
+            new[0].click()
+            run(at, f"same numbers/{tag}/campaigns new")
+            reach = [m.group(1) for h in at.get("html") if (m := re.search(r"of ([0-9']+) buildings", str(h.value)))]
+            if reach[:1] != seen["mhome"][0]:
+                fail(f"same numbers/{tag}/campaigns", f"the campaign can address {reach} buildings, the other pages count {seen['mhome'][0]}")
+        if place is None:
+            at.session_state["goto"] = "areas"
+            at.session_state["_sticky"]["a_min"] = 0
+            run(at, f"same numbers/{tag}/areas")
+            # The first match is the key figure at the top; the area profile below has a fact box of the same name.
+            if figure(at, "Area forecast")[:1] != seen["mhome"][1]:
+                fail(f"same numbers/{tag}/areas", f"the area forecast of all areas is {figure(at, 'Area forecast')[:1]}, the canton expects {seen['mhome'][1]}")
+            if figure(at, "Expected first installations"):
+                fail(f"same numbers/{tag}/areas", "Areas still calls its number Expected first installations")
 
 # Version 5, step 1 (decision E-058).
 def note_of(at: AppTest, label: str) -> list[str]:
