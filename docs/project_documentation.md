@@ -78,6 +78,12 @@ buildings that got a first PV system from any installer. In the app's situation,
 every 100 expected, 77 for buildings with one or two dwellings and 122 for the larger ones. The market had fallen from 2.52
 first installations per 100 buildings in 2024 to 2.01 in 2025.
 
+Within a class the model keeps separating. In the largest class, the bottom 80% of the houses with one or two dwellings, the
+fifth with the lowest probabilities got 0.50 first installations per 100 buildings in 2025 and the fifth with the highest
+2.97, while one rate per class gave all of them 1.88. So since App 5.1 each building carries its class rate weighted by its
+probability within the class. Every class keeps its total, and in the final test this fit the areas and the building types by
+construction period clearly better than one rate per class.
+
 For marketing, the app shares the canton's expected number out to areas by the sum of building probabilities. In 2025 that put
 12.5% of the installations in the wrong areas (11.1% to 13.8%). Three other area models and three simple numbers a team could
 look up, like each area's rate of the last three years, did about as well, between 12.6% and 13.5%. Only the size of the area
@@ -103,7 +109,9 @@ only as a signal.
 ### How the app uses the results
 
 The app runs no model. It reads the data file once, keeps it in memory for all visitors and then only filters, sums and draws,
-which keeps it fast. Expected numbers are sums of class adoption rates, except on Areas, which uses the area forecast.
+which keeps it fast. Expected numbers add up each building's adoption rate: the rate of its class, weighted by the
+building's probability within the class, so that every class keeps its measured total. Only Areas uses the area forecast,
+and for one area of 300 buildings or more the two differ by less than 4%.
 
 The four charts for our slides are in `docs/figures/`, each PNG next to a CSV of its numbers, drawn by notebook 04.
 
@@ -198,19 +206,19 @@ data are older and miss new buildings. Buildings protected only by their municip
 uncertain: 41% of the areas under 300 buildings landed between 30% below and 50% above their expected number in 2025, against
 81% of those with 1'000 to 2'999 buildings.
 
-Expected numbers come from one rate per class. A list adds up the adoption rate of each building's class, so a building at the
-top of a class counts the same as one at its bottom, and Areas, with its own forecast, can name a different number for the same
-buildings. Heating, a recently added heat pump and solar panels on the same plot are not in the model. A filter on them changes
-which buildings count, not their rates, although in the final test buildings with a recent heat pump got a first system at 5.4
-per 100 against 1.99 on average. The app says so where it shows these numbers.
+Expected numbers rest on the adoption rates of the classes, weighted within each class by the model's probabilities. Where two
+classes meet, a lead listed lower can show a slightly higher rate than one above it, by up to 8% without new builds. The range
+is narrower than the true uncertainty: in 2025 it held the actual number for 89% of random lists of 500 buildings but for only
+69% of the areas with 300 or more buildings, because the market fell below the years the range spans. Heating, a recently added
+heat pump and solar panels on the same plot are not in the model. A filter on them changes which buildings count, not their
+rates, although in the final test buildings with a recent heat pump got a first system at 5.4 per 100 against 1.99 on average.
+The app says so where it shows these numbers.
 
 Where we see potential: measuring the model on real predictions over the coming year, dated yearly copies of the sources,
 municipal heritage inventories, roofs assigned to single buildings, and a stacking set up for the time structure of the data.
-Within the current data, a rate per building (the class rate scaled by the building's probability within its class) would keep
-every class total and bring Leads, Audiences and Areas closer together. Signals outside the model, such as a recently added heat
-pump, could enter the expected numbers as measured factors, so that a filter on them changes the rates too. Such a factor needs
-more than the one test year we have, so we left it for a later version.
-The biggest gain, data on owners and their intentions, is beyond open data. And the model measures likelihood, not effect:
+Signals outside the model, such as a recently added heat pump, could enter the expected numbers as measured factors, so that a
+filter on them changes the rates too. Such a factor needs more than the one test year we have, so we left it for a later
+version. The biggest gain, data on owners and their intentions, is beyond open data. And the model measures likelihood, not effect:
 whether contacting an owner changes anything needs a field test with a control group, which the campaign page prepares.
 
 ## Use of AI

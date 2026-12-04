@@ -80,8 +80,9 @@ How the numbers are made, in plain words
                         classes Top 1%, Top 5%, Top 10%, Top 20% and Other (class_of()). A class is a rank, not a chance. A
                         "strong lead" is in the Top 5% of the chosen comparison.
     Adoption rate       For each class and building type, notebook 04 counted how many of 100 buildings got a first PV system in
-                        one year. Each building carries the rate of its class in the canton (column "rate", made in load()); new
-                        builds have their own rate where the data file has one.
+                        one year; new builds have their own rate where the data file has one. Each building carries its class's
+                        rate weighted by its probability within the class (column "rate", made in load(); decision E-060): the
+                        class keeps its total, and a building with twice the class's mean probability counts twice.
     Expected number     "Expected first installations" adds up the adoption rates of a selection (expected()): 1'000 buildings
                         at 2 in 100 expect 20 first systems in the next 12 months, from any installer.
     Range               The same sum with the adoption rates of each earlier year (a market as weak or as strong as then), and
@@ -214,6 +215,11 @@ Version
                        counts have thousands separators, and the demo fits small territories and keeps its dates in order. An
                        end before the start is named, a saved view or audience is not replaced or deleted without notice, and
                        the budget comparison repeats no row.
+    5.1.0  2026-12-04  Each building's adoption rate is its class rate weighted by its probability within the class (decision
+                       E-060). The classes keep their totals; within a class the model's order now counts, so audiences, lists
+                       and campaigns name what their buildings are likely to bring, and the sum for an area comes within a few
+                       percent of its area forecast. The building page names its own rate next to its class rate. A campaign
+                       says how many of the buildings added by hand already have solar panels.
 """
 # Type hints such as `str | None` stay text and are not evaluated when the file runs.
 from __future__ import annotations
@@ -246,7 +252,7 @@ import streamlit as st
 # choices, defaults and assumptions that pages and the workspace checks use. Nothing here depends on the user.
 #
 # Version shown in the sidebar footer; the version history is in the docstring above.
-APP_VERSION = "5.0.2"
+APP_VERSION = "5.1.0"
 # The folder of this file; paths to the data file and the workspace file are built from it.
 HERE = Path(__file__).resolve().parent
 # The data file the app reads unless `--data` names another one. Streamlit Community Cloud always starts the app from the root
@@ -282,9 +288,11 @@ STRENGTHS = {"Top 1%": 0.01, "Top 5%": 0.05, "Top 10%": 0.10, "Top 20%": 0.20, "
 # E-058), because that estimate was tested for whole areas. Checked on data version 10 (sixth app test, 4.12.2026,
 # all leads): with the default (canton, no new builds) 2'404 of 188'601 leads show one class higher than class_segment; with one
 # municipality as the territory the two differ in both directions by up to three classes (88 leads show "Top 1%" with the class
-# "Top 20%" for the adoption rate, 20 show "Top 10%" with "Top 1%"). Without new builds a lead listed lower never has a higher adoption rate within
-# its territory and building type (0 of 320 municipality and type groups), so the class gives the order and the adoption rate the level;
-# with new builds it does in 253 of 320, because new builds have their own rates.
+# "Top 20%" for the adoption rate, 20 show "Top 10%" with "Top 1%"). The list order is the model's; the adoption rate gives the level.
+# Since each building has its own rate (decision E-060), a lead listed lower can carry a slightly higher rate where two classes meet,
+# because the measured class rates do not join exactly at the class edges: without new builds in 41 of 320 municipality and type
+# groups, by at most 8 % (one rate per class: 0); with new builds in 104 of 320, by up to twice, because new builds have their own
+# rates (one rate per class: 123). Counted with skripte/117 in the project folder, part 6, on 4.12.2026.
 # Markdown: one short paragraph per question, so that the tooltip reads in steps; class_help() puts the control's own first line in
 # front and fills in the year. Kept short enough that at desktop width the tooltip box (at most 300 px high in Streamlit 1.67) shows
 # it without scrolling, the first line included. On a phone the box is narrower, the same text runs to more lines and the tooltip
@@ -327,9 +335,10 @@ def about_expected() -> str:
     # is poisson_range(10) = (5, 15), see there.
     return (f"<p><b>What it counts.</b> Buildings likely to get a first solar system in the next 12 months, from any installer.</p>"
             f"<p><b>How.</b> Each building has a class within its building type (Top 1%, Top 5% and so on). For each class the data "
-            f"show how many of 100 such buildings got a first system in {m['rates_expected_year']}, its adoption rate. The number adds up "
-            f"these rates. Heating, a recent heat pump and solar panels on the same plot are not in the model, so filtering on them "
-            f"does not change the rates.</p>"
+            f"show how many of 100 such buildings got a first system in {m['rates_expected_year']}, its adoption rate. Within the class "
+            f"each building counts by its probability from the model, so the class keeps its total. The number adds up these rates. "
+            f"Heating, a recent heat pump and solar panels on the same plot are not in the model, so filtering on them does not "
+            f"change the rates.</p>"
             f"<p><b>Range.</b> The sum is repeated with the adoption rates of {named}. The range runs from the lowest to the highest "
             f"sum: a market as weak or as strong as in one of these years. A market weaker than in all of them would end below it.</p>"
             f"<p><b>Short lists.</b> With few buildings luck matters more. Chance alone lets a list that expects 10 systems end anywhere "
@@ -358,11 +367,11 @@ def about_area(row: pd.Series | None = None, by_class: float | None = None, smal
     their own that a total over several areas still counts (tenth app test)."""
     m, ar = CTX.meta, CTX.meta["area_ranges"]
     # The end of the second paragraph: the sum of adoption rates for the same buildings if given; else (no single area, e.g. the home
-    # tile over several areas) that the two can differ a lot for one area. Checked on data version 10 (eighth app test, 4.12.2026, areas
-    # of 300 buildings and more, canton, no new builds): the area estimate lay between 0.82 and 1.15 times the sum of adoption rates in
-    # the 131 municipalities, but between 0.24 and 1.11 times in the 47 city districts, 19 of which differ by more than 30 %.
+    # tile over several areas) how close the two come. Since each building's rate is weighted by its probability (decision E-060), the
+    # sum for an area of 300 buildings or more lies between 0.98 and 1.04 times its area forecast, with all four settings of the two
+    # switches (skripte/117 and its check of 4.12.2026 in the project folder); with one rate per class it lay between 0.87 and 4.26 times.
     lists = (f" For the same buildings that sum is {fmt_count(by_class)}." if by_class is not None
-             else " For one area the two can differ a lot, most in the city districts of Zurich and Winterthur.")
+             else " For one area the two differ by a few percent at most.")
     # A total over several areas counts the small ones too, e.g. " The total here still counts the 26 smaller areas. A forecast of
     # their own would be too uncertain." Their buildings belong to the territory, so the canton's total stays the canton's expected
     # number (decision E-058, D-2; T10-04 of the tenth app test).
@@ -373,7 +382,7 @@ def about_area(row: pd.Series | None = None, by_class: float | None = None, smal
     out = (f"<p><b>Area forecast.</b> How many buildings without solar panels in the area are likely to get a first solar system in the "
            f"next 12 months. The app shares out the canton's expected number by the model's probabilities of each area's buildings. "
            f"Areas under {fmt_int(ar['too_small_below'])} buildings get no forecast.{here}</p>"
-           f"<p><b>Other pages.</b> They add up the adoption rates of the buildings' classes instead (“Expected first installations”).{lists}</p>")
+           f"<p><b>Other pages.</b> They add up the buildings' adoption rates instead (“Expected first installations”).{lists}</p>")
     # One area with a forecast: its size class (as in area_span) and how areas of that size scattered in the validation years.
     if row is not None and not row["small"]:
         band = next(b for b in ar["classes"] if row["buildings"] >= b["from"] and (b["to"] is None or row["buildings"] <= b["to"]))
@@ -929,7 +938,8 @@ def poisson_range(mean: float, coverage: float = 0.90) -> tuple[float, float]:
 
 
 def expected(frame: pd.DataFrame) -> tuple[float, float, float]:
-    """Expected first installations in a selection: observed adoption rate of each building's class, summed. Range: the selection's
+    """Expected first installations in a selection: each building's adoption rate (its class's observed rate, weighted by its
+    probability within the class, see load()), summed. Range: the selection's
     total with the adoption rates of each year of the range (metadata 'rates_range_years'), lowest and highest, widened by random scatter. The totals
     are taken per year, not per building: a selection never had all its classes at their best or worst year at once.
     Returns (expected, low, high), all in installations over the next 12 months.
@@ -982,7 +992,7 @@ def kpi_random(e: float, n: int) -> tuple:
 
     In plain words, the lift of the ranking: how many times as many first installations this selection is likely to bring as the
     same number of buildings drawn at random from the territory. 1.0× means the selection is no better than chance. In the canton,
-    the demo audience "oil-heated houses 1946–1980" reads 1.0× and "best-ranked houses" 2.8× (counted for DEMO_AUDIENCES)."""
+    the demo audience "oil-heated houses 1946–1980" reads 1.2× and "best-ranked houses" 2.8× (counted for DEMO_AUDIENCES)."""
     # e.g. 50 expected among 1'000 buildings at an average rate of 0.02 -> random 20, "2.5×", note "50 vs 20 at random". Both numbers
     # take the style of the larger one, so that 26 is not set against 9.9 but against 10.
     r = n * random_rate()
@@ -1165,11 +1175,27 @@ def load(path: str, modified: float) -> tuple[pd.DataFrame, dict, dict]:
     # exists (buildings with PV). e.g. a new build of class "Top 5%" takes the new-build rate of that class where the file has one.
     per_year = {y: np.array([rates.get((s, c, y, bool(n)), rates.get((s, c, y, None), np.nan)) for s, c, n in keys]) for y in sorted(set(meta["rates_range_years"]) | {meta["rates_expected_year"]})}
     level = float((meta.get("level") or {}).get("factor", 1.0))   # market level the expected numbers are set to; 1 = the adoption rates as observed
-    # The adoption rate behind every expected number of lists, maps, audiences and campaigns: the rate of the chosen year, times the level.
-    frame["rate"] = per_year[meta["rates_expected_year"]] * level
+    # Each building's own share of its class rate (decision E-060, N-2 of the triage of 4.12.2026): its model probability divided by
+    # the mean probability of all buildings in the canton that take the same rate (segment, class and, where the file has a separate
+    # rate for them, new build or not). The class keeps its observed total, because the shares of a class average exactly 1, but
+    # within the class a building counts by its probability. E.g. a class rate of 1.9 in 100 and a probability twice the class mean
+    # give 3.8 in 100. Why: in the final test the fifths of the largest class ("Other", houses with 1–2 dwellings) got 0.5 to 3.0
+    # first systems in 100, which one rate per class set to 1.9 for all; and sums per area now come within a few percent of the
+    # area forecast on Areas (notebook 04, section 12).
+    own_rate = np.array([(s, c, meta["rates_expected_year"], bool(n)) in rates for s, c, n in keys])
+    same_rate = frame["segment"].astype(str) + "|" + frame["class_segment"].astype(str) + "|" + np.where(own_rate, frame["new_build"].astype(str), "all")
+    p_ = frame["p_expected"].astype("float64")
+    mean_p = p_.groupby(same_rate).transform("mean")
+    # A building without a probability, or a group whose probabilities are all zero, keeps the plain class rate (share 1).
+    frame["rate_share"] = (p_ / mean_p).where(mean_p > 0).fillna(1.0)
+    # The adoption rate behind every expected number of lists, maps, audiences and campaigns: the class rate of the chosen year, times
+    # the building's share of it, times the level.
+    frame["rate"] = per_year[meta["rates_expected_year"]] * frame["rate_share"] * level
+    # The plain rate of the building's class, which the building page and the quick view name next to the building's own rate.
+    frame["class_rate"] = per_year[meta["rates_expected_year"]] * level
     # rate_y1, rate_y2, … in the order of rates_range_years; expected() sums each of them over a selection.
     for i, y in enumerate(meta["rates_range_years"][:len(RATE_YEAR_COLUMNS)]):
-        frame[RATE_YEAR_COLUMNS[i]] = per_year[y]   # adoption rate of the building's class in each year of the range, for the range of a selection
+        frame[RATE_YEAR_COLUMNS[i]] = per_year[y] * frame["rate_share"]   # the building's rate in each year of the range, for the range of a selection
     # Construction period; buildings without a year of construction get "Unknown".
     # np.select takes the first condition that holds, so 1975 -> "1946–1980"; NaN meets none and becomes "Unknown".
     frame["built_band"] = np.select([year < 1946, year <= 1980, year <= 2000, year > 2000], BUILT[1:], default="Unknown")
@@ -1195,7 +1221,7 @@ def load(path: str, modified: float) -> tuple[pd.DataFrame, dict, dict]:
     # "all" counts every building without PV, "established" leaves out new builds (the default of the switch "Include new builds"). Each holds the total per
     # year of the range and the "central" total; level_span() divides them.
     # e.g. {"all": {2023: …, 2024: …, 2025: …, "central": …}, "established": {…}}; nansum skips buildings without a rate.
-    level_years = {key: {int(y): float(np.nansum(per_year[y][leads & mask])) for y in meta["rates_range_years"]} | {"central": float(np.nansum(frame["rate"].to_numpy()[leads & mask]))}
+    level_years = {key: {int(y): float(np.nansum((per_year[y] * frame["rate_share"].to_numpy())[leads & mask])) for y in meta["rates_range_years"]} | {"central": float(np.nansum(frame["rate"].to_numpy()[leads & mask]))}
                    for key, mask in (("all", np.ones(len(frame), dtype=bool)), ("established", ~frame["new_build"].to_numpy()))}
     # Figures derived once from the whole canton: PV share per municipality, median yield per kWp of roof potential (kWh), the rates and
     # the level, the number of new builds without PV, the 95th percentile of roof potential (a full roof bar in lists), the totals per year
@@ -1744,15 +1770,16 @@ DEMO_CUSTOMERS = [("Cooperative", "Wohnbaugenossenschaft Sonnenhang", "Petra Von
 # marketing team (owner's review of 4.12.2026: the one audience of App 5.0.0, "Heat pump added recently", read hardly better than
 # chance). The figure counts only what the model knows: heating, a recent heat pump and solar panels on the same plot are not in the
 # model, so a filter on them changes which buildings are in, not their adoption rates (independent review of 4.12.2026, R-01). Each is (name, spec); the spec keys are those of a saved audience (AUDIENCE_KEYS), the rest of the spec is empty. Measured on
-# data version 10 for the whole canton with both switches of "More" off (counted on the page Audiences, 4.12.2026), as buildings,
-# expected first installations and "Against a random pick":
+# data version 10 for the whole canton with both switches of "More" off (counted on the page Audiences, 4.12.2026, App 5.1.0 with
+# each building's own adoption rate), as buildings, expected first installations and "Against a random pick":
 #   - best-ranked houses: 5'931 buildings, 335 expected, 2.8×; the model's ranking alone, the strongest kind of audience;
-#   - oil heating, Top 10%: 2'370, 99, 2.1×; the ranking picks the best of the buildings with an old heating system;
+#   - oil heating, Top 10%: 2'370, 98, 2.1×; the ranking picks the best of the buildings with an old heating system;
 #   - heat pump added recently, Top 20%: 944, 34, 1.8×; the figure shows the ranking only, because the signal is outside the model;
 #     in the final test such buildings installed about 2.7 times as often as the average (5.4 against 1.99 in 100, the filter's help);
-#   - large roofs on apartment buildings: 5'924, 191, 1.6×; few owners, many kWp each, worth an information evening;
-#   - oil-heated houses 1946–1980: 19'185, 389, 1.0×; the classic guess of a marketing team, which the model ranks no better than a
-#     random pick (the heating itself it does not know).
+#   - large roofs on apartment buildings: 5'924, 193, 1.6×; few owners, many kWp each, worth an information evening;
+#   - oil-heated houses 1946–1980: 19'185, 453, 1.2×; the classic guess of a marketing team, which the model ranks hardly better than
+#     a random pick. The heating itself it does not know, and in the final test buildings of 1946–1980 with oil heating got fewer
+#     first systems than their rates said (1.16 against 1.87 in 100, skripte/117 in the project folder).
 # In another territory the figures differ, and an audience can be empty; load_demo() then leaves out what it cannot fill.
 DEMO_AUDIENCES = [("Demo · Best-ranked houses", {"types": ["1 dwelling", "2 dwellings"], "strength": "Top 5%"}),
                   ("Demo · Oil heating, Top 10%", {"heating": ["Heating oil"], "strength": "Top 10%"}),
@@ -2859,7 +2886,9 @@ def preview(egid: int, key: str) -> None:
     if row["stage"] == "no_pv" and not known(row["pct"]):
         second = ("Rank", "Not ranked", "new build: only with “Include new builds”" if row["new_build"] else "not in the current selection")
     elif row["stage"] == "no_pv":
-        second = ("Adoption rate", f"{100 * row['rate']:.1f} in 100" if known(row["rate"]) else "–", f"{CTX.meta['rates_expected_year']} · class {rate_class} in the canton")
+        # The building's own rate, and the plain rate of its class in the canton for comparison (decision E-060).
+        second = ("Adoption rate", f"{100 * row['rate']:.1f} in 100" if known(row["rate"]) else "–",
+                  f"{CTX.meta['rates_expected_year']} · class {rate_class}: {100 * row['class_rate']:.1f}" if known(row["class_rate"]) else str(CTX.meta["rates_expected_year"]))
     else:
         second = ("Installed", f"{row['pv_kwp']:.1f} kWp", f"since {int(row['pv_first_year'])}")
     facts([("Roof potential", fmt_roof_kwp(row["roof_potential_kwp"]), "", about_roof()), second])
@@ -3380,7 +3409,7 @@ def home(sales: bool) -> None:
                "<p><b>Counted.</b> Deals from Contacted to Negotiation. New deals are left out here, while Pipeline counts them as open.</p>"),
               (f"Won in {t_[:4]}", fmt_int(len(won)), f"{fmt_int(sum(deal_kwp(e) for e in won))} kWp", "good")])
     else:
-        # Marketing figures: buildings without PV, expected first installations (class adoption rates), running campaigns, and the share of the
+        # Marketing figures: buildings without PV, expected first installations (adoption rates), running campaigns, and the share of the
         # recipients of launched campaigns that are in the pipeline beyond "New".
         e, rng = exp_text(c.pool)
         ks = [k for k in ws()["campaigns"].values() if k["status"] in ("Running", "Done")]
@@ -3652,7 +3681,7 @@ def page_leads() -> None:
               ("Unused roof capacity", fmt_mwp(cand['expansion_kwp'].sum()), "upper limit", "", "<p><b>Unused.</b> Roof potential minus the capacity already installed.</p>"),
               ("Installed today", fmt_mwp(cand['pv_kwp'].sum()), f"median {cand['pv_kwp'].median():.1f} kWp per building"), ("Median room", f"{fmt_int(cand['expansion_kwp'].median())} kWp", "")])
     else:
-        # For leads: matches, expected first installations with range (class adoption rates of the ranked matches), the lift against a random pick
+        # For leads: matches, expected first installations with range (adoption rates of the ranked matches), the lift against a random pick
         # of as many buildings without PV in the territory (kpi_random), and the roof potential.
         # Only buildings with an adoption rate count (all ranked leads have one; buildings with PV from a stage filter do not).
         ranked = cand[cand["rate"].notna()]
@@ -4109,25 +4138,22 @@ def page_building() -> None:
                     # The adoption rate of the building counts new builds and all other buildings of its class separately where the data file has both; the bars count the whole class.
                     split = (seg, cls, year, bool(row["new_build"])) in c.extras["rates"]
                     group = ("new builds of its class only" if row["new_build"] else "its class without new builds") if split else "all buildings of its class"
-                    # bar: the rate of the whole class (new builds included), as the bars show it.
-                    bar = 100 * level * c.extras["rates"][(seg, cls, year, None)]
-                    # The (i) box of the heading explains the bars, and why the building's adoption rate and the bar of its class can differ (new
-                    # builds counted on their own). A building outside the territory needs no note: its fact is labelled "Rank in the canton".
-                    # differs: the building's own rate rounds to another value than its bar.
-                    differs = split and f"{100 * row['rate']:.1f}" != f"{bar:.1f}"
+                    # The (i) box of the heading explains the bars; the building's own rate lies above or below the bar of its class, because
+                    # it is weighted by the building's probability within the class (decision E-060). A building outside the territory needs
+                    # no note: its fact is labelled "Rank in the canton".
                     section("Where the model ranks it",
                             about=f"<p><b>Bars.</b> All buildings of a class, new builds included. Blue: the class of this building.</p>"
-                                  + (f"<p><b>Why the bar differs.</b> “Adoption rate of buildings like it” counts {'new builds only' if row['new_build'] else 'the class without new builds'}. "
-                                     f"New builds are those built in the last {c.meta.get('new_build_years', NEW_BUILD_YEARS)} years. Hence {100 * row['rate']:.1f} there and {bar:.1f} in the bar.</p>" if differs else "")
-                                  + "<p><b>No cause.</b> The model ranks. It does not say that a contact causes an installation.</p>")
-                    # Three facts: rank in the reference, adoption rate of buildings like it with the type average, the class behind the rate.
+                                  "<p><b>No cause.</b> The model ranks. It does not say that a contact causes an installation.</p>")
+                    # Three facts: rank in the reference, the building's adoption rate with its class rate and the type average, the class
+                    # behind the rate.
                     facts([(f"Rank in {where}", fmt_int(row["rank"]), f"of {fmt_int(row['size'])} · {seg}"),
-                           ("Adoption rate of buildings like it", f"{100 * row['rate']:.1f} in 100", f"{basis} · type average {100 * seg_rate:.1f}",
-                            f"<p><b>Rate.</b> Of 100 buildings like it at the start of {year}, how many got a first solar system that year, from any installer.</p>"
+                           ("Adoption rate of this building", f"{100 * row['rate']:.1f} in 100", f"{basis} · class {100 * row['class_rate']:.1f} · type {100 * seg_rate:.1f}",
+                            f"<p><b>Class rate.</b> Of 100 buildings of its class at the start of {year}, how many got a first solar system that year, from any installer.</p>"
+                            "<p><b>This building.</b> The class rate, weighted by the building's probability within its class. The class keeps its total.</p>"
                             "<p><b>Type average.</b> All buildings of this type, each class weighted by its size.</p>"),
                            ("Class for the adoption rate", str(cls) if cls != "Other" else "Below top 20%", "",
                             f"<p><b>Classes.</b> Adoption rates are measured for classes formed among all buildings of a type in the canton, new builds included.</p>"
-                            f"<p><b>This building.</b> Its rate counts {group}.</p>")])
+                            f"<p><b>This building.</b> Its class rate counts {group}.</p>")])
                     # Bars: the adoption rate of every class of this building type; the building's class in blue.
                     data = pd.DataFrame({"class": CLASSES, "per_100": [100 * level * c.extras["rates"][(seg, k, year, None)] for k in CLASSES], "this": [k == cls for k in CLASSES]})
                     # Class on x in the order of CLASSES, rate on y; the building's class blue (condition on `this`), the others grey; values above.
@@ -4681,7 +4707,7 @@ def page_areas() -> None:
     t = pd.concat([full[~full["small"]].sort_values(column, ascending=False), full[full["small"]].sort_values("buildings", ascending=False)])
     # Areas with a forecast.
     big = t[~t["small"]]
-    by_class = expected(c.pool[c.pool["area"].isin(t.index)])[0]   # the same buildings with the adoption rates of their classes, as in the lead list
+    by_class = expected(c.pool[c.pool["area"].isin(t.index)])[0]   # the same buildings with their adoption rates, as in the lead list
     # Expected number of the areas: none if no area gets a forecast; one area with its own range; several areas as a sum, with a range
     # from the level span and random scatter. The sum takes every area, the small ones too, so that the canton's total is the
     # canton's expected number, as on every other page (decision E-058). Tenth app test: the (i) box said that small areas get no
@@ -4750,7 +4776,7 @@ def page_areas() -> None:
         base = 100 * float(forecast_areas["expected"].sum()) / float(forecast_areas["buildings"].sum()) if len(forecast_areas) else None
         # The (i) box of that fact: which count it is, and why Leads and Audiences can show another "per 100" (decision E-046).
         about_per_100 = ("<p><b>Area forecast.</b> Per 100 buildings without solar panels. The territory's figure counts its areas with a forecast.</p>"
-                         "<p><b>Other pages.</b> Leads and Audiences add up the adoption rates of the buildings' classes instead, so their “per 100” can differ.</p>")
+                         "<p><b>Other pages.</b> Leads and Audiences add up the buildings' adoption rates instead, so their “per 100” can differ slightly.</p>")
         section(str(chosen), "area profile")
         # Planned residential buildings come from the building register of today; they are not part of the model. Where the range of the
         # expected number comes from is in its (i) box (about_area).
@@ -5250,7 +5276,7 @@ def page_campaigns() -> None:
                   ("Won", str(s["won"]), f"{s['qualified']} qualified or further"),
                   ("Expected first installations", fmt_count(s["expected"]), "12 months, with or without the campaign", "model",
                    "<p><b>Count.</b> Recipients likely to get a first solar system in the next 12 months anyway, from any installer. The number adds "
-                   "up the adoption rates of their classes at launch.</p><p><b>Effect.</b> What the campaign added shows in the comparison with "
+                   "up their adoption rates at launch.</p><p><b>Effect.</b> What the campaign added shows in the comparison with "
                    "the control group below, not in this number.</p>")])
             with st.container(border=True):
                 section("What became of the recipients", "read from your pipeline")
@@ -5329,6 +5355,8 @@ def page_campaigns() -> None:
                 # Heritage-protected buildings the target lost, and what the buildings added by hand expect on top (Launch counts them in its expected
                 # number; ninth app test).
                 dropped, by_hand = protected_left_out(k), float(c.df.loc[extra, "rate"].sum()) if extra else 0.0
+                # pv_hand: how many of them already have solar panels.
+                pv_hand = int((c.df.loc[extra, "stage"] == "has_pv").sum()) if extra else 0
                 # The control group the launch will draw (control_draw) and the target's buildings left out because they are in the pipeline.
                 n_draw, n_held = control_draw(int(k.get("control", 0)), s["reach"], len(pool))
                 full, _ = campaign_pool(k, with_deals=True)
@@ -5339,6 +5367,9 @@ def page_campaigns() -> None:
                 n_areas = f" in {fmt_n(len(k.get('areas', [])), 'area')}" if k["target"] == "Areas" else ""
                 kpis([("Contacts", fmt_int(s["reach"]), f"of {fmt_n(s['pool'], 'building')}{n_areas}" + (" · covers all" if s["reach"] == s["pool"] else "") + (f" · {fmt_int(dropped)} heritage-protected left out" if dropped else "")
                        + (f" · plus {len(extra)} added by hand" if extra else "")
+                       # Buildings with solar panels added by hand (from "Best leads for PV expansion") have no adoption rate for a first
+                       # system, so the note says that they are outside the expected number (decision E-060, N-4).
+                       + (f", {pv_hand} of them with solar panels and outside the expected number" if pv_hand else "")
                        + ((f" · plus {fmt_int(n_held)} held back as control group" if n_draw > s["reach"] else f" · {fmt_int(n_held)} of them held back as control group") if n_held else "")
                        + (f" · {fmt_int(in_sales)} in the pipeline left out" if in_sales else "")),
                       ("Expected first installations", fmt_count(e), f"12 months · {fmt_count(s['low'], e)}–{fmt_count(s['high'], e)}" + (f" · plus {fmt_count(by_hand)} from those added by hand" if extra else ""), "model", about_expected()),
