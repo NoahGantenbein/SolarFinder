@@ -1,0 +1,215 @@
+# Solarfinder: project documentation
+
+Group 2, Business Analytics & Data Science Applications, University of St. Gallen, autumn 2026.
+
+This document explains what we built, how, what we found and where the limits are. The [README](../README.md) covers running
+and updating the app. Every number here comes from a file our code wrote: the notebook outputs, the tables in
+`notebooks/reference/` and `notebooks/results/`, and the chart data in `docs/figures/`.
+
+## What we built and for whom
+
+Solarfinder is a Streamlit app for the sales and marketing teams of solar installers and energy utilities in the canton of
+Zurich. It ranks every residential building without solar panels by how likely it is to get a first photovoltaic (PV) system in
+the next twelve months. Today these are 190'490 buildings. Sales gets lead lists with a map, a page per building with the
+reasons behind its rank and a first calculation for the owner, a customer list, a deal pipeline and a calendar. Marketing gets
+a table of areas with expected first installations, audiences, and campaigns with a control group.
+
+Practitioners we interviewed before our proposal screen buildings by hand, with rules of thumb such as "single-family houses
+first, then the largest footprint". Our professor asked us to design the interface for the most value and to show which model
+serves which part of it. The app uses open government data only and knows buildings, not people: it measures who is likely to
+install, not whether a call changes that.
+
+## How we went about it
+
+Four notebooks carry the work, run in the order 01, 02, 04, 03, because notebook 03 needs the adoption rates of notebook 04.
+
+### Getting the data ([notebook 01](../notebooks/01_raw_data_retrieval.ipynb))
+
+We retrieved 21 open data sources with 76 files and 3.4 GB, from federal offices, the canton and the city of Zurich, ElCom,
+swisstopo and the Energie Reporter. Twelve feed the model, four give facts the app shows, and five we tested but use nowhere.
+The notebook records a fingerprint for every file (a sha256 checksum that changes when one byte changes), so a reader can tell
+whether they hold exactly our data.
+
+What we learned: open data can carry a project like this, but each publisher has its own formats and terms, and some allow
+commercial use only on request. Some things are not open at all, such as the feed-in tariffs per grid operator.
+
+### Building the features ([notebook 02](../notebooks/02_feature_engineering.ipynb))
+
+Notebook 02 links the sources over the building and builds one row per residential building without PV for each reference date,
+31 December of 2019 to 2024. The target is whether the building got its first PV system in the next calendar year. Each row
+holds 55 features about the building, its roof, its plot, its neighbourhood and its municipality. These rows number 1'230'116,
+and the last cell confirms that all 60 columns match our project run exactly. A last block builds the same features for today's
+buildings.
+
+What we learned: linking is the hard part. PV systems reach a building only through the building number in the PV register, and
+roofs from the federal roof cadastre (Sonnendach) only through the footprints of the cadastral survey. Time matters too. A
+feature may only use what was known at its reference date, so each date uses the hectare statistics (counts per 100 m by 100 m
+square) of the year before, as the app must. Features that exist only for recent years made the model learn the year instead of
+the building, so we removed them.
+
+### Testing the model ([notebook 04](../notebooks/04_evaluation.ipynb))
+
+Before fitting any model we locked away all PV systems built from 1 January 2025. On 1 December 2026 we ran the final test
+once. The model had learned from the reference dates 2019 to 2023 and ranked the 195'939 buildings of 31 December 2024, and we
+recorded its predictions before looking at the 3'901 first installations of 2025. Notebook 04 refits the model, matches the
+recorded predictions exactly and adds five benchmarks.
+
+Our main measure H is the lift in the top 5% within each building type (one or two dwellings, three or more dwellings and
+other), averaged over both. Lift says how many times as often the top-ranked buildings installed as an average building, so 1
+is a random pick. Ranges in brackets are 95% ranges from a cluster bootstrap over the canton's 234 areas.
+
+| Model | H | Lift in the top 5%, all buildings |
+|---|---|---|
+| Solarfinder model (V22) | 2.82 (2.49 to 3.14) | 2.89 (2.62 to 3.17) |
+| Logistic regression | 2.70 | 2.35 |
+| Strongest single feature (zoning) | 1.61 | 1.88 |
+| Rule of thumb from our proposal | 1.59 | 1.23 |
+| Decision tree | 1.42 | 1.89 |
+| Two-feature rule | 1.26 | 1.83 |
+
+What we learned: the model clearly beats every simple rule, our own included. The logistic regression, a simpler comparison
+from outside the course, comes close on H. The difference of 0.12 ranges from −0.27 to 0.39, so on H we cannot call our model
+better. Over all buildings the lift difference is 0.53 (0.28 to 0.75) in our favour. The first 1'000 buildings of the canton's
+list held 71 first installations in 2025, 3.6 times a random pick. In the app's real situation the model is one year older,
+because the PV register reports late, and H drops to 2.54.
+
+The expected numbers were weaker. Each lead-strength class gets the adoption rate it had in an earlier year: the share of its
+buildings that got a first PV system from any installer. In the app's situation, 85 first installations happened in 2025 for
+every 100 expected, 77 for buildings with one or two dwellings and 122 for the larger ones. The market had fallen from 2.52
+first installations per 100 buildings in 2024 to 2.01 in 2025.
+
+For marketing, the app shares the canton's expected number out to areas by the sum of building probabilities. In 2025 that put
+12.5% of the installations in the wrong areas (11.1% to 13.8%). Three other area models and three simple numbers a team could
+look up, like each area's rate of the last three years, did about as well, between 12.6% and 13.5%. Only the size of the area
+alone was clearly worse, at 20.0%.
+
+### The final model and the data file ([notebook 03](../notebooks/03_final_model.ipynb))
+
+Notebook 03 fits the final model, V22, on the reference dates 2019 to 2024. V22 averages the probabilities of a random forest
+and a gradient boosting model from scikit-learn. It ranks the residential buildings of the building register of 18 November
+2026 that the PV register of 12 November 2026 shows without a system, including the 845 buildings built in 2026, 631 of them
+without PV.
+
+Each building gets a rank within its type and a lead-strength class, from Top 1% to Other, and each class gets the adoption
+rate that notebook 04 measured in the app's situation. For every lead the notebook computes reasons with SHAP, a method that
+splits one prediction into the contributions of its features, against 300 comparison buildings, summed into nine themes such as
+roof, building age and solar installations nearby. Everything goes into `data/solarfinder.parquet`: 220'814 rows, one per
+residential building, 17 MB, no address text.
+
+What we learned: complete data beat fresh data. The current year is only partly reported, and learning from it brought no
+reliable gain when we tried, so the model learns from complete years and the app shows this year's new installations nearby
+only as a signal.
+
+### How the app uses the results
+
+The app runs no model. It reads the data file once, keeps it in memory for all visitors and then only filters, sums and draws,
+which keeps it fast. Expected numbers are sums of class adoption rates, except on Areas, which uses the area forecast.
+
+The four charts for our slides are in `docs/figures/`, each PNG next to a CSV of its numbers, drawn by notebook 04.
+
+## What we learned overall
+
+Start from the decision, not from the model. Thinking the interface through before the final test changed the model: classes
+and measures per building type, observed adoption rates instead of raw probabilities, and new builds kept but marked.
+
+Fix the rules before you look. We froze a model plan with target, split, main measure, benchmarks and a budget before computing
+results. We broke this once, openly: after the final test the model was reopened and a challenger measured on 2025 again. Its
+rule was fixed in advance, it failed, and V22 stayed, but 2025 is no longer an untouched test year.
+
+More was not better. New features, a search over settings, mixtures of models and stacking did not beat the plain average of
+two tree ensembles by a margin we could trust. With a rare event and features about buildings rather than owners, the signal
+has a ceiling.
+
+Markets move. The ranking still worked in 2025, but the share of buildings that installed fell by about a fifth, which is why
+the app shows totals with a range.
+
+Some features should stay out even when they work. The share of foreign residents in a hectare separated installations more
+strongly than almost any other feature. Using it would nudge sales teams to avoid neighbourhoods by the origin of the people
+living there, so we decided before seeing any result to keep it out of the app's model. Related features still carry part of
+that pattern.
+
+## Our decisions in brief
+
+This section only summarises our decision log. The full log, with the alternatives we weighed and the reasons for each choice,
+is kept in German in our project folder, and we are glad to give access to it on request.
+
+### Inherited decisions
+
+Every earlier choice from the proposal and the prototype got its own entry and was confirmed, changed or dropped. We kept the
+target, a first PV system in the calendar year after the reference date. We dropped building permits, which are published only
+for recent years and which most solar systems do not need, and a second model for system size, because the roof potential
+estimates it.
+
+### Test lock, final test and model choices
+
+We locked 2025 before opening the PV register and chose models only on the validation years 2021 to 2023, each predicted from
+earlier years. The first round compared decision trees, random forests and gradient boosting within a fixed budget and chose
+V19, the average of the best forest and the best boosting model. A second plan, shaped by the interface, led to V22 with 55
+features. A third round tested new features under a stricter rule, and none was accepted. In the one final test V19 scored
+slightly higher on H than V22, but the plan's rule had fixed V22 before the test, so we kept it. Afterwards we lifted the lock
+for the final model and the app. Methods beyond the course, such as SHAP and the logistic regression, each got a written
+reason.
+
+### Sources tested but not used
+
+Five sources stayed out of model and app, among them municipal figures on income, wealth and electric cars, federal votes and
+the Energy City label. Election results were tested as features and not accepted, and the app shows them only in the area
+profile.
+
+### Expected numbers
+
+An independent test of the app showed that the two ways of computing expected numbers can disagree for the same area, so the
+area forecast now appears only on Areas, under its own name. The level is the calendar year 2025. A rule written before the
+test would have raised the numbers while the market fell, so we chose the full year and recorded this as a deviation from the
+plan.
+
+### The app's redesigns
+
+Versions 0.1 to 3.8 were built in our project folder between 21 November and 3 December 2026. Version 1 was a full draft with
+every function, version 3 added separate home pages for sales and marketing, and version 3.6 switched from the test year to
+today's stock. Version 4 moved into this repository, dropped the page about the model and starts with demo data. Version 5
+followed a full review: the same number reads the same on every page, the map moved into Leads, and Audiences works like
+Campaigns.
+
+### Publishing
+
+The app and its data file are public, without address text. The file holds each building's official number and, for buildings
+without PV, the estimated probability, rank and reasons. Since the number can be looked up in the public register, the app is
+in effect a public map of estimates per building. We chose this openness for the course and say on every page that the app
+knows buildings, not owners.
+
+## Limits, improvement potential and why the model performs as it does
+
+The event is rare. In 2025 about two of every 100 buildings without PV got a first system, and even the best class reached only
+a few: in the final test, the top 1% of buildings with one or two dwellings installed at 7.6 per 100. Most contacts will not
+buy this year, whatever the model says.
+
+The data describe buildings, not owners. Money, plans to renovate or sell and convictions are in no open source, and neither is
+ownership. The model ranks well on average but cannot pick single buyers. Our reading is that this is also why a linear model
+comes close: the features hold a limited signal, and both models find most of it.
+
+Today's data stand in for the past. The building register, roofs, zoning and protection exist only in today's state, so for
+past reference dates the model sees facts the app would not have had, such as a plot feature that is missing almost only for
+buildings demolished later. We left the buildings demolished since out of learning and out of H, but part of the measured
+quality may still come from such facts.
+
+The PV register reports late and has no reporting date, so the app's model is always a year older than it could be. The roof
+data are older and miss new buildings. Buildings protected only by their municipality are missing. Totals for small areas are
+uncertain: 41% of the areas under 300 buildings landed between 30% below and 50% above their expected number in 2025, against
+81% of those with 1'000 to 2'999 buildings.
+
+Where we see potential: measuring the model on real predictions over the coming year, dated yearly copies of the sources,
+municipal heritage inventories, roofs assigned to single buildings, and a stacking set up for the time structure of the data.
+The biggest gain, data on owners and their intentions, is beyond open data. And the model measures likelihood, not effect:
+whether contacting an owner changes anything needs a field test with a control group, which the campaign page prepares.
+
+## Use of AI
+
+The course asks that AI help be cited correctly. We used Claude by Anthropic throughout, mostly in Claude Code on a local Mac:
+the model Fable 5.2 until 2 December 2026 and Opus 5.5 from then on. AI wrote most of the code of the notebooks, the app and
+its tests, and first drafts of many texts, this document included. It ran the computations under our rule that every number
+must come from code run in the same session. Separate AI agents without our session history reviewed code and tested the app.
+
+The decisions are ours. For every entry in the decision log, one of us chose between options the AI laid out with their pros
+and cons, and where we left the details to the AI, the log says so. We checked the results and tested the app ourselves. A log records the tool, what the AI produced and what we decided or
+checked for every working session. The mini proposal and the earlier prototype were also prepared with AI help.
