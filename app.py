@@ -77,6 +77,14 @@ Version
                        type in the canton, for which the hit rates are measured (decision E-055). On the map, the expected number
                        of one area says that it is the area estimate. In the lead list, "Lead strength" and "Hide listed
                        buildings" are greyed out while Status is "In pipeline" or a stage, because they do not apply there.
+    4.3.4  2026-12-04  The help of "Lead strength" in short paragraphs: what "Top 5%" means (a rank, not a chance), what a
+                       building is ranked against, what the hit rate counts (first PV systems from any installer, in the year
+                       of the data file; new builds with their own rate), that class and hit rate can differ in both
+                       directions, which of the two gives the order, and where the building page shows both. The first line
+                       says what the filter includes, or why the control is greyed out (also in "Has PV, room to expand").
+                       It fits the tooltip box without scrolling. Corrects 4.3.3, which read as if a building's hit rate were
+                       that of its whole class, new builds included; the rates are split by new builds where the data file
+                       has both.
 """
 from __future__ import annotations
 
@@ -101,7 +109,7 @@ import pyarrow.parquet as pq
 import pydeck as pdk
 import streamlit as st
 
-APP_VERSION = "4.3.3"
+APP_VERSION = "4.3.4"
 HERE = Path(__file__).resolve().parent
 # The data file the app reads unless `--data` names another one. Streamlit Community Cloud always starts the app from the root
 # of the repository, so the path is built from the location of this file, not from the working directory.
@@ -128,14 +136,31 @@ CLASSES = ["Top 1%", "Top 5%", "Top 10%", "Top 20%", "Other"]
 STRENGTHS = {"Top 1%": 0.01, "Top 5%": 0.05, "Top 10%": 0.10, "Top 20%": 0.20, "All": 1.0}   # cumulative: Top 10% contains Top 5% and Top 1%
 # Help of every "Lead strength" control (decision E-055). The class a list shows ranks the buildings compared with (ranks(): the territory
 # or the canton, new builds only if included); a building's hit rate uses class_segment, the class among all buildings of its type in the
-# canton, new builds included, because notebook 04 measures the hit rates for those classes. Expected numbers sum these hit rates, except
-# for one whole area (map, Areas), which takes the area estimate (decision E-046). With the default (canton, no new builds) 2'404 of
-# 188'601 leads show one class higher than class_segment (data version 10, project script 116); with a territory the two can differ by
-# several classes.
-CLASS_HELP = ("The class ranks a building among buildings without PV of its type (1–2 dwellings, or 3+ dwellings and other) in your "
-              "territory or in the canton (“Compared with” on Leads); new builds count only if you include them in the sidebar. Its hit rate "
-              "comes from its class in the whole canton, new builds included, where the hit rates were measured. So a building can show "
-              "“Top 5%” here and have the hit rate of “Top 10%”; its Overview shows both.")
+# canton, new builds included, because notebook 04 measures the hit rates for those classes, and within it the rate of the new builds or
+# of the other buildings where the data file has both (load()). Expected numbers sum these hit rates, except for one whole area (map,
+# Areas), which takes the area estimate (decision E-046). Checked on data version 10 (project script 116 and the sixth app test, 4.12.2026,
+# all leads): with the default (canton, no new builds) 2'404 of 188'601 leads show one class higher than class_segment; with one
+# municipality as the territory the two differ in both directions by up to three classes (88 leads show "Top 1%" with the class
+# "Top 20%" for the hit rate, 20 show "Top 10%" with "Top 1%"). Without new builds a lead listed lower never has a higher hit rate within
+# its territory and building type (0 of 320 municipality and type groups), so the class gives the order and the hit rate the level;
+# with new builds it does in 253 of 320, because new builds have their own rates.
+# Markdown: one short paragraph per question, so that the tooltip reads in steps; class_help() puts the control's own first line in
+# front and fills in the year. Kept short enough that the tooltip box (at most 300 px high in Streamlit 1.67) shows it without
+# scrolling, the first line included.
+CLASS_HELP = ("**“Top 5%”:** among the 5% of buildings that the model rates most likely to get PV. A rank, not a 5% chance.\n\n"
+              "**Ranked among:** buildings of its type without PV (1–2 dwellings, or 3+ dwellings and other) in the canton, or in your "
+              "territory if “Compared with” on Leads says so; new builds only if “Include new builds” is on (sidebar).\n\n"
+              "**Hit rate:** of 100 buildings of its type and canton-wide class at the start of {year}, how many got PV that year, from "
+              "any installer. A rate for the group, not a promise for this lead. New builds have their own hit rate.\n\n"
+              "**Badge and hit rate can disagree,** most when ranked by territory: in one, a “Top 1%” lead can have the hit rate of "
+              "“Top 20%”; in another, a “Top 10%” lead that of “Top 1%”. The badge sets which leads come first; the hit rate, how often "
+              "such buildings got PV. Building page: badge at the top, “Class for the hit rate” in Overview.")
+
+
+def class_help(first: str = "") -> str:
+    """The help of a "Lead strength" control: its own first line (Markdown, ending in a blank line), then CLASS_HELP with the year of
+    the hit rates from the data file."""
+    return first + CLASS_HELP.format(year=CTX.meta["rates_expected_year"])
 # Building types used in filters and charts. The model ranks two segments, 1–2 dwellings and 3 and more, each on its own.
 TYPES = ["1 dwelling", "2 dwellings", "3+ dwellings", "Other"]
 # Construction periods for filters; load() gives every building one of them ("Any" is the filter value for no restriction).
@@ -2353,9 +2378,12 @@ def page_leads() -> None:
         # Status "In pipeline" or a stage lists every building in the pipeline, whatever its lead strength and also if listed (lead_filters
         # with ranked=False); the two filters are then greyed out and say why.
         by_stage = not with_pv and (st.session_state[sticky("l_status", "Any")] in STAGES or st.session_state["l_status"] == "In pipeline")
-        not_by_stage = "Not used while Status is “In pipeline” or a stage: every building there is listed. " if by_stage else ""
+        not_by_stage = "**Not used now:** Status is “In pipeline” or a pipeline stage, so every building in the pipeline is listed.\n\n" if by_stage else ""
+        # The line in front of CLASS_HELP: why the control is greyed out, else that the filter is cumulative while a badge shows one class.
+        # One line, so that the tooltip still shows without scrolling.
+        first = not_by_stage or ("**Not used now:** only for buildings without PV.\n\n" if with_pv else "Filter: “Top 10%” includes the Top 1% and Top 5%; a lead's badge shows the highest class it reaches.\n\n")
         f1.segmented_control("Lead strength", list(STRENGTHS), key=sticky("l_strength", "Top 5%"), required=True, disabled=with_pv or by_stage,
-                             help=not_by_stage + "Cumulative: Top 10% contains the Top 5% and the Top 1%. " + CLASS_HELP)
+                             help=class_help(first))
         # Rank within the territory or the canton: a workspace setting, which the shell reads to set CTX.scope.
         if c.has_territory:
             f2.segmented_control("Compared with", ["My territory", "Canton"], default=setting("scope", "My territory"), key="l_scope", on_change=keep, args=("scope", "l_scope"), required=True, disabled=with_pv,
@@ -2375,7 +2403,7 @@ def page_leads() -> None:
             st.toggle("New ground only", key=sticky("l_new", False), disabled=with_pv, help=no_pv_only + "Only buildings in a 100 m square without any PV installation yet, and without PV on the same parcel or in the same building complex.")
             st.toggle(f"New PV nearby in {c.meta['pv_new_year']}", key=sticky("l_newpv", False), disabled=with_pv, help=no_pv_only + f"Only buildings with a neighbour in the same 100 m square who installed a first PV system in {c.meta['pv_new_year']}, "
                       f"as far as the PV register of {fmt_date(c.meta['pv_register_as_of'])} shows it. The model does not know these installations.")
-            st.toggle("Hide listed buildings", key=sticky("l_listed", True), disabled=by_stage, help=not_by_stage or None)
+            st.toggle("Hide listed buildings", key=sticky("l_listed", True), disabled=by_stage, help=not_by_stage.strip() or None)
             st.toggle("PV next to it: list last", key=sticky("l_covered", True), disabled=with_pv, help=no_pv_only + "Buildings whose parcel or building complex already has PV: larger buildings in that situation hardly ever add their own installation, and buildings with PV on the same parcel installed less often in the validation years (1 or 2 dwellings: about a third as often; other residential buildings: somewhat less often).")
         # Save the current filters as a named view; it becomes the chosen view on the next run (through the sticky store). A saved view can be
         # deleted again; the list then returns to "Best leads". A saved view reopens the list of buildings without PV with its filters, so
@@ -2549,7 +2577,8 @@ def page_map() -> None:
     f1, f2, f3, f4 = st.columns([3, 1.8, 1.5, 1.5], vertical_alignment="bottom")
     layer = f1.segmented_control("Show", ["Leads", "Hotspots", "My pipeline", "Existing PV"], key=sticky("m_layer", "Leads"), required=True)
     focus = f2.selectbox("Area", ["Whole territory"] + areas, key=sticky("m_focus", "Whole territory"))
-    strength = f3.selectbox("Lead strength", list(STRENGTHS), key=sticky("m_strength", "Top 5%"), disabled=layer not in ("Leads", "Hotspots"), help="Leads: which dots are shown. Hotspots: which buildings count as strong. " + CLASS_HELP)
+    strength = f3.selectbox("Lead strength", list(STRENGTHS), key=sticky("m_strength", "Top 5%"), disabled=layer not in ("Leads", "Hotspots"),
+                         help=class_help("Leads: the dots in colour. Hotspots: the leads each square counts. “Strong leads” always counts the Top 5%.\n\n"))
     minimum = f4.number_input("Per square, at least", min_value=2, max_value=10, key=sticky("m_min", 3), disabled=layer != "Hotspots", help="Hotspots: 100 m squares with at least this many leads of the chosen strength.")
     # part: buildings without PV of the chosen area (the ranked pool); everything: all its residential buildings, those with PV included.
     part = c.pool if focus == "Whole territory" else c.pool[c.pool["area"] == focus]
@@ -2662,7 +2691,7 @@ def trip(row: pd.Series) -> None:
     # Controls: radius (straight line), minimum lead strength, untouched only.
     f1, f2, f3 = st.columns([2.2, 2.6, 1.2], vertical_alignment="bottom")
     radius = f1.segmented_control("Within", RADII, format_func=lambda r: f"{r} km", key=sticky("t_radius", 2), required=True)
-    strength = f2.segmented_control("Lead strength, at least", list(STRENGTHS), key=sticky("t_strength", "Top 5%"), required=True, help=CLASS_HELP)
+    strength = f2.segmented_control("Lead strength, at least", list(STRENGTHS), key=sticky("t_strength", "Top 5%"), required=True, help=class_help())
     untouched = f3.toggle("Untouched only", key=sticky("t_free", False), help="Leave out buildings that are already in your pipeline.")
     # Leads of the ranked pool within the radius and of at least the chosen strength, the nearest first.
     pool = c.pool[c.pool["egid"] != egid]
@@ -3529,7 +3558,7 @@ def page_audiences() -> None:
         f2.multiselect("Built", BUILT[1:], key=sticky("s_built", []), placeholder="Any")
         f3.multiselect("Heating (register)", c.meta["heating_groups"], key=sticky("s_heat", []), placeholder="All")
         f4, f5, f6, f7 = st.columns([2.4, 1.2, 1.6, 1.2], vertical_alignment="bottom")
-        f4.segmented_control("Lead strength", list(STRENGTHS), key=sticky("s_strength", "All"), required=True, help="Cumulative: Top 10% contains the Top 5% and the Top 1%. " + CLASS_HELP)
+        f4.segmented_control("Lead strength", list(STRENGTHS), key=sticky("s_strength", "All"), required=True, help=class_help("Filter: “Top 10%” includes the Top 1% and Top 5%.\n\n"))
         f5.number_input("Roof potential at least (kWp)", min_value=0, max_value=500, step=5, key=sticky("s_roof", 0))
         f6.toggle("Heating replaced recently", key=sticky("s_recent", False), help="Heat pump entered in the register in the last two years on a building older than 25 years.")
         f7.toggle("New ground only", key=sticky("s_new", False), help="Only buildings in a 100 m square without any PV installation yet, and without PV on the same parcel or in the same building complex.")
