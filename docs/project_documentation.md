@@ -207,8 +207,9 @@ per 100 against 1.99 on average. The app says so where it shows these numbers.
 Where we see potential: measuring the model on real predictions over the coming year, dated yearly copies of the sources,
 municipal heritage inventories, roofs assigned to single buildings, and a stacking set up for the time structure of the data.
 Within the current data, a rate per building (the class rate scaled by the building's probability within its class) would keep
-every class total and bring Leads, Audiences and Areas closer together, and measured factors for signals outside the model would
-make filters on them count.
+every class total and bring Leads, Audiences and Areas closer together. Signals outside the model, such as a recently added heat
+pump, could enter the expected numbers as measured factors, so that a filter on them changes the rates too. Such a factor needs
+more than the one test year we have, so we left it for a later version.
 The biggest gain, data on owners and their intentions, is beyond open data. And the model measures likelihood, not effect:
 whether contacting an owner changes anything needs a field test with a control group, which the campaign page prepares.
 
