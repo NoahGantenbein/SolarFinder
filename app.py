@@ -329,6 +329,14 @@ ORDER_HELP = ("**Rank in building type.** The list ranks houses with 1 or 2 dwel
               "Both appear at the top.\n\n"
               "**Rank overall.** One ranking for the whole canton. Houses with 1 or 2 dwellings then fill almost the whole top.\n\n"
               "**Likelihood × roof.** Buildings where the most solar capacity is likely to go up come first. Large roofs move up.")
+# Help of "Rank by" on Areas (decision E-058, D-8): what each order shows and which decision it supports, in full sentences.
+RANK_HELP = ("**Per 100 buildings.** How many of every 100 buildings without PV in the area are likely to get a first solar system in the "
+             "next 12 months. Use it for letters and flyers: they cost the same for every building, so they pay off best where the share "
+             "of likely buyers is highest.\n\n"
+             "**Expected installations.** How many first solar systems the area is likely to get in total in the next 12 months. Use it for "
+             "an information evening or a team going door to door: their cost hardly depends on the number of buildings, so they pay off "
+             "best where the most future customers live. Large areas move up.\n\n"
+             "Both orders use the area forecast. Areas with fewer than 300 buildings without PV get no forecast and stay grey at the end.")
 
 
 def app_switches() -> None:
@@ -495,7 +503,7 @@ def style(theme: str) -> None:
     .sf-kpi.good .v {{ color:var(--sf-good); }}
     .sf-h {{ font-size:.98rem; font-weight:650; margin:2px 0 6px; display:flex; justify-content:space-between; align-items:baseline; gap:10px; }}
     .sf-h span {{ font-size:.78rem; font-weight:400; color:var(--sf-muted); }}
-    .sf-facts {{ display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; }}
+    .sf-facts {{ display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); grid-auto-rows:1fr; gap:10px; }}   /* 1fr: every row as high as the highest, so all boxes match (D-8) */
     .sf-fact {{ background:var(--sf-soft); border-radius:10px; padding:9px 12px; min-width:0; }}
     .sf-fact .l {{ font-size:.68rem; letter-spacing:.06em; text-transform:uppercase; color:var(--sf-muted); }}
     .sf-fact .v {{ font-size:.98rem; font-weight:600; margin-top:1px; overflow:hidden; text-overflow:ellipsis; }}
@@ -1620,10 +1628,10 @@ _BASE_CSS = ":host{display:block;container-type:inline-size} .root{font-size:.86
 # the bar and the soft chips are hidden. It sends back "pick" (id of a clicked row) and "act" ({id, a}: a clicked button) as events, and
 # "checked" (the ticked ids) as state.
 # ROWS_CSS: each row is a flex line with a border. @container rules hide the roof bar below 560 px and the soft chips below 430 px
-# of component width; .sel adds a blue edge, .dense makes rows lower. Colours come from the --sf-* variables of the style sheet.
+# of component width (.keepbar keeps the bar, narrower, and lets the title wrap instead of cutting it); .sel adds a blue edge, .dense makes rows lower. Colours come from the --sf-* variables of the style sheet.
 ROWS_CSS = _BASE_CSS + """
 .row{display:flex;align-items:center;gap:12px;padding:8px 12px;border:1px solid var(--sf-line);border-radius:10px;background:var(--sf-card);margin-bottom:6px;cursor:pointer;min-width:0;overflow:hidden}
-@container (max-width: 560px){.bar{display:none} .time{flex-basis:96px}}
+@container (max-width: 560px){.bar{display:none} .time{flex-basis:96px} .keepbar .bar{display:block;flex-basis:72px} .keepbar .t{white-space:normal}}
 @container (max-width: 430px){.chip.soft{display:none} .right{min-width:0} .row{gap:8px}}
 .row:hover{border-color:var(--sf-accent)} .row.sel{border-color:var(--sf-accent);box-shadow:inset 3px 0 0 var(--sf-accent)}
 .dense .row{padding:5px 10px;margin-bottom:4px}
@@ -1650,7 +1658,7 @@ ROWS_JS = """export default function(component) {
   const { data, setTriggerValue, setStateValue, parentElement } = component;
   """ + _ESC + """
   const root = parentElement.querySelector('.root'); const d = data || {}; const rows = d.rows || [];
-  root.className = 'root' + (d.dense ? ' dense' : '');
+  root.className = 'root' + (d.dense ? ' dense' : '') + (d.keepbar ? ' keepbar' : '');
   if (!rows.length) { root.innerHTML = `<div class="empty">${E(d.empty)}</div>`; return; }
   const ids = new Set(rows.map(r => r.id));
   const checked = new Set([...(root.__checked || [])].filter(x => ids.has(x))); root.__checked = checked;
@@ -1851,11 +1859,11 @@ def got(result, name: str):
             return None
 
 
-def rows(key: str, items: list[dict], selected=None, checks: bool = False, actions: tuple = (), empty: str = "Nothing here yet.", dense: bool = False) -> SimpleNamespace:
+def rows(key: str, items: list[dict], selected=None, checks: bool = False, actions: tuple = (), empty: str = "Nothing here yet.", dense: bool = False, keep_bar: bool = False) -> SimpleNamespace:
     """A designed list. Returns what the user did in this run: `pick` (id of a clicked row), `act` ({id, a} of a clicked action),
-    `checked` (ids with a tick)."""
+    `checked` (ids with a tick). `keep_bar`: the bar stays in a narrow column too, where it is the row's main figure (Audiences)."""
     # One empty callback (_noop) for each value the list reports (pick, act, checked); the values are read from the result below.
-    r = C_ROWS(key=key, data={"rows": items, "sel": selected, "checks": checks, "actions": [list(a) for a in actions], "empty": empty, "dense": dense}, on_pick_change=_noop, on_act_change=_noop, on_checked_change=_noop)
+    r = C_ROWS(key=key, data={"rows": items, "sel": selected, "checks": checks, "actions": [list(a) for a in actions], "empty": empty, "dense": dense, "keepbar": keep_bar}, on_pick_change=_noop, on_act_change=_noop, on_checked_change=_noop)
     # The component keeps ticks across runs; only ids that are still in the list count.
     ids = {i["id"] for i in items}
     return SimpleNamespace(pick=got(r, "pick"), act=got(r, "act"), checked=[x for x in (got(r, "checked") or []) if x in ids])
@@ -2741,8 +2749,9 @@ def tile_upcoming() -> None:
 
 
 def tile_areas() -> None:
-    """Tile "Where to go next": the five areas of the territory with the highest expected first installations per 100 buildings."""
-    section("Where to go next", "highest expected rate")
+    """Tile "Where to go next": the five areas of the territory with the most installations per 100 buildings, by the area forecast as on
+    the page Areas (decision E-058, D-2: the number tested for whole areas; a click opens the area there)."""
+    section("Where to go next", "area forecast per 100 buildings", about=about_area())
     # The area table of the territory: areas with a forecast, the five highest per 100 buildings.
     t = area_table(CTX.territory)
     t = t[~t["small"]].sort_values("per_100", ascending=False).head(5)   # areas under area_ranges["too_small_below"] buildings (300) get no forecast (Model plan 12.11)
@@ -2924,7 +2933,7 @@ def tile_heating() -> None:
 def tile_expected_areas() -> None:
     """Tile "Expected installations by area": the eight areas with the highest expected number (the app's area estimate), only areas with a forecast."""
     # Several areas and no single set of buildings: about_area() without by_class says that the two counts can differ a lot for one area.
-    section("Expected installations by area", "next 12 months", about=about_area())
+    section("Expected installations by area", "area forecast, 12 months", about=about_area())
     t = area_table()
     t = t[~t["small"]]   # areas under area_ranges["too_small_below"] buildings (300) get no forecast (Model plan 12.11)
     if len(t) == 0:
@@ -4221,30 +4230,31 @@ def page_areas() -> None:
     a ranked list and an export."""
     c = CTX
     head("Areas", about="Unit: municipality; in Zurich and Winterthur the city district.")
-    # `full`: all areas of the territory; `t`: the areas shown after the size filter, in the chosen order.
+    # `full`: all areas of the territory (decision E-058, D-8: no size filter any more, areas under 300 buildings stay grey at the end);
+    # `t`: the same areas in the chosen order.
     full = area_table()
-    t = full
-    f1, f2, f3, _ = st.columns([3, 1.3, 0.8, 1.2], vertical_alignment="bottom")
-    # The two switches of the whole app (new builds, heritage-protected buildings); the area table already follows them (area_table()).
-    switches_popover(f3)
-    # Ranking measure (label -> column of the area table) and a minimum size for the areas shown.
-    measures = {"Expected per 100 buildings": "per_100", "Expected installations": "expected", "Strong leads": "strong"}
-    measure = f1.segmented_control("Rank by", list(measures), key=sticky("a_measure", "Expected per 100 buildings"), required=True)
-    minimum = f2.number_input("Hide areas below (buildings)", min_value=0, step=50, key=sticky("a_min", 50))
-    # Hide areas below the minimum; a display filter, separate from the forecast limit of 300 buildings.
-    t = t[t["buildings"] >= minimum]
-    if len(t) == 0:
-        st.warning("No area in your territory is that large.")
+    if len(full) == 0:
+        st.warning("No building without PV in your territory.")
         return
-    # The column to rank by.
+    f1, f2, _ = st.columns([2.4, 0.8, 3], vertical_alignment="bottom")
+    # The two switches of the whole app (new builds, heritage-protected buildings); the area table already follows them (area_table()).
+    switches_popover(f2)
+    # Two orders (decision E-058, D-8): rate and volume. "Strong leads" is no longer an order: across the 175 areas with a forecast
+    # (canton, data version 10, 4.12.2026) it ranked much like the volume (Spearman 0.76), while rate and volume shared no area in their
+    # top 10. A value from App 4 or step 4 ("Expected per 100 buildings", "Strong leads") falls back to the rate.
+    measures = {"Per 100 buildings": "per_100", "Expected installations": "expected"}
+    if st.session_state.setdefault("_sticky", {}).get("a_measure") not in measures:
+        st.session_state["_sticky"]["a_measure"] = "Per 100 buildings"
+        st.session_state.pop("a_measure", None)
+    measure = f1.segmented_control("Rank by", list(measures), key=sticky("a_measure", "Per 100 buildings"), required=True, help=RANK_HELP)
+    # The column to rank by. Both come from the area forecast, so areas under 300 buildings (no forecast, Model plan 12.11) come last,
+    # by size, and grey on the map: ranking them by a number they do not get would rank them after all.
     column = measures[measure]
-    forecast = column in ("per_100", "expected")   # areas under 300 buildings get no forecast (Model plan 12.11): ranked last, grey on the map
-    # Areas without a forecast come last, by size: ranking them by a number they do not get would rank them after all.
-    t = pd.concat([t[~t["small"]].sort_values(column, ascending=False), t[t["small"]].sort_values("buildings", ascending=False)]) if forecast else t.sort_values(column, ascending=False)
+    t = pd.concat([full[~full["small"]].sort_values(column, ascending=False), full[full["small"]].sort_values("buildings", ascending=False)])
     # Areas with a forecast.
     big = t[~t["small"]]
     by_class = expected(c.pool[c.pool["area"].isin(t.index)])[0]   # the same buildings with the adoption rates of their classes, as in the lead list
-    # Expected number of the areas shown: none without a forecast; one area with its own range; several areas as a sum, with a range from
+    # Expected number of the areas: none without a forecast; one area with its own range; several areas as a sum, with a range from
     # the level span and random scatter.
     if len(big) == 0:
         e, rng = "–", "under 300 buildings per area: no forecast"
@@ -4255,15 +4265,18 @@ def page_areas() -> None:
         total = float(t["expected"].sum())
         lo_, hi_ = level_span()
         e, rng = fmt_count(total), f"12 months · {fmt_count(min(lo_ * total, poisson_range(total)[0]), total)}–{fmt_count(max(hi_ * total, poisson_range(total)[1]), total)}"
-    # The (i) box says how areas are counted and names the other count, the one lists use, for the same buildings (decision E-046).
-    # fmt_n writes "1 building" and "1 strong lead" for a single one.
+    # Key figures as numbers, the area's name below (D-8): the best rate and the most installations among the areas with a forecast.
+    # The (i) box of the forecast says how areas are counted and names the other count, the one lists use, for the same buildings
+    # (decisions E-046, E-058 D-2). fmt_n writes "1 building" for a single one.
+    none = "no area large enough for a forecast"
     kpis([("Areas", fmt_int(len(t)), f"{fmt_n(t['buildings'].sum(), 'building')} without PV"), ("Area forecast", e, rng, "model", about_area(t.iloc[0] if len(t) == 1 else None, by_class)),
-          (("Highest rate", str(big["per_100"].idxmax()), f"{big['per_100'].max():.1f} per 100 buildings", "model") if len(big) else ("Highest rate", "–", "no area large enough for a forecast", "model")), ("Most strong leads", str(t["strong"].idxmax()), fmt_n(t["strong"].max(), "strong lead"), "model")])
+          ("Best per 100 buildings", f"{big['per_100'].max():.1f}", esc(big["per_100"].idxmax()), "model") if len(big) else ("Best per 100 buildings", "–", none, "model"),
+          ("Most installations", fmt_count(big["expected"].max()), esc(big["expected"].idxmax()), "model") if len(big) else ("Most installations", "–", none, "model")])
     # The area in the profile: the one clicked last if it is still shown, else the first of the ranking.
     chosen = st.session_state.get("a_area") if st.session_state.get("a_area") in set(t.index) else t.index[0]
     # Map colours: up to five equal groups by rank (quantiles); the first colour of RAMP for the lowest group, the last for the highest,
     # and with fewer than five groups the last steps. Areas without a forecast are grey.
-    ranked = big if forecast else t
+    ranked = big
     groups = min(5, len(ranked))
     # qcut on the ranks (method "first" breaks ties) gives groups 0 to groups − 1 of equal size.
     step = pd.qcut(ranked[column].rank(method="first"), groups, labels=False) if groups else pd.Series(dtype=float)
@@ -4271,7 +4284,7 @@ def page_areas() -> None:
     colour = {a: rgb(RAMP[c.theme][int(s) + 5 - groups]) + [225] for a, s in zip(ranked.index, step)} | {a: rgb(GREY) + [70] for a in t.index if a not in set(ranked.index)}
     # Area outlines from the data file, with their fill colour and the value for the tooltip.
     features = [{"type": "Feature", "geometry": x["geometry"], "properties": {"name": x["properties"]["name"], "fill": colour[x["properties"]["name"]],
-                                                                              "value": "too small for a forecast" if forecast and t.at[x["properties"]["name"], "small"] else f"{t.at[x['properties']['name'], column]:.1f}"}}
+                                                                              "value": "too small for a forecast" if t.at[x["properties"]["name"], "small"] else f"{t.at[x['properties']['name'], column]:.1f}"}}
                 for x in c.meta["area_outlines"]["features"] if x["properties"]["name"] in colour]
     # The outline of the chosen area, drawn yellow on top.
     edge = [x for x in features if x["properties"]["name"] == chosen]
@@ -4286,7 +4299,7 @@ def page_areas() -> None:
                   pdk.Layer("GeoJsonLayer", {"type": "FeatureCollection", "features": edge}, id="chosen", stroked=True, filled=False, get_line_color=rgb(SUN), line_width_min_pixels=3, pickable=False)],
                  c.territory.iloc[:: max(1, len(c.territory) // 5000)], "{name}\n{value}", "map_areas", 440, {"area": partial(remember, "a_area")})
             # The legend names the grey areas only if some are shown.
-            steps_legend(c.theme, "fewer", f"more · {measure.lower()}" + (" · grey: under 300 buildings, no forecast" if forecast and len(big) < len(t) else ""))
+            steps_legend(c.theme, "fewer", f"more · {measure.lower()}" + (" · grey: under 300 buildings, no forecast" if len(big) < len(t) else ""))
         elif len(big):
             # The matrix shows only areas with a forecast.
             opportunity_matrix(big, chosen)
@@ -4301,7 +4314,7 @@ def page_areas() -> None:
         # x: the chosen area's row of the table; part: its buildings without PV.
         x, part = t.loc[chosen], c.pool[c.pool["area"] == chosen]
         # The territory's figure for "Per 100 buildings": the area estimate per 100 buildings without PV over the areas of the territory
-        # that get a forecast (`full`: all its areas, whatever "Hide areas below" says); None if none of them gets one. Eighth app test:
+        # that get a forecast; None if none of them gets one. Eighth app test:
         # counted over all areas, a territory of one small municipality showed "territory: 0.5", the estimate the page refuses that area.
         forecast_areas = full[~full["small"]]
         base = 100 * float(forecast_areas["expected"].sum()) / float(forecast_areas["buildings"].sum()) if len(forecast_areas) else None
@@ -4315,20 +4328,20 @@ def page_areas() -> None:
         ar, planned = c.meta["area_ranges"], c.meta["planned_by_area"].get(str(chosen))
         # small: no forecast for this area.
         small = bool(x.get("small", False))
-        not_model = "From today's building register; not part of the model."
-        # Fact boxes: buildings, expected first installations, per 100 against the territory, strong leads, recent heating, heat pumps,
-        # planned buildings. The box of the expected number names the sum of adoption rates of the same buildings (`part`), as the key
+        not_model = "Residential buildings under construction, approved or projected, from today's building register. They are not part of the model."
+        # Fact boxes with short titles on one line (decision E-058, D-8): buildings, the area forecast, per 100 against the territory, strong
+        # leads, heat pumps added recently, heat pumps, planned buildings. The box of the expected number names the sum of adoption rates of the same buildings (`part`), as the key
         # figure above does: in a city district the two can differ several times (eighth app test). The territory's figure is left out
         # where no area of the territory gets a forecast.
-        facts([("Buildings without PV", fmt_int(x["buildings"]), f"{x['share_pv']:.1f} % already have PV"),
+        facts([("Buildings", fmt_int(x["buildings"]), f"without PV · {x['share_pv']:.1f} % have PV"),
                ("Area forecast", "–" if small else fmt_count(x["expected"]), f"too small for a forecast (under {fmt_int(ar['too_small_below'])} buildings)" if small else f"12 months · {fmt_count(x['low'], x['expected'])}–{fmt_count(x['high'], x['expected'])}",
                 about_area(x, expected(part)[0])),
                ("Per 100 buildings", "–" if small else f"{x['per_100']:.1f}", f"territory: {base:.1f}" if base is not None else "", about_per_100),
                ("Strong leads", fmt_int(x["strong"]), f"top 5 % of the {'territory' if c.scope == 'territory' else 'canton'}"),
                ("Heat pump added recently", fmt_int(x["recent"]), f"heat pump {c.ref_year - 1} or {c.ref_year}", about_recent())]
               + ([("Heat pumps", f"{100 * c.extras['hp_share_area'][chosen]:.0f} %", "of all residential buildings")] if chosen in c.extras.get("hp_share_area", {}) else [])
-              + ([("Planned residential buildings", fmt_int(sum(planned.values())), f"{fmt_int(planned['under_construction'])} under construction · {fmt_int(planned['approved'])} approved · {fmt_int(planned['projected'])} projected", not_model)] if planned else
-                 [("Planned residential buildings", "0", "none under construction, approved or projected", not_model)]))
+              + ([("Planned buildings", fmt_int(sum(planned.values())), f"{fmt_int(planned['under_construction'])} under construction · {fmt_int(planned['approved'])} approved · {fmt_int(planned['projected'])} projected", not_model)] if planned else
+                 [("Planned buildings", "0", "none under construction, approved or projected", not_model)]))
         with st.expander("What the area consists of"):
             # The composition of the area against the territory.
             compare_bars(composition(part, c.pool), (str(chosen), "Territory"), c.theme, 330)
@@ -4388,7 +4401,7 @@ def page_areas() -> None:
         if b2.button("Plan a campaign here", width="stretch", icon=":material/campaign:"):
             go("campaigns", k_new={"target": "Areas", "areas": [str(chosen)], "name": f"Campaign {chosen}"})
     # The ranked list of areas, 12 per page; bars relative to the highest value; areas without a forecast show "no forecast".
-    per, top = 12, float((big if forecast else t)[column].max()) if len(big if forecast else t) else 1.0
+    per, top = 12, float(big[column].max()) if len(big) else 1.0
     pages = max(1, math.ceil(len(t) / per))
     # The page of the list: the control's value while it exists, else the page kept from the last visit (the sticky store survives page
     # switches), at most the last page. It reaches the control as its default and is never written into st.session_state["a_page"]:
@@ -4402,7 +4415,7 @@ def page_areas() -> None:
     # One row per area: rank, name, size and PV share; a bar of the ranking measure (or "no forecast"); the expected number with
     # its range on the right. fmt_n writes "1 building" and "1 strong lead" for a single one.
     r = rows("a_rows", [{"id": a, "n": (page - 1) * per + i + 1, "title": a, "sub": f"{fmt_n(x.buildings, 'building')} without PV · {x.share_pv:.0f} % already have PV · {fmt_n(x.strong, 'strong lead')}",
-                         "bar": [0.0, "no forecast"] if forecast and x.small else [float(getattr(x, column)) / max(top, 0.01), f"{getattr(x, column):.1f} per 100" if column == "per_100" else fmt_count(float(getattr(x, column)))],
+                         "bar": [0.0, "no forecast"] if x.small else [float(getattr(x, column)) / max(top, 0.01), f"{getattr(x, column):.1f} per 100" if column == "per_100" else fmt_count(float(getattr(x, column)))],
                          "right": "too small for a forecast" if x.small else f"{fmt_count(x.expected)} expected ({fmt_count(x.low, x.expected)} to {fmt_count(x.high, x.expected)})"} for i, (a, x) in enumerate(zip(part.index, part.itertuples()))], selected=chosen, dense=True)
     # A click chooses the area of the profile.
     if r.pick is not None and r.pick != chosen:
@@ -4434,18 +4447,6 @@ def audience_filter(pool: pd.DataFrame, spec: dict) -> pd.DataFrame:
     return out[out["built_band"].isin(spec["built"])] if spec.get("built") else out
 
 
-def audience_row(name: str, part: pd.DataFrame, base: float, top: float) -> dict:
-    """A saved audience as a row: size, expected number with range, rate per 100 as a bar, ratio to a random pick (`base`: random_rate()),
-    Load and Delete buttons."""
-    # Expected number with range, and the expected rate per building.
-    e, low, high = expected(part)
-    rate = e / max(1, len(part))
-    # The bar is relative to the highest rate among the saved audiences (`top`, per 100).
-    # fmt_n writes "1 building" for an audience of one.
-    return {"id": name, "title": name, "sub": f"{fmt_n(len(part), 'building')} · {fmt_count(e)} expected ({fmt_count(low, e)} to {fmt_count(high, e)})", "bar": [100 * rate / max(top, 0.01), f"{100 * rate:.1f} per 100"],
-            "right": f"{rate / base:.1f}× random pick" if base > 0 else "", "actions": [["load", "Load"], ["delete", "Delete"]]}
-
-
 def suggested_audiences(pool: pd.DataFrame, limit: int = 5) -> list[dict]:
     """Combinations of building type, period and heating with the highest expected rate, large enough to be worth a campaign. `pool`
     is CTX.pool, so a suggestion counts the same buildings as the audience it loads (ninth app test: a suggestion of 52 buildings
@@ -4461,93 +4462,133 @@ def suggested_audiences(pool: pd.DataFrame, limit: int = 5) -> list[dict]:
             for (bt, bb, hg), r in zip(g.index, g.itertuples())]
 
 
+# Spec key -> widget key: saved audiences store spec keys, the filters on the right are widgets. AUDIENCE_START: the widgets of a new
+# audience (no filter, so it holds every building without PV of the territory).
+AUDIENCE_KEYS = {"types": "s_type", "built": "s_built", "heating": "s_heat", "strength": "s_strength", "roof_min": "s_roof", "new_ground": "s_new", "recent_heating": "s_recent"}
+AUDIENCE_START = {"s_type": [], "s_built": [], "s_heat": [], "s_strength": "All", "s_roof": 0, "s_new": False, "s_recent": False}
+
+
+def audience_widgets(spec: dict) -> dict:
+    """A saved audience as widget values: every filter, those the spec leaves out at their start value (a spec may lack keys added
+    later, and the demo audience carries a key "demo")."""
+    return {**AUDIENCE_START, **{AUDIENCE_KEYS[k]: v for k, v in spec.items() if k in AUDIENCE_KEYS}}
+
+
+def open_audience(name: str | None, widgets: dict, label: str) -> None:
+    """Opens an audience on the right at the next run: `name` of a saved audience (None for a new one or a suggestion), its filters as
+    widget values and the text of the field "Name". The values wait in s_pending, because the widgets of this run may already exist and
+    Streamlit refuses a new value for a widget it has drawn."""
+    st.session_state["s_pending"] = {"open": name, "widgets": {**AUDIENCE_START, **widgets}, "label": label}
+    st.rerun()
+
+
 def page_audiences() -> None:
-    """Page "Audiences": filters that define an audience, its key figures and composition, saving and export, saved and suggested audiences."""
+    """Page "Audiences", built like Campaigns (decision E-058, D-9): on the left "New audience", the saved audiences and suggestions; on
+    the right the open audience with its name, filters, key figures, what it consists of, where it lives, and the buttons Save, Plan a
+    campaign, Export and Delete."""
     c, w = CTX, ws()
-    pool = c.pool
-    head("Audiences")
-    # Spec key -> widget key. Saved audiences store spec keys; the filters below are widgets.
-    keys = {"types": "s_type", "built": "s_built", "heating": "s_heat", "strength": "s_strength", "roof_min": "s_roof", "new_ground": "s_new", "recent_heating": "s_recent"}
-    with st.container(border=True):
-        # Filters: type, period and heating in the first row; strength, roof potential and the two signals in the second. All are sticky.
-        f1, f2, f3, f7 = st.columns([1, 1, 1, 0.42], vertical_alignment="bottom")
-        f1.multiselect("Building type", TYPES, key=sticky("s_type", []), placeholder="All")
-        f2.multiselect("Built", BUILT[1:], key=sticky("s_built", []), placeholder="Any")
-        f3.multiselect("Heating (register)", c.meta["heating_groups"], key=sticky("s_heat", []), placeholder="All")
-        # The two switches of the whole app; the pool of this page already follows them.
-        switches_popover(f7)
-        # The two signal switches share the third column, one above the other, so that "Lead strength" gets the width of its five
-        # options: in four columns it had 344 px for 368 px at 1440 px with the sidebar open and scrolled "Top 1%" out of view (eighth
-        # app test). The order of the controls stays the same.
-        f4, f5, f6 = st.columns([2.6, 1.2, 1.5], vertical_alignment="bottom")
-        f4.segmented_control("Lead strength", list(STRENGTHS), key=sticky("s_strength", "All"), required=True, help=class_help("Filter: “Top 10%” includes the Top 1% and Top 5%.\n\n", AUDIENCE_END))
-        f5.number_input("Roof potential at least (kWp)", min_value=0, max_value=500, step=5, key=sticky("s_roof", 0))
-        f6.toggle("Heat pump added recently", key=sticky("s_recent", False), help=recent_help())
-        f6.toggle("No PV nearby yet", key=sticky("s_new", False), help=NEW_GROUND_HELP)
-    # The audience as the filters define it, and its buildings in the territory.
-    spec = {k: st.session_state[v] for k, v in keys.items()}
-    part = audience_filter(pool, spec)
-    if len(part) == 0:
-        st.warning("No building in your territory matches this audience.")
-        return
-    e, rng = exp_text(part)
-    # Key figures: size, expected first installations (class adoption rates), the lift against a random pick of as many buildings
-    # (kpi_random, as on Leads and Campaigns) and the roof potential.
-    kpis([("Buildings", fmt_int(len(part)), f"{100 * len(part) / len(pool):.1f} % of buildings without PV"), ("Expected first installations", e, rng, "model", about_expected()),
-          kpi_random(float(part["rate"].sum()), len(part)), ("Roof potential", fmt_mwp(part["roof_potential_kwp"].sum()), "upper limit", "", about_roof())])
-    left, right = st.columns([1.2, 1], gap="medium")
-    # Composition against the territory, and where the audience lives.
-    with left, st.container(border=True):
-        section("What the audience consists of")
-        compare_bars(composition(part, pool), ("Audience", "Territory"), c.theme, 350)
-        with st.expander("Where the audience lives"):
-            hbars(part.groupby("area").size().sort_values(ascending=False).head(8).rename("buildings").rename_axis("area").reset_index(), "area", "buildings", c.theme, height=250)
+    pool, own = c.pool, w["audiences"]
+    head("Audiences", about="An audience is a group of buildings without PV that share attributes, e.g. oil-heated houses built "
+                            "1946–1980. Save it to use it as the target of one or more campaigns. Its figures count the buildings of your territory.")
+    # An audience chosen in the last run (open_audience): its filters go into the sticky store before any widget is drawn.
+    pending = st.session_state.pop("s_pending", None)
+    if pending:
+        preset(**pending["widgets"], s_name=pending["label"])
+        st.session_state["s_open"] = pending["open"]
+    # The open saved audience, None for a new audience or a suggestion (also when the open one was deleted elsewhere).
+    opened = st.session_state.get("s_open") if st.session_state.get("s_open") in own else None
+    # Each saved audience and each suggestion applied to this territory; the bars of both lists share one scale, the highest rate shown.
+    parts, ideas = {n: audience_filter(pool, s) for n, s in own.items()}, suggested_audiences(pool)
+    top = max([100 * float(p["rate"].mean()) for p in parts.values() if len(p)] + [100 * x["rate"] for x in ideas] + [0.01])
+    left, right = st.columns([1, 2.3], gap="medium")
+    with left:
+        # "New audience": no filter and no name.
+        if st.button("New audience", type="primary", width="stretch", icon=":material/add:"):
+            open_audience(None, {}, "")
+        # The saved audiences; a click opens one. Each row: name, size and expected per 100 as a bar (fmt_n writes "1 building").
+        section("Your audiences", "in this territory")
+        r = rows("s_rows", [{"id": n, "title": n, "sub": fmt_n(len(p), "building"), "bar": [100 * float(p["rate"].mean()) / top if len(p) else 0.0, f"{100 * float(p['rate'].mean()):.1f} per 100" if len(p) else "none here"]}
+                            for n, p in parts.items()], selected=opened, empty="No saved audience yet.", dense=True, keep_bar=True)
+        if r.pick is not None and r.pick != opened and r.pick in own:
+            open_audience(r.pick, audience_widgets(own[r.pick]), r.pick)
+        # Suggestions: combinations of type, period and heating with the highest rate here; a click opens one as a new audience with its
+        # name. The row id is the position in the list (ids come back from the JavaScript, hence int()).
+        section("Suggestions", "highest rate here")
+        # The filters as they stand: a widget's value if the user just changed it, else the value kept by sticky() (the right side draws
+        # the widgets only after this list).
+        current = {k: st.session_state.get(k, st.session_state.get("_sticky", {}).get(k, v)) for k, v in AUDIENCE_START.items()}
+        shown = next((i for i, x in enumerate(ideas) if opened is None and x["spec"] == current), None)
+        r2 = rows("s_ideas", [{"id": i, "title": x["name"], "sub": fmt_n(x["n"], "building"), "bar": [100 * x["rate"] / top, f"{100 * x['rate']:.1f} per 100"]} for i, x in enumerate(ideas)],
+                  selected=shown, empty="Too few buildings for a suggestion.", dense=True, keep_bar=True)
+        if r2.pick is not None and int(r2.pick) < len(ideas) and int(r2.pick) != shown:
+            idea = ideas[int(r2.pick)]
+            open_audience(None, idea["spec"], idea["name"][:1].upper() + idea["name"][1:])
     with right:
-        # Save the audience under a name, or export its buildings.
         with st.container(border=True):
-            section("Keep it")
-            s1, s2 = st.columns([2, 1], vertical_alignment="bottom")
-            name = s1.text_input("Name", key="s_name", placeholder="e.g. Oil-heated houses 1946–1980", label_visibility="collapsed")
-            if s2.button("Save", width="stretch", disabled=not name.strip(), type="primary"):
-                w["audiences"][name.strip()] = dict(spec)
-                save()
-                st.rerun()
-            st.download_button("Export recipients (CSV)", pd.DataFrame({"egid": part["egid"].to_numpy(), "building": part["label"].to_numpy(), "municipality": part["municipality"].to_numpy(), "class": part["cls"].to_numpy()}).pipe(csv_bytes),
-                               file_name="solarfinder_audience.csv", mime="text/csv", icon=":material/download:", width="stretch")
-        # Saved audiences with their figures in this territory: "Load" (or a click) puts their filters back, "Delete" removes one.
-        with st.container(border=True):
-            section("Saved audiences", "in this territory")
-            # Each saved audience applied to this territory.
-            parts = {n: audience_filter(pool, s) for n, s in w["audiences"].items()}
-            # The highest rate, for the bars (at least 0.01).
-            top = max([100 * float(p["rate"].mean()) for p in parts.values() if len(p)] + [0.01])
-            r = rows("s_rows", [audience_row(n, p, random_rate(), top) for n, p in parts.items()], empty="No saved audience yet.", dense=True)
-            # The audience of a clicked button, or of a clicked row.
-            which = r.act["id"] if r.act else r.pick
-            if which in w["audiences"]:
-                if r.act and r.act.get("a") == "delete":
-                    w["audiences"].pop(which)
-                    save()
-                else:
-                    # Load: put the audience's filters into the widgets (spec keys -> widget keys).
-                    preset(**{keys[k]: v for k, v in w["audiences"][which].items() if k in keys})
-                st.rerun()
-            # A campaign for a saved audience starts with the first saved one; the campaign page lets the user choose another.
-            if w["audiences"] and st.button("Plan a campaign for a saved audience", width="stretch", icon=":material/campaign:"):
-                first = next(iter(w["audiences"]))
-                go("campaigns", k_new={"target": "Audience", "audience": first, "name": f"Campaign {first}"})
-        # Suggested audiences: the row id is the position in the list of ideas; "Load" or a click puts its filters in place.
-        with st.container(border=True):
-            section("Suggested audiences", "highest rate here")
-            ideas = suggested_audiences(pool)
-            best = max([100 * x["rate"] for x in ideas] + [0.01])
-            r2 = rows("s_ideas", [{"id": i, "title": x["name"], "sub": f"{fmt_int(x['n'])} buildings", "bar": [100 * x["rate"] / best, f"{100 * x['rate']:.1f} per 100"], "right": f"{x['rate'] / random_rate():.1f}× random pick" if random_rate() > 0 else "",
-                                   "actions": [["load", "Load"]]} for i, x in enumerate(ideas)], empty="Too few buildings for a suggestion.", dense=True)
-            # The idea of a clicked button or row; ids come back from the JavaScript, hence int().
-            chosen_idea = r2.act["id"] if r2.act else r2.pick
-            if chosen_idea is not None and int(chosen_idea) < len(ideas):
-                preset(**ideas[int(chosen_idea)]["spec"])
-                st.rerun()
+            # First row: the name, whether it is saved, and the two switches of the whole app (the pool already follows them).
+            n1, n2, n3 = st.columns([2.6, 1, 0.8], vertical_alignment="bottom")
+            name = n1.text_input("Name", key=sticky("s_name", ""), placeholder="e.g. Oil-heated houses 1946–1980").strip()
+            switches_popover(n3)
+            # Filters, named as on Leads and with the same help texts (D-8): the attributes, then lead strength and roof potential, then the
+            # two signals. Three multiselects per row at most: in this column four left about 120 px each, and a chosen "Since 2001"
+            # showed as "S…" (1440 px, sidebar open). "Lead strength" keeps the 368 px of its five options (eighth app test).
+            f1, f2, f3 = st.columns(3)
+            f1.multiselect("Building type", TYPES, key=sticky("s_type", []), placeholder="All")
+            f2.multiselect("Built", BUILT[1:], key=sticky("s_built", []), placeholder="Any")
+            f3.multiselect("Heating (register)", c.meta["heating_groups"], key=sticky("s_heat", []), placeholder="All")
+            f4, f5 = st.columns([1.7, 1], vertical_alignment="bottom")
+            f4.segmented_control("Lead strength", list(STRENGTHS), key=sticky("s_strength", "All"), required=True, help=class_help("Filter: “Top 10%” includes the Top 1% and Top 5%.\n\n", AUDIENCE_END))
+            f5.number_input("Roof potential at least (kWp)", min_value=0, max_value=500, step=5, key=sticky("s_roof", 0))
+            f6, f7 = st.columns(2)
+            f6.toggle("Heat pump added recently", key=sticky("s_recent", False), help=recent_help())
+            f7.toggle("No PV nearby yet", key=sticky("s_new", False), help=NEW_GROUND_HELP)
+            # The audience as the filters define it. changed: a saved audience differs from its filters or name; a new one has filters
+            # or a name worth keeping.
+            spec = {k: st.session_state[v] for k, v in AUDIENCE_KEYS.items()}
+            widgets = {v: st.session_state[v] for v in AUDIENCE_KEYS.values()}
+            changed = (widgets != audience_widgets(own[opened]) or name != opened) if opened else bool(name)
+            n2.html(pill("Unsaved changes", SIG["warn"]) if opened and changed else pill("Saved", SIG["good"]) if opened else pill("Not saved yet", SIG["off"]))
+        part = audience_filter(pool, spec)
+        if len(part):
+            e, rng = exp_text(part)
+            # Key figures: size, expected first installations (class adoption rates), the lift against a random pick of as many buildings
+            # (kpi_random, as on Leads and Campaigns) and the roof potential.
+            # The share of the territory's buildings without PV; under 0.1 % it says so instead of "0.0 %".
+            share = 100 * len(part) / len(pool)
+            kpis([("Buildings", fmt_int(len(part)), ("under 0.1 %" if share < 0.05 else f"{share:.1f} %") + " of buildings without PV"), ("Expected first installations", e, rng, "model", about_expected()),
+                  kpi_random(float(part["rate"].sum()), len(part)), ("Roof potential", fmt_mwp(part["roof_potential_kwp"].sum()), "upper limit", "", about_roof())])
+            with st.expander("What the audience consists of"):
+                compare_bars(composition(part, pool), ("Audience", "Territory"), c.theme, 350)
+            with st.expander("Where it lives"):
+                hbars(part.groupby("area").size().sort_values(ascending=False).head(8).rename("buildings").rename_axis("area").reset_index(), "area", "buildings", c.theme, height=250)
+        else:
+            st.warning("No building in your territory matches this audience.")
+        # Buttons. Save keeps the filters under the name (a renamed audience keeps its campaigns); a name of another saved audience is
+        # refused, so that nothing is overwritten unnoticed.
+        taken = bool(name) and name in own and name != opened
+        b1, b2, b3, b4 = st.columns(4)
+        if b1.button("Save", type="primary", width="stretch", icon=":material/save:", disabled=not name or taken or not changed,
+                     help="Another saved audience has this name." if taken else ("Give the audience a name first." if not name else None)):
+            if opened and name != opened:
+                own.pop(opened)
+                for k in w["campaigns"].values():
+                    if k.get("audience") == opened:
+                        k["audience"] = name
+            own[name] = dict(spec)
+            save()
+            st.session_state["s_open"] = name
+            st.rerun()
+        # A campaign aims at a saved audience, so the button waits until the audience is saved without changes.
+        if b2.button("Plan a campaign", width="stretch", icon=":material/campaign:", disabled=not opened or changed,
+                     help="Save the audience first: a campaign aims at the saved audience." if not opened or changed else None):
+            go("campaigns", k_new={"target": "Audience", "audience": opened, "name": f"Campaign {opened}"})
+        b3.download_button("Export", pd.DataFrame({"egid": part["egid"].to_numpy(), "building": part["label"].to_numpy(), "municipality": part["municipality"].to_numpy(), "class": part["cls"].to_numpy()}).pipe(csv_bytes),
+                           file_name="solarfinder_audience.csv", mime="text/csv", icon=":material/download:", width="stretch", disabled=not len(part), help="The buildings of the audience as a CSV file.")
+        # Delete: only a saved audience. Campaigns that aim at it keep their recipients once launched; a draft asks for another audience.
+        if b4.button("Delete", width="stretch", icon=":material/delete:", disabled=not opened, help="Deletes the saved audience. Launched campaigns keep their recipients."):
+            own.pop(opened)
+            save()
+            open_audience(None, {}, "")
 
 
 # ----------------------------------------------------------------------------------------------------- Marketing · Campaigns

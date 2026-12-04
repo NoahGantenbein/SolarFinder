@@ -24,7 +24,10 @@ Coverage, kept short so the check takes a few minutes (the full run of the proje
       and not in the sidebar, with one value for the whole app (D-1, D-7 B), and that a session or workspace of App 4 still opens:
       an old view name and an old tile name;
     - that the page Map is gone (D-6): no link to it, hotspots on the map of Leads with the buildings of the chosen square, and
-      "Leads in this area" on Areas opening Leads on as many buildings as the area's profile counts.
+      "Leads in this area" on Areas opening Leads on as many buildings as the area's profile counts;
+    - Marketing (D-8, D-9): Areas without a size filter, with two orders (an App 4 order falls back) and key figures as numbers;
+      Audiences built like Campaigns: open, change, rename (campaigns follow), save, plan a campaign on as many buildings, refuse a
+      name already taken, delete.
 """
 from __future__ import annotations
 
@@ -103,7 +106,7 @@ for place in ("Zürich", "Regensberg"):
     at = fresh(place)
     for page, switches in (("leads", [("l_mode", "Map"), ("l_view", "No PV nearby yet"), ("l_dots", "Hotspots"), ("l_min", 2),
                                       ("l_area", None), ("l_dots", "Dots")]),   # None: the first area Leads offers
-                           ("areas", [("a_min", 0), ("a_show", "Opportunity matrix")]),
+                           ("areas", [("a_measure", "Expected installations"), ("a_show", "Opportunity matrix")]),
                            ("mhome", [])):
         at.session_state["goto"] = page
         run(at, f"{place} {page}")
@@ -277,7 +280,6 @@ for place in (None, "Uster"):
                 fail(f"same numbers/{tag}/campaigns", f"the campaign can address {reach} buildings, the other pages count {seen['mhome'][0]}")
         if place is None:
             at.session_state["goto"] = "areas"
-            at.session_state["_sticky"]["a_min"] = 0
             run(at, f"same numbers/{tag}/areas")
             # The first match is the key figure at the top; the area profile below has a fact box of the same name.
             if figure(at, "Area forecast")[:1] != seen["mhome"][1]:
@@ -395,9 +397,8 @@ run(at, "v5 leads/dots")
 if "Per square, at least" in [n.label for n in at.number_input]:
     fail("v5 leads/dots", "Per square, at least shows without hotspots")
 at.session_state["goto"] = "areas"
-at.session_state["_sticky"]["a_min"] = 0
 run(at, "v5 areas")
-profile = figure(at, "Buildings without PV")[:1]   # the first fact box of the area's profile
+profile = figure(at, "Buildings")[:1]   # the first fact box of the area's profile (buildings without PV)
 button = [b for b in at.button if b.label == "Leads in this area"]
 if not button:
     fail("v5 areas", "the button Leads in this area was not found")
@@ -406,6 +407,80 @@ else:
     run(at, "v5 areas/Leads in this area")
     if at.session_state["here"] != "leads" or figure(at, "Matching buildings") != profile:
         fail("v5 areas/Leads in this area", f"Leads shows {figure(at, 'Matching buildings')} buildings for the area, its profile {profile}")
+
+# Version 5, step 5 (decision E-058, D-8 and D-9). Areas: no size filter, two orders, key figures as numbers. Audiences: built like
+# Campaigns. The runner does not draw the lists, so the test opens an audience the way a click in a list does (s_pending).
+at = fresh()
+at.session_state["goto"] = "areas"
+at.session_state["_sticky"]["a_measure"] = "Strong leads"   # an order of App 4 and step 4: falls back to the rate
+run(at, "v5 marketing/areas")
+rank = [s_ for s_ in at.get("segmented_control") if s_.label == "Rank by"]
+if not rank or list(rank[0].options) != ["Per 100 buildings", "Expected installations"] or rank[0].value != "Per 100 buildings":
+    fail("v5 marketing/areas", f"Rank by offers {rank[0].options if rank else None}, chosen {rank[0].value if rank else None}")
+if [n.label for n in at.number_input if n.label.startswith("Hide areas")]:
+    fail("v5 marketing/areas", "the size filter Hide areas below is still there")
+for label in ("Best per 100 buildings", "Most installations", "Planned buildings"):
+    if not figure(at, label):
+        fail("v5 marketing/areas", f"{label} shows no number")
+at.session_state["a_measure"] = "Expected installations"
+run(at, "v5 marketing/areas expected")
+# Audiences: a new audience can be neither saved without a name nor planned nor deleted.
+at.session_state["goto"] = "audiences"
+run(at, "v5 marketing/audiences")
+
+
+def buttons(at_: AppTest) -> dict:
+    """Label -> greyed out, for the buttons of the page."""
+    return {b_.label: b_.disabled for b_ in at_.button}
+
+
+def badge(at_: AppTest) -> list[str]:
+    """The pill that says whether the open audience is saved."""
+    return [p_ for p_ in ("Not saved yet", "Saved", "Unsaved changes") if any(f">{p_}<" in str(h.value) for h in at_.get("html"))]
+
+
+if [buttons(at).get(k) for k in ("Save", "Plan a campaign", "Delete")] != [True, True, True] or badge(at) != ["Not saved yet"]:
+    fail("v5 marketing/audiences new", f"buttons {buttons(at)}, badge {badge(at)}")
+# Open the demo audience (spec keys -> widget keys as in AUDIENCE_KEYS of app.py), change it, rename it, save it.
+own = at.session_state["ws"]["audiences"]
+first = next(iter(own))
+keys = {"types": "s_type", "built": "s_built", "heating": "s_heat", "strength": "s_strength", "roof_min": "s_roof", "new_ground": "s_new", "recent_heating": "s_recent"}
+at.session_state["s_pending"] = {"open": first, "widgets": {keys[k]: v for k, v in own[first].items() if k in keys}, "label": first}
+run(at, "v5 marketing/audiences open")
+if badge(at) != ["Saved"] or buttons(at).get("Plan a campaign") or buttons(at).get("Delete") or not buttons(at).get("Save"):
+    fail("v5 marketing/audiences open", f"buttons {buttons(at)}, badge {badge(at)}")
+using = sum(k.get("audience") == first for k in at.session_state["ws"]["campaigns"].values())   # campaigns that aim at it
+at.session_state["s_strength"] = "Top 5%"
+run(at, "v5 marketing/audiences change")
+if badge(at) != ["Unsaved changes"] or buttons(at).get("Save") or not buttons(at).get("Plan a campaign"):
+    fail("v5 marketing/audiences change", f"buttons {buttons(at)}, badge {badge(at)}")
+at.text_input(key="s_name").set_value("Smoke test audience")
+run(at, "v5 marketing/audiences rename")
+[b for b in at.button if b.label == "Save"][0].click()
+run(at, "v5 marketing/audiences save")
+own = at.session_state["ws"]["audiences"]
+if first in own or own.get("Smoke test audience", {}).get("strength") != "Top 5%" or sum(k.get("audience") == "Smoke test audience" for k in at.session_state["ws"]["campaigns"].values()) != using:
+    fail("v5 marketing/audiences save", "the renamed audience, its filter or the campaigns that use it are wrong")
+size = figure(at, "Buildings")
+[b for b in at.button if b.label == "Plan a campaign"][0].click()
+run(at, "v5 marketing/audiences plan")
+reach = [m.group(1) for h in at.get("html") if (m := re.search(r"of ([0-9']+) buildings", str(h.value)))]
+if at.session_state["here"] != "campaigns" or reach[:1] != size[:1]:
+    fail("v5 marketing/audiences plan", f"the campaign can address {reach[:1]} buildings, the audience has {size[:1]}")
+# A new audience may not take the name of a saved one; the saved one can be deleted.
+at.session_state["goto"] = "audiences"
+at.session_state["s_pending"] = {"open": None, "widgets": {}, "label": ""}
+run(at, "v5 marketing/audiences new again")
+at.text_input(key="s_name").set_value("Smoke test audience")
+run(at, "v5 marketing/audiences name taken")
+if not buttons(at).get("Save"):
+    fail("v5 marketing/audiences name taken", "Save would overwrite another audience")
+at.session_state["s_pending"] = {"open": "Smoke test audience", "widgets": {"s_strength": "Top 5%", "s_recent": True}, "label": "Smoke test audience"}
+run(at, "v5 marketing/audiences reopen")
+[b for b in at.button if b.label == "Delete"][0].click()
+run(at, "v5 marketing/audiences delete")
+if "Smoke test audience" in at.session_state["ws"]["audiences"] or badge(at) != ["Not saved yet"]:
+    fail("v5 marketing/audiences delete", "the audience was not deleted")
 
 print(f"\nDONE: {runs} runs, {len(failures)} failures")
 sys.exit(1 if failures else 0)
