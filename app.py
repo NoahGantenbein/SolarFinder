@@ -223,6 +223,10 @@ Version
     5.1.1  2026-12-04  The footer of the sidebar is one (i) "About the data" (decision E-061): the note that the app shows
                        estimates and knows nothing about owners, the date of the data, the version and the sources with their
                        licences, one click away instead of four lines of small print.
+    5.1.2  2026-12-04  Each key figure of the sales home reads the same list as its tile: "Alerts" the alerts the tile lists,
+                       "Appointments today" the agenda's entries of today. On Pipeline a new deal without a planned first contact
+                       is amber, like every other deal the figure "Without next step" counts. The smoke test compares each figure
+                       with the entries of its list, also after alerts are marked done.
 """
 # Type hints such as `str | None` stay text and are not evaluated when the file runs.
 from __future__ import annotations
@@ -255,7 +259,7 @@ import streamlit as st
 # choices, defaults and assumptions that pages and the workspace checks use. Nothing here depends on the user.
 #
 # Version shown in the sidebar footer; the version history is in the docstring above.
-APP_VERSION = "5.1.1"
+APP_VERSION = "5.1.2"
 # The folder of this file; paths to the data file and the workspace file are built from it.
 HERE = Path(__file__).resolve().parent
 # The data file the app reads unless `--data` names another one. Streamlit Community Cloud always starts the app from the root
@@ -1748,6 +1752,20 @@ def alerts() -> list[dict]:
     return sorted(out, key=lambda x: x["sort"])
 
 
+def open_alerts() -> list[dict]:
+    """The alerts of the chosen territory, and those about no building. The key figure "Alerts" counts them and the tile "Alerts"
+    lists them; both read this one function, so that the figure and the list always show the same number (owner's report of
+    4.12.2026, App 5.1.2)."""
+    return [x for x in alerts() if x["egid"] is None or x["egid"] in CTX.territory.index]
+
+
+def planned(start: str, end: str) -> list[dict]:
+    """Open appointments from `start` to `end` (ISO dates, both included): dated, not done, no notes, on a building of the data file or
+    on no building, sorted by date and time. The key figure "Appointments today" and the tile "Agenda" read this one function, so that
+    the figure counts exactly the agenda's entries of today (App 5.1.2)."""
+    return [a for a in activities() if not a["done"] and a["date"] and start <= a["date"] <= end and a["kind"] != "Note" and (a["egid"] is None or a["egid"] in CTX.df.index)]
+
+
 # ---- workspace: demo workspace
 def remove_demo(store: bool = True) -> None:
     """Removes everything marked as demo, any activity logged on a demo deal, and the demo flag in the settings."""
@@ -2289,19 +2307,18 @@ def lead_row(row: pd.Series, n: int | None = None, cols: tuple | list = tuple(LE
         # bar = [share of the 95th percentile, label]; the JavaScript caps the share at 1.
         out["bar"] = [value / c.extras["roof_p95"], f"{'Unused' if has_pv else 'Potential'} {fmt_int(value)} kWp"]
     # Right side: the distance where the list is about a place (nearby leads), else the next step of an open deal: its date (red if
-    # overdue), "not contacted yet" for a new deal, or an amber "no next step".
+    # overdue), or in amber "not contacted yet" for a new deal and "no next step" for the others (both count as "Without next step"
+    # on Pipeline and as alerts).
     if distance is not None:
         # e.g. 0.42 km -> "420 m", 3.27 km -> "3.3 km".
         out["right"] = f"{distance * 1000:.0f} m" if distance < 1 else f"{distance:.1f} km"
     elif "Next step" in cols and stage in OPEN_STAGES:
-        # The next activity (red if overdue); without one "not contacted yet" for New, else an amber "no next step".
+        # The next activity (red if overdue); without one an amber "not contacted yet" for New, else an amber "no next step".
         nxt = next_activity(egid)
         if nxt:
             out["right"], out["rbad"] = when(nxt), nxt["date"] < today()
-        elif stage == "New":
-            out["right"] = "not contacted yet"
         else:
-            out["right"], out["rwarn"] = "no next step", True
+            out["right"], out["rwarn"] = "not contacted yet" if stage == "New" else "no next step", True
     return out
 
 
@@ -2995,8 +3012,9 @@ def tile_agenda() -> None:
     with right:
         # on_change=keep stores the choice in the workspace setting "agenda_view".
         view = st.segmented_control("Agenda as", ["List", "Calendar"], key="h_agenda_view", required=True, label_visibility="collapsed", on_change=keep, args=("agenda_view", "h_agenda_view"))
-    # Open, dated activities of the next seven days, notes left out, only on buildings in the data file (or on no building).
-    items = [a for a in activities() if not a["done"] and a["date"] and t <= a["date"] <= end and a["kind"] != "Note" and (a["egid"] is None or a["egid"] in CTX.df.index)]
+    # Open, dated activities of the next seven days, notes left out, only on buildings in the data file (or on no building); the
+    # entries of today are the ones the key figure "Appointments today" counts.
+    items = planned(t, end)
     # List: up to eight rows.
     if view != "Calendar":
         handle_activity(rows("h_agenda", [activity_row(a) for a in items[:8]], empty="Nothing planned in the next seven days.", dense=True))
@@ -3051,8 +3069,8 @@ def alert_rows(items: list[dict]) -> list[dict]:
 
 def tile_alerts() -> None:
     """Tile "Alerts" on the sales home: up to seven alerts about the territory (or about no building)."""
-    # Alerts about buildings of the territory, and those without a building.
-    items = [x for x in alerts() if x["egid"] is None or x["egid"] in CTX.territory.index]
+    # Alerts about buildings of the territory, and those without a building: the same list the key figure "Alerts" counts.
+    items = open_alerts()
     section("Alerts", f"{fmt_int(len(items))} open" if items else "")
     r = rows("h_alerts", alert_rows(items[:7]), empty="Nothing needs your attention.", dense=True)
     # Look up an alert by its row id.
@@ -3394,18 +3412,19 @@ def home(sales: bool) -> None:
     if sales:
         # Sales figures: appointments today, open alerts in the territory, deals from Contacted to Negotiation, deals won this year.
         deals, t_ = my_deals(), today()
-        now = [a for a in activities() if a["date"] == t_ and not a["done"] and a["kind"] != "Note"]
-        open_alerts = [x for x in alerts() if x["egid"] is None or x["egid"] in c.territory.index]
+        # The figures read the same functions as the tiles below (planned(), open_alerts()), so that each figure equals its list.
+        now = planned(t_, t_)
+        alerts_ = open_alerts()
         # The note under "Alerts" splits them: overdue activities, and alerts on open deals (no next step, first contact not planned,
         # stalled); e.g. "2 overdue · 2 on open deals", "nothing open" if there is none (decision E-058). The two parts add up to the figure.
-        late = sum(x["type"] == "overdue" for x in open_alerts)
-        alert_note = " · ".join(t_ for t_ in ((f"{late} overdue" if late else ""), (f"{len(open_alerts) - late} on open deals" if len(open_alerts) > late else "")) if t_) or "nothing open"
+        late = sum(x["type"] == "overdue" for x in alerts_)
+        alert_note = " · ".join(t_ for t_ in ((f"{late} overdue" if late else ""), (f"{len(alerts_) - late} on open deals" if len(alerts_) > late else "")) if t_) or "nothing open"
         working = [e for e, d in deals.items() if d["stage"] in OPEN_STAGES[1:]]
         won = [e for e, d in deals.items() if d["stage"] == "Won" and str(d.get("stage_since", ""))[:4] == t_[:4]]
         # "Deals in progress" leaves out New, while Pipeline counts New as open (ABOUT_OPEN); its (i) box keeps that difference visible.
         stall = int(setting("stall_days", 14))
         kpis([("Appointments today", fmt_int(len(now)), f"next: {now[0]['time'] or 'all day'} · {esc(now[0]['title'] or now[0]['kind'])}" if now else "nothing planned"),
-              ("Alerts", fmt_int(len(open_alerts)), alert_note, "alert" if open_alerts else "",
+              ("Alerts", fmt_int(len(alerts_)), alert_note, "alert" if alerts_ else "",
                f"<p><b>Counted.</b> Overdue activities, open deals without a next step, and open deals more than {stall} days in one stage. "
                "Change the days under Customise.</p><p><b>New deals.</b> Without a next step means no first contact planned.</p>"),
               ("Deals in progress", fmt_int(len(working)), f"{fmt_int(sum(deal_kwp(e) for e in working))} kWp", "",
@@ -4400,7 +4419,7 @@ def page_pipeline() -> None:
     board = st.session_state[sticky("p_mode", "Board")] == "Board"
     head("Pipeline",
          about=("<p><b>Stage.</b> Drag a card to change its stage.</p>" if board else "") + f"<p><b>Cards.</b> Each card shows size, days in this stage and, on the right, the next step.</p>"
-               f"<p><b>Colours.</b> Red: overdue. Amber: no next step, or more than {stall} days in one stage.</p>" + about_stages())
+               f"<p><b>Colours.</b> Red: overdue. Amber: no next step (for a new deal: no first contact planned), or more than {stall} days in one stage.</p>" + about_stages())
     deals = my_deals()
     # Filter by owner; deals without an owner count as "Unassigned".
     owners = sorted({d.get("owner") or "Unassigned" for d in deals.values()})
@@ -4424,8 +4443,9 @@ def page_pipeline() -> None:
 
     def card(e: int) -> dict:
         """A deal as a board card: label, municipality and customer, size and days in the stage, the next step. Red if the next step is
-        overdue; amber if an open deal other than a new one has nothing planned, or if any open deal sits longer than the alert
-        limit in its stage."""
+        overdue; amber if an open deal has nothing planned (a new one: no first contact), or if it sits longer than the alert limit in
+        its stage. Every deal the key figure "Without next step" counts is amber, as the alerts list it (App 5.1.2: a new deal without
+        a first contact was grey)."""
         d, nxt = deals[e], next_activity(e)
         # Days in the current stage.
         days = (t - dt.date.fromisoformat(d.get("stage_since") or t.isoformat())).days
@@ -4434,7 +4454,7 @@ def page_pipeline() -> None:
         # The card in the format of BOARD_JS: id, title, sub, left, right, bad, warn.
         return {"id": str(e), "title": str(c.df.at[e, "label"]), "sub": " · ".join(x for x in (str(c.df.at[e, "municipality"]), customer_name(d.get("customer", ""))) if x), "left": f"{fmt_int(deal_kwp(e))} kWp · {days} d",
                 "right": when(nxt) if nxt else (("not contacted yet" if d["stage"] == "New" else "no next step") if working_ else ""),
-                "bad": working_ and nxt is not None and nxt["date"] < t.isoformat(), "warn": working_ and ((nxt is None and d["stage"] != "New") or days > stall)}
+                "bad": working_ and nxt is not None and nxt["date"] < t.isoformat(), "warn": working_ and (nxt is None or days > stall)}
 
     # Board: open stages as columns, cards sorted by the date of their next step (none last); won and lost below, the latest first.
     if mode == "Board":

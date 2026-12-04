@@ -47,6 +47,8 @@ Coverage, kept short so that the job stays within the 20 minutes the workflow al
     - findings of the tenth app test (T10-…): a campaign that starts later counts nothing yet, a launched campaign cannot go back
       to Draft, a customer without roof data says so, a saved view named like a built-in one is kept under a new name, and the
       area forecast of several areas says how many small areas it counts;
+    - that every key figure of Sales home, Pipeline and Customers equals the entries of its list (App 5.1.2), also after alerts
+      are marked done, in an older workspace, with another stall limit and in one municipality;
     - on every run: no widget gets a value both from its default and through the session state (N-4, the warning on "l_page"),
       and every tooltip of the page has the common form (one to four paragraphs, each opening with a bold keyword).
 """
@@ -803,6 +805,97 @@ wi = districts.loc[districts["area"].astype(str).str.startswith("Winterthur"), "
 small_ = int((wi < meta["area_ranges"]["too_small_below"]).sum())
 if small_ and f"still counts the {small_} smaller area" not in page_text(at):
     fail("v5 T10-04", f"the (i) of the area forecast does not say that it counts {small_} smaller areas")
+
+# Every key figure equals the entries of its list (owner's report of 4.12.2026, App 5.1.2: "if I have 8 entries under Alerts, the figure
+# at the top must be 8 too"). The runner does not draw the lists, but it holds the rows each list was given (the component's data), and
+# the test counts those. Sales home: "Alerts" against the rows of the tile Alerts plus its "and n more", and against "n open" in its
+# head; "Appointments today" against the agenda's rows of today; "Deals in progress" and "Won in <year>" against the tile Sales
+# pipeline. Pipeline: "Open deals" against the cards of the open stages, and "Without next step" against the cards without one, each
+# of them amber. Customers: "Without next step" against the amber rows. In five states: the demo as loaded; every overdue alert marked
+# done the way its button "Done" does it (the alert gives way, the figure follows the list); the workspace two days older (more
+# alerts than the tile shows, so "and n more" counts); deals stalled after 3 days; and a session in one municipality.
+def component_data(at_: AppTest, key: str) -> dict | None:
+    """The data the list or board whose key starts with `key` got in the last run, or None if the page has none."""
+    for e in at_.get("bidi_component"):
+        if re.search(rf"-{re.escape(key)}[^-]*$", e.proto.id):
+            return json.loads(e.proto.json)
+    return None
+
+
+def number(text) -> int:
+    """A figure as the app writes it ("1'234") as a whole number."""
+    return int(str(text).replace("'", ""))
+
+
+def figures_match(at_: AppTest, label: str) -> None:
+    """Sales home, Pipeline and Customers of the session `at_`: each key figure against the entries of its list."""
+    at_.session_state["goto"] = "home"
+    run(at_, f"{label} sales home")
+    html_ = page_text(at_)
+    alert_rows = (component_data(at_, "h_alerts") or {}).get("rows", [])
+    more = re.search(r"<div class='sf-note'>and (\d+) more</div>", html_)
+    head_ = re.search(r">([0-9']+) open<", html_)
+    listed = len(alert_rows) + (number(more.group(1)) if more else 0)
+    if figure(at_, "Alerts") != [str(listed)] or (head_ and number(head_.group(1)) != listed) or (listed and not head_):
+        fail(f"{label} sales home", f"the key figure Alerts reads {figure(at_, 'Alerts')}, the tile lists {listed} ({len(alert_rows)} rows, head {head_.group(1) if head_ else None})")
+    agenda = (component_data(at_, "h_agenda") or {}).get("rows", [])
+    today_rows = sum(str(r.get("time", "")).startswith("Today") for r in agenda)
+    appointments = number(figure(at_, "Appointments today")[0])
+    # The agenda lists at most eight entries, today's first; more than eight today fill all eight rows.
+    if today_rows != min(appointments, 8):
+        fail(f"{label} sales home", f"Appointments today reads {appointments}, the agenda lists {today_rows} entries of today")
+    pipe = component_data(at_, "h_pipe") or {}
+    in_progress = sum(number(x["value"]) for x in pipe.get("steps", []) if x["id"] != "New")
+    if figure(at_, "Deals in progress") != [str(in_progress)]:
+        fail(f"{label} sales home", f"Deals in progress reads {figure(at_, 'Deals in progress')}, the tile Sales pipeline adds up to {in_progress}")
+    won_box = [x["value"] for x in pipe.get("closed", []) if x["id"] == "Won"]
+    if figure(at_, f"Won in {dt.date.today().year}") != won_box:
+        fail(f"{label} sales home", f"Won in {dt.date.today().year} reads {figure(at_, f'Won in {dt.date.today().year}')}, the tile {won_box}")
+    at_.session_state["goto"] = "pipeline"
+    run(at_, f"{label} pipeline")
+    cards = [k for col in (component_data(at_, "p_board_") or {}).get("columns", []) for k in col["cards"]]
+    without = [k for k in cards if k["right"] in ("no next step", "not contacted yet")]
+    if figure(at_, "Open deals") and figure(at_, "Open deals") != [str(len(cards))]:
+        fail(f"{label} pipeline", f"Open deals reads {figure(at_, 'Open deals')}, the board holds {len(cards)} open cards")
+    if figure(at_, "Without next step") and (figure(at_, "Without next step") != [str(len(without))] or not all(k["warn"] for k in without)):
+        fail(f"{label} pipeline", f"Without next step reads {figure(at_, 'Without next step')}, the board marks {sum(k['warn'] for k in without)} of {len(without)} such cards amber")
+    at_.session_state["goto"] = "customers"
+    run(at_, f"{label} customers")
+    amber = sum(bool(r.get("rwarn")) for r in (component_data(at_, "c_rows") or {}).get("rows", []))
+    if figure(at_, "Without next step") and figure(at_, "Without next step") != [str(amber)]:
+        fail(f"{label} customers", f"Without next step reads {figure(at_, 'Without next step')}, the list marks {amber} customers amber")
+
+
+def older(workspace: dict, days: int) -> None:
+    """Moves every date of the workspace's activities and deals `days` days into the past, as if the demo had been loaded earlier."""
+    def back(iso):
+        return (dt.date.fromisoformat(iso) - dt.timedelta(days=days)).isoformat() if iso else iso
+    for a in workspace["activities"].values():
+        a["date"] = back(a["date"])
+    for d in workspace["deals"].values():
+        for field in ("stage_since", "created", "updated"):
+            d[field] = back(d.get(field))
+
+
+at = fresh()
+figures_match(at, "figures/demo")
+at.session_state["goto"] = "home"
+run(at, "figures/done before")
+overdue = [r["id"] for r in (component_data(at, "h_alerts") or {}).get("rows", []) if r["chips"][0][0] == "Overdue"]
+if not overdue:
+    fail("figures/done", "the demo shows no overdue alert to mark done")
+for aid in overdue:
+    at.session_state["ws"]["activities"][aid]["done"] = True
+figures_match(at, "figures/overdue done")
+if any(r["id"] in overdue for r in (component_data(at, "h_alerts") or {}).get("rows", [])):
+    fail("figures/overdue done", "an alert marked done is still listed")
+at = fresh()
+older(at.session_state["ws"], 2)
+figures_match(at, "figures/two days older")
+at = fresh()
+at.session_state["ws"]["settings"]["stall_days"] = 3
+figures_match(at, "figures/stalled after 3 days")
+figures_match(fresh("Winterthur"), "figures/Winterthur")
 
 # The writing rules of version 5 (decision E-058), checked on the source of app.py by tests/check_texts.py; each finding names its
 # line. Then the summary line; the exit code tells the workflow whether anything failed.
