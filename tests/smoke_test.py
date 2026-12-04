@@ -42,7 +42,8 @@ Coverage, kept short so that the job stays within the 20 minutes the workflow al
     - the tests added in the last step of version 5: a building opened from the search starts on Overview, and every way to the
       building page goes through open_building(); the map of Leads draws exactly the matching buildings, also after a filter
       changes; a campaign on one city district addresses as many buildings as the data file counts there (N-3); buildings added
-      to a campaign by hand are never held back in its control group (N-1); a workspace exported by App 4.4.1 loads and every
+      to a campaign by hand are recipients (N-1); a campaign's curve never runs beyond its potential contacts and the campaign
+      page has no control group (App 5.3.0, E-063); a workspace exported by App 4.4.1 loads and every
       page opens with it;
     - findings of the tenth app test (T10-…): a campaign that starts later counts nothing yet, a launched campaign cannot go back
       to Draft, a customer without roof data says so, a saved view named like a built-in one is kept under a new name, and the
@@ -100,14 +101,15 @@ PAGES = ["home", "mhome", "leads", "customers", "pipeline", "calendar", "areas",
 failures: list[tuple[str, str]] = []
 runs = 0
 
-# Tooltips (owner's review of 4.12.2026, App 5.0.1): every tooltip, Streamlit's help= and the app's own (i) boxes, has one to four
-# paragraphs, and each opens with a bold keyword that ends in a period: "**Which.** …" in Markdown, "<p><b>Which.</b> …</p>" in HTML.
+# Tooltips (owner's review of 4.12.2026, App 5.0.1, tightened in App 5.3.0, decision E-063): every tooltip, Streamlit's help= and the
+# app's own (i) boxes, has one to three paragraphs, and each opens with a bold keyword and a colon: "**Which:** …" in Markdown,
+# "<p><b>Which:</b> …</p>" in HTML.
 # run() checks every tooltip of every page the test opens, the texts the app fills in from the data included, which a check of the
 # source alone (tests/check_texts.py) cannot see. The one list allowed in a box is the attribution of the data sources (<ul>).
-TIP_MARKDOWN = re.compile(r"^\*\*[^*\n]+\.\*\* \S")
-TIP_HTML = re.compile(r"^<b>[^<]+\.</b> \S")
+TIP_MARKDOWN = re.compile(r"^\*\*[^*\n]+:\*\* \S")
+TIP_HTML = re.compile(r"^<b>[^<]+:</b> \S")
 INFOBOX = re.compile(r"<div id='sf-info-\d+' popover class='sf-infobox'[^>]*>(.*?)</div>", re.S)
-TIP_MAX_PARAGRAPHS = 4
+TIP_MAX_PARAGRAPHS = 3
 tip_seen: set[str] = set()   # each text is checked and reported once, however many pages show it
 
 
@@ -130,7 +132,7 @@ def helps(node, found: list[str]) -> list[str]:
 
 
 def tooltip_findings(at: AppTest) -> list[str]:
-    """The tooltips of the page that break the form: no paragraph, a paragraph without its bold keyword, or more than four."""
+    """The tooltips of the page that break the form: no paragraph, a paragraph without its bold keyword, or more than three."""
     texts = [("help", t) for t in helps(at.main, []) + helps(at.sidebar, [])]
     texts += [("(i)", m) for h in at.get("html") for m in INFOBOX.findall(str(h.value))]
     out = []
@@ -269,7 +271,7 @@ for label, values, count in (("view Neighbour got PV", {"l_view": "Neighbour got
         fail(f"canton leads/{label}", f"filters for buildings without PV found: {sorted(toggles)}")
     elif any(t.disabled != greyed for t in toggles.values()):
         fail(f"canton leads/{label}", f"filters for buildings without PV should be {'greyed out' if greyed else 'usable'}")
-    elif greyed and not all("Only for buildings without solar panels" in (t.help or "") for t in toggles.values()):
+    elif greyed and not all("only for buildings without solar panels" in (t.help or "").lower() for t in toggles.values()):
         fail(f"canton leads/{label}", "a greyed-out filter does not say why")
     # A saved view reopens the list of buildings without PV, so "Save" is greyed out in "Best leads for PV expansion" as well.
     save = popovers(at.main, {}).get("Save")
@@ -281,7 +283,7 @@ for label, values, count in (("view Neighbour got PV", {"l_view": "Neighbour got
         fail(f"canton leads/{label}", "the button Save was not found")
     elif save[0] != greyed:
         fail(f"canton leads/{label}", f"the button Save should be {'greyed out' if greyed else 'usable'}")
-    elif greyed and "Only for buildings without solar panels" not in save[1]:
+    elif greyed and "only for buildings without solar panels" not in save[1].lower():
         fail(f"canton leads/{label}", "the greyed-out button Save does not say why")
 
 # The switch "Include heritage-protected buildings" must act in "Best leads for PV expansion" too. The number of buildings the view
@@ -350,15 +352,26 @@ else:
 # buildings; Areas names its number "Area forecast" and, for the whole canton with every area shown, it equals the canton's expected
 # number; "Against a random pick" reads 1.0× for all buildings. The count of buildings is also checked against the data file.
 def addressable(at: AppTest) -> list[str]:
-    """How many buildings the open campaign's target holds, counted as the other pages count them: the "of N buildings" of the note
-    under Contacts plus the buildings left out because they are in the pipeline (since App 5.0.2 a campaign does not draw buildings
-    with a sales deal, R-05 of the independent review), in the app's format, e.g. ["1'186"]."""
-    for h in at.get("html"):
-        if (m := re.search(r"of ([0-9']+) buildings", str(h.value))):
-            piped = re.search(r"([0-9']+) in the pipeline left out", str(h.value))
-            n = int(m.group(1).replace("'", "")) + (int(piped.group(1).replace("'", "")) if piped else 0)
-            return [f"{n:,}".replace(",", "'")]
+    """How many buildings the open campaign's target holds, counted as the other pages count them: the field "Potential contacts"
+    (App 5.3.0, decision E-063) plus the buildings its help names as already in the pipeline (a campaign does not draw buildings with
+    a sales deal, R-05 of the independent review), in the app's format, e.g. ["1'186"]."""
+    for f_ in at.text_input:
+        if f_.label == "Potential contacts" and f_.value not in (None, "–"):
+            piped = re.search(r"([0-9']+) already in your pipeline", f_.help or "")
+            n_ = int(f_.value.replace("'", "")) + (int(piped.group(1).replace("'", "")) if piped else 0)
+            return [f"{n_:,}".replace(",", "'")]
     return []
+
+
+def chart_frames(at_: AppTest, column: str) -> list:
+    """The data of the charts on the page that have the column `column`, one DataFrame per dataset."""
+    out = []
+    for e in at_.get("vega_lite_chart"):
+        for d in e.proto.datasets:
+            frame = pa.ipc.open_stream(d.data.data).read_all().to_pandas()
+            if column in frame.columns:
+                out.append(frame)
+    return out
 
 
 def figure(at: AppTest, label: str) -> list[str]:
@@ -657,9 +670,10 @@ for step, change in (("Top 5%", None), ("All", ("l_strength", "All")), ("All, wi
     if figure(at, "Matching buildings") != [drawn]:
         fail(f"v5 leads/map {step}", f"the map draws {drawn} buildings, the list counts {figure(at, 'Matching buildings')}")
 
-# N-3 and N-1 (findings of an earlier app test): a campaign on one city district of Zurich. It addresses as many buildings as the
-# data file counts there (without new builds and heritage-protected buildings); buildings added by hand are always contacted, also
-# with half held back, because the control group is drawn from the budget's buildings only and the added ones come on top.
+# N-3 and N-1 (findings of an earlier app test): a campaign on one city district of Zurich. Its "Potential contacts" are as many
+# buildings as the data file counts there (without new builds and heritage-protected buildings); with a budget for all of them the
+# curve "Expected installations by number of contacts" ends exactly there (owner's wish of 4.12.2026, decision E-063: never more
+# contacts than the target holds); buildings added by hand are recipients at launch.
 districts = pq.read_table(data, columns=["stage", "year_built", "area", "protected", "protected_location"]).to_pandas()
 districts = districts[(districts["stage"] == "no_pv") & ~(districts["year_built"].astype("float64") > int(meta["reference_date"][:4]) - meta.get("new_build_years", constant("NEW_BUILD_YEARS")))
                       & ~(districts["protected"].fillna(False).astype(bool) | districts["protected_location"].fillna(False).astype(bool))]
@@ -681,23 +695,48 @@ reach = addressable(at)[:1]
 wanted = f"{int((districts['area'].astype(str) == area).sum()):,}".replace(",", "'")
 if reach != [wanted]:
     fail("v5 campaign areas", f"the campaign on one district can address {reach} buildings, the data file counts {wanted}")
-# T10-21 of the tenth app test: the note names how many areas are chosen, because the field shows only the first few.
-if not any("buildings in 1 area" in n_ for n_ in note_of(at, "Contacts")):
-    fail("v5 T10-21", f"the note of the contacts does not name the number of areas: {note_of(at, 'Contacts')}")
+# The curve with a budget below the target: it may run further than the budget, but never beyond the potential contacts.
+pool_n = int(wanted.replace("'", ""))
+at.number_input(key=f"k_budget_{kid}").set_value(10_000_000)
+run(at, "v5 campaign areas/budget for all")
+curve_ = [f_ for f_ in chart_frames(at, "contacts") if "pick" in f_.columns]
+if not curve_ or int(curve_[0]["contacts"].max()) != pool_n:
+    fail("v5 campaign curve", f"with a budget for all, the curve ends at {int(curve_[0]['contacts'].max()) if curve_ else None} contacts, the target holds {pool_n}")
+if figure(at, "Contacts in budget")[:1] != [wanted] or "all potential contacts" not in " ".join(note_of(at, "Contacts in budget")):
+    fail("v5 campaign potential", f"a budget for all buys {figure(at, 'Contacts in budget')} ({note_of(at, 'Contacts in budget')}), the target holds {wanted}")
+at.number_input(key=f"k_budget_{kid}").set_value(1000)
+run(at, "v5 campaign areas/small budget")
+curve_ = [f_ for f_ in chart_frames(at, "contacts") if "pick" in f_.columns]
+if not curve_ or int(curve_[0]["contacts"].max()) > pool_n:
+    fail("v5 campaign curve", f"the curve runs to {int(curve_[0]['contacts'].max()) if curve_ else None} contacts, the target holds {pool_n}")
+# A cost with a third decimal: contacts and spending count the same Rappen, and amounts below CHF 100 show Rappen (independent test
+# of App 5.3.0, U2 and U3: CHF 100 at 0.011 bought 10'000 contacts for CHF 110, and cheap channels read "CHF 0 per likely installer").
+at.number_input(key=f"k_cost_{kid}").set_value(0.011)
+at.number_input(key=f"k_budget_{kid}").set_value(1)
+run(at, "v5 campaign cost/third decimal")
+html_ = page_text(at)
+row_ = re.search(r"<tr><td>This budget</td><td>([^<]+)</td>", html_)
+per_ = re.search(r"<div class='l'>Cost per likely installer</div>(?:<button.*?</div>)?</div><div class='v'[^>]*>CHF ([0-9'.]+)<", html_)
+if figure(at, "Contacts in budget")[:1] != [str(min(pool_n, 100))] or not row_ or float(row_.group(1).replace("'", "")) > 1:
+    fail("v5 campaign cost", f"CHF 1 at CHF 0.011 per contact buys {figure(at, 'Contacts in budget')} contacts for CHF {row_.group(1) if row_ else None}")
+if not per_ or (float(per_.group(1).replace("'", "")) < 100 and "." not in per_.group(1)):
+    fail("v5 campaign cost", f"the cost per likely installer reads CHF {per_.group(1) if per_ else None}, without Rappen")
+at.number_input(key=f"k_cost_{kid}").set_value(8.0)
+at.number_input(key=f"k_budget_{kid}").set_value(1000)
+run(at, "v5 campaign cost/back")
+if any(f_.label == "Control group (%)" for f_ in at.number_input) or "control group" in page_text(at).lower():
+    fail("v5 campaign potential", "the campaign page still shows a control group")
 at.session_state["ws"]["campaigns"][kid]["manual"] = picked
-at.number_input(key=f"k_ctrl_{kid}").set_value(50)
-run(at, "v5 campaign control/50 % held back")
+run(at, "v5 campaign hand/added by hand")
 launch = [b for b in at.button if b.label == "Launch"]
 if not launch:
-    fail("v5 campaign control", "the button Launch was not found")
+    fail("v5 campaign hand", "the button Launch was not found")
 else:
     launch[0].click()
-    run(at, "v5 campaign control/launched")
+    run(at, "v5 campaign hand/launched")
     k_ = at.session_state["ws"]["campaigns"][kid]
-    if set(picked) & set(k_["control_group"]) or not set(picked) <= set(k_["recipients"]):
-        fail("v5 campaign control", f"{len(set(picked) & set(k_['control_group']))} of {len(picked)} buildings added by hand were held back")
-    if not k_["control_group"]:
-        fail("v5 campaign control", "no control group was drawn")
+    if not set(picked) <= set(k_["recipients"]) or "control_group" in k_:
+        fail("v5 campaign hand", f"{len(set(picked) - set(k_['recipients']))} of {len(picked)} buildings added by hand are not recipients, or a control group was drawn")
 
 # A workspace exported by App 4.4.1 (its fields, read from an export of that version): a saved view with the filter "l_listed" of
 # App 4, a saved audience, a draft campaign on it, a customer with a deal and an appointment, tiles under their old names. The
@@ -749,7 +788,7 @@ with tempfile.TemporaryDirectory() as folder:
 #           campaign without recipients);
 #   T10-01  a campaign counts only deals that moved since it started: one launched today to start in 20 days shows nothing reached
 #           and nothing won, though a recipient's deal was won before;
-#   T10-03  a building added by hand that an older version held back leaves the comparison, with a note;
+#   T10-03  a campaign of an older version with a control group opens without it (App 5.3.0, decision E-063);
 #   T10-05  a customer whose building has no roof data shows "no roof data", not "0 kWp";
 #   T10-10  a saved view named like a built-in view is kept as "… (saved)"; a view saved with heritage-protected buildings says so.
 roof_ = pq.read_table(data, columns=["egid", "stage", "year_built", "roof_potential_kwp", "protected", "protected_location"]).to_pandas()
@@ -758,7 +797,7 @@ roof_ = roof_[(roof_["stage"] == "no_pv") & roof_["roof_potential_kwp"].isna() &
 bare = int(roof_["egid"].iloc[0])   # a building without roof data (not printed)
 today_ = dt.date.today()
 later = (today_ + dt.timedelta(days=20)).isoformat()
-others_ = [int(e) for e in picked[:4]]   # four buildings of Zurich from above: recipients, control group, added by hand
+others_ = [int(e) for e in picked[:4]]   # four buildings of Zurich from above: recipients, an old control group, added by hand
 ten = {"version": 1,
        "customers": {"c1a1b2c3d": {"id": "c1a1b2c3d", "name": "Test owner", "kind": "Owner", "contact": "", "phone": "", "email": "", "note": "", "created": "2026-11-20"}},
        "deals": {str(bare): {"stage": "New", "owner": "Test", "customer": "c1a1b2c3d", "kwp": None, "note": "", "lost_reason": "", "created": "2026-11-20", "stage_since": "2026-11-20", "updated": "2026-11-20"},
@@ -784,8 +823,9 @@ with tempfile.TemporaryDirectory() as folder:
     run(at, "v5 T10-01/campaign starting later")
     if (figure(at, "Reached"), figure(at, "Won")) != (["0"], ["0"]):
         fail("v5 T10-01", f"a campaign that has not started shows reached {figure(at, 'Reached')} and won {figure(at, 'Won')}")
-    if "held back by an older version" not in page_text(at):
-        fail("v5 T10-03", "the note on a building added by hand and held back by an older version is missing")
+    # Since App 5.3.0 (decision E-063) the app no longer reads a control group: an older campaign with one opens without it.
+    if "control group" in page_text(at).lower():
+        fail("v5 T10-03", "a campaign of an older version still shows its control group")
     if "Draft" in at.selectbox(key="k_status_k1a1b2c3d").options:
         fail("v5 T10-02", "a launched campaign can be set back to Draft")
     at.session_state["goto"], at.session_state["customer"] = "customer", "c1a1b2c3d"
@@ -839,10 +879,9 @@ def figures_match(at_: AppTest, label: str) -> None:
     html_ = page_text(at_)
     alert_rows = (component_data(at_, "h_alerts") or {}).get("rows", [])
     more = re.search(r"<div class='sf-note'>and (\d+) more</div>", html_)
-    head_ = re.search(r">([0-9']+) open<", html_)
     listed = len(alert_rows) + (number(more.group(1)) if more else 0)
-    if figure(at_, "Alerts") != [str(listed)] or (head_ and number(head_.group(1)) != listed) or (listed and not head_):
-        fail(f"{label} sales home", f"the key figure Alerts reads {figure(at_, 'Alerts')}, the tile lists {listed} ({len(alert_rows)} rows, head {head_.group(1) if head_ else None})")
+    if figure(at_, "Alerts") != [str(listed)]:
+        fail(f"{label} sales home", f"the key figure Alerts reads {figure(at_, 'Alerts')}, the tile lists {listed} ({len(alert_rows)} rows)")
     agenda = (component_data(at_, "h_agenda") or {}).get("rows", [])
     today_rows = sum(str(r.get("time", "")).startswith("Today") for r in agenda)
     appointments = number(figure(at_, "Appointments today")[0])
@@ -918,17 +957,6 @@ figures_match(fresh("Winterthur"), "figures/Winterthur")
 def tile_titles(at_: AppTest) -> list[str]:
     """The titles of the cards on the page, in their order (section() writes them)."""
     return re.findall(r"<div class='sf-h'><div class='lh'>([^<]+)", " ".join(str(h.value) for h in at_.get("html")))
-
-
-def chart_frames(at_: AppTest, column: str) -> list:
-    """The data of the charts on the page that have the column `column`, one DataFrame per dataset."""
-    out = []
-    for e in at_.get("vega_lite_chart"):
-        for d in e.proto.datasets:
-            frame = pa.ipc.open_stream(d.data.data).read_all().to_pandas()
-            if column in frame.columns:
-                out.append(frame)
-    return out
 
 
 def chf_short(v: float) -> str:
@@ -1050,6 +1078,14 @@ run(at, "money/marketing alerts")
 chips = {r["chips"][0][0] for r in (component_data(at, "h_malerts") or {}).get("rows", [])}
 if not {"Ends soon", "Starts soon, not launched"} <= chips:
     fail("money/marketing alerts", f"the demo's campaign alerts are {chips}")
+# Once launched, a campaign that starts later is Planned with recipients and no longer "not launched" (independent test of App 5.3.0, U5).
+soon_ = [r["id"] for r in (component_data(at, "h_malerts") or {}).get("rows", []) if r["chips"][0][0] == "Starts soon, not launched"]
+for id_ in soon_:
+    at.session_state["ws"]["campaigns"][id_].update(recipients=launched[0]["recipients"][:1], launched=dt.date.today().isoformat(), status="Planned")
+run(at, "money/marketing alerts after launch")
+still_ = [r["id"] for r in (component_data(at, "h_malerts") or {}).get("rows", []) if r["id"] in soon_ and r["chips"][0][0] == "Starts soon, not launched"]
+if still_:
+    fail("money/marketing alerts", f"{len(still_)} launched campaigns still read 'Starts soon, not launched'")
 
 # The writing rules of version 5 (decision E-058), checked on the source of app.py by tests/check_texts.py; each finding names its
 # line. Then the summary line; the exit code tells the workflow whether anything failed.

@@ -12,7 +12,7 @@ Solarfinder is a Streamlit app for the sales and marketing teams of solar instal
 Zurich. It ranks every residential building without solar panels by how likely it is to get a first photovoltaic (PV) system in
 the next twelve months. Today these are 190'490 buildings. Sales gets lead lists with a map, a page per building with the
 reasons behind its rank and a first calculation for the owner, a customer list, a deal pipeline with the value of each deal, and a
-calendar. Marketing gets a table of areas with expected first installations, audiences, and campaigns with a control group, their
+calendar. Marketing gets a table of areas with expected first installations, audiences, and campaigns on eight channels, their
 spend by month and their cost against the value of the deals they brought in.
 
 Practitioners we interviewed before our proposal screen buildings by hand, with rules of thumb such as "single-family houses
@@ -182,7 +182,9 @@ Campaigns. Version 5.2 added money to the CRM: each deal is worth the system pri
 VAT, until the user enters a figure of their own. We chose what the installer takes in, not the owner's price: the VAT goes to
 the tax office, and the federal one-off payment and the tax saving go to the owner. The calculator keeps the owner's view. The sales home now shows revenue by month and the sales velocity
 (open deals × win rate × average won deal ÷ days to win), the marketing home the spend by month and each campaign's cost against
-the value of the deals its recipients opened.
+the value of the deals its recipients opened. Version 5.3 made the campaign page simpler: it shows the potential contacts of
+the chosen target next to the contacts the budget buys, offers eight channels with a starting cost each (five of them from public prices, three our own assumptions),
+and drops the control group. Every tooltip now says only what a figure means or where it comes from.
 
 ### Publishing
 
@@ -224,7 +226,8 @@ municipal heritage inventories, roofs assigned to single buildings, and a stacki
 Signals outside the model, such as a recently added heat pump, could enter the expected numbers as measured factors, so that a
 filter on them changes the rates too. Such a factor needs more than the one test year we have, so we left it for a later
 version. The biggest gain, data on owners and their intentions, is beyond open data. And the model measures likelihood, not effect:
-whether contacting an owner changes anything needs a field test with a control group, which the campaign page prepares.
+whether contacting an owner changes anything needs a field test with a control group. We took the control group out of
+the campaign page in version 5.3, because it added little to planning a campaign.
 
 ## Use of AI
 
