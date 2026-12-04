@@ -74,9 +74,60 @@ PAGES = ["home", "mhome", "leads", "customers", "pipeline", "calendar", "areas",
 failures: list[tuple[str, str]] = []
 runs = 0
 
+# Tooltips (owner's review of 4.12.2026, App 5.0.1): every tooltip, Streamlit's help= and the app's own (i) boxes, has one to four
+# paragraphs, and each opens with a bold keyword that ends in a period: "**Which.** …" in Markdown, "<p><b>Which.</b> …</p>" in HTML.
+# run() checks every tooltip of every page the test opens, the texts the app fills in from the data included, which a check of the
+# source alone (tests/check_texts.py) cannot see. The one list allowed in a box is the attribution of the data sources (<ul>).
+TIP_MARKDOWN = re.compile(r"^\*\*[^*\n]+\.\*\* \S")
+TIP_HTML = re.compile(r"^<b>[^<]+\.</b> \S")
+INFOBOX = re.compile(r"<div id='sf-info-\d+' popover class='sf-infobox'[^>]*>(.*?)</div>", re.S)
+TIP_MAX_PARAGRAPHS = 4
+tip_seen: set[str] = set()   # each text is checked and reported once, however many pages show it
+
+
+def helps(node, found: list[str]) -> list[str]:
+    """The help texts (tooltips) of all widgets and popovers below `node`. The runner has no accessor for them: widgets carry the text
+    in proto.help, a popover in proto.popover.help (a block's proto has the oneof "type", an element's proto has none)."""
+    proto = getattr(node, "proto", None)
+    text = ""
+    try:
+        if proto is not None and proto.WhichOneof("type") == "popover":
+            text = proto.popover.help
+    except (AttributeError, ValueError, TypeError):   # an element's proto, or a wrapper without one
+        pass
+    text = text or getattr(proto, "help", "") or ""
+    if isinstance(text, str) and text:
+        found.append(text)
+    for child in getattr(node, "children", {}).values():
+        helps(child, found)
+    return found
+
+
+def tooltip_findings(at: AppTest) -> list[str]:
+    """The tooltips of the page that break the form: no paragraph, a paragraph without its bold keyword, or more than four."""
+    texts = [("help", t) for t in helps(at.main, []) + helps(at.sidebar, [])]
+    texts += [("(i)", m) for h in at.get("html") for m in INFOBOX.findall(str(h.value))]
+    out = []
+    for kind, text in texts:
+        if text in tip_seen:
+            continue
+        tip_seen.add(text)
+        if kind == "help":
+            paragraphs = [p.strip() for p in text.split("\n\n") if p.strip()]
+            bad = [p for p in paragraphs if not TIP_MARKDOWN.match(p)]
+        else:
+            body = re.sub(r"<ul.*?</ul>", "", text, flags=re.S)
+            paragraphs = re.findall(r"<p>(.*?)</p>", body, re.S)
+            outside = re.sub(r"<p>.*?</p>", "", body, flags=re.S).strip()
+            bad = [p for p in paragraphs if not TIP_HTML.match(p)] + ([outside] if outside else [])
+        if not paragraphs or bad or len(paragraphs) > TIP_MAX_PARAGRAPHS:
+            out.append(f"tooltip {kind} with {len(paragraphs)} paragraphs: {(bad or [text])[0][:90]}")
+    return out
+
 
 def run(at: AppTest, label: str) -> None:
-    """One rerun of the app; any exception on the page is recorded with the step that caused it."""
+    """One rerun of the app; any exception on the page is recorded with the step that caused it, and so is a tooltip that breaks the
+    common form (tooltip_findings())."""
     global runs
     runs += 1
     started = time.time()
@@ -89,6 +140,9 @@ def run(at: AppTest, label: str) -> None:
         failures.append((label, message))
         print("FAIL", label, "|", message)
     doubled.clear()
+    for message in tooltip_findings(at):
+        failures.append((label, message))
+        print("FAIL", label, "|", message)
     print(f"{label:55} {time.time() - started:5.1f} s")
 
 
@@ -480,7 +534,9 @@ run(at, "v5 marketing/audiences open")
 if badge(at) != ["Saved"] or buttons(at).get("Plan a campaign") or buttons(at).get("Delete") or not buttons(at).get("Save"):
     fail("v5 marketing/audiences open", f"buttons {buttons(at)}, badge {badge(at)}")
 using = sum(k.get("audience") == first for k in at.session_state["ws"]["campaigns"].values())   # campaigns that aim at it
-at.session_state["s_strength"] = "Top 5%"
+# A strength the opened audience does not have, so that the change is a change (the first demo audience of App 5.0.1 is "Top 5%").
+changed_strength = "Top 1%" if own[first].get("strength") == "Top 5%" else "Top 5%"
+at.session_state["s_strength"] = changed_strength
 run(at, "v5 marketing/audiences change")
 if badge(at) != ["Unsaved changes"] or buttons(at).get("Save") or not buttons(at).get("Plan a campaign"):
     fail("v5 marketing/audiences change", f"buttons {buttons(at)}, badge {badge(at)}")
@@ -489,7 +545,7 @@ run(at, "v5 marketing/audiences rename")
 [b for b in at.button if b.label == "Save"][0].click()
 run(at, "v5 marketing/audiences save")
 own = at.session_state["ws"]["audiences"]
-if first in own or own.get("Smoke test audience", {}).get("strength") != "Top 5%" or sum(k.get("audience") == "Smoke test audience" for k in at.session_state["ws"]["campaigns"].values()) != using:
+if first in own or own.get("Smoke test audience", {}).get("strength") != changed_strength or sum(k.get("audience") == "Smoke test audience" for k in at.session_state["ws"]["campaigns"].values()) != using:
     fail("v5 marketing/audiences save", "the renamed audience, its filter or the campaigns that use it are wrong")
 size = figure(at, "Buildings")
 [b for b in at.button if b.label == "Plan a campaign"][0].click()
