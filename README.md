@@ -47,7 +47,7 @@ open data (see below)           notebooks/                                data/s
   counts a year as complete only in the course of the next one (notebook 04, section 4; notebook 03 shows the expected numbers
   with the rates of a model that learned up to the year before, for comparison).
 - **A recent signal next to the model.** The PV register already lists first installations of the current year, though not
-  all yet. The app shows them as a signal and a filter ("New PV nearby": a neighbour in the same 100 m square installed PV this
+  all yet. The app shows them as a signal and a filter ("Neighbour got PV": a neighbour in the same 100 m square installed PV this
   year); the model does not use them, because the year is not complete (decision E-054).
 - **A data contract keeps app and data in step.** `app.py` lists every column and metadata key it reads (`REQUIRED_COLUMNS`,
   `REQUIRED_META`). The app refuses a file that lacks one, and the check on every push does the same before a file goes live.
@@ -68,6 +68,7 @@ open data (see below)           notebooks/                                data/s
 ├── docs/                         project documentation and the charts for the slides
 ├── tests/check_data.py           checks the data file against the app's data contract
 ├── tests/smoke_test.py           opens every page of the app without a browser
+├── tests/check_texts.py          checks the texts the app shows for its writing rules (run by the smoke test)
 ├── .streamlit/config.toml        theme and settings for a public app
 └── .github/                      the check on every push, and Dependabot for package updates
 ```
@@ -170,7 +171,8 @@ Details, and how to add a data source or a feature, are in `docs/project_documen
 
 `.github/workflows/check_app.yml` runs on every push and pull request: it installs `requirements.txt`, checks the data file
 (columns and metadata the app reads, no column that could hold addresses, one row per building, under GitHub's 100 MB limit)
-and opens every page of the app. The workflow only reads the repository, and its actions are pinned to fixed versions.
+and opens every page of the app, with checks that the same number reads the same on every page and that a workspace of an
+older version still loads. The workflow only reads the repository, and its actions are pinned to fixed versions.
 
 Recommended settings on GitHub (Settings): turn on *Secret scanning* with *Push protection* and *Dependabot alerts*; protect
 `main` with a ruleset (changes by pull request, the check must pass, no force push). Review Dependabot's pull requests;

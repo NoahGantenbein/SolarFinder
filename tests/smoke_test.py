@@ -29,14 +29,22 @@ Coverage, kept short so the check takes a few minutes (the full run of the proje
       Audiences built like Campaigns: open, change, rename (campaigns follow), save, plan a campaign on as many buildings, refuse a
       name already taken, delete;
     - the texts (E-058, plan section 4, rule 4): no semicolon, no dash as punctuation and no "e.g." in what the app shows, read
-      from app.py by tests/check_texts.py.
+      from app.py by tests/check_texts.py;
+    - the tests of plan section 6 (step 7): a building opened from the search starts on Overview, and every way to the building page
+      goes through open_building(); the map of Leads draws exactly the matching buildings, also after a filter changes; a campaign
+      on one city district addresses as many buildings as the data file counts there (N-3); buildings added to a campaign by hand
+      are never held back in its control group (N-1); a workspace exported by App 4.4.1 loads and every page opens with it;
+    - on every run: no widget gets a value both from its default and through the session state (N-4, the warning on "l_page").
 """
 from __future__ import annotations
 
 import ast
+import datetime as dt
 import json
+import logging
 import re
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -46,6 +54,21 @@ ROOT = Path(__file__).resolve().parent.parent
 # The app reads its options from sys.argv. "--workspace none" keeps the test from writing any file.
 sys.argv = ["app.py", "--workspace", "none"]
 from streamlit.testing.v1 import AppTest  # noqa: E402  (must come after sys.argv is set)
+from streamlit.elements.lib import policies  # noqa: E402
+
+# Streamlit logs once per process when a widget gets a value both from its default and through the session state (N-4 of the
+# ninth app test: "l_page"). run() resets that "once" before every run and fails on any such message.
+doubled: list[str] = []
+
+
+class Doubled(logging.Handler):
+    """Collects the warning about a widget value set twice."""
+    def emit(self, record: logging.LogRecord) -> None:
+        if "created with a default value" in record.getMessage():
+            doubled.append(record.getMessage())
+
+
+logging.getLogger("streamlit.elements.lib.policies").addHandler(Doubled())
 
 PAGES = ["home", "mhome", "leads", "customers", "pipeline", "calendar", "areas", "audiences", "campaigns", "building", "customer"]
 failures: list[tuple[str, str]] = []
@@ -57,10 +80,15 @@ def run(at: AppTest, label: str) -> None:
     global runs
     runs += 1
     started = time.time()
+    policies._shown_default_value_warning = False
     at.run()
     for e in at.exception:
         failures.append((label, e.message))
         print("FAIL", label, "|", e.message[:300])
+    for message in doubled:
+        failures.append((label, message))
+        print("FAIL", label, "|", message)
+    doubled.clear()
     print(f"{label:55} {time.time() - started:5.1f} s")
 
 
@@ -483,6 +511,198 @@ run(at, "v5 marketing/audiences reopen")
 run(at, "v5 marketing/audiences delete")
 if "Smoke test audience" in at.session_state["ws"]["audiences"] or badge(at) != ["Not saved yet"]:
     fail("v5 marketing/audiences delete", "the audience was not deleted")
+
+# Version 5, step 7 (plan section 6). A building opened from the search starts on Overview, though Calculator was open before. The
+# lists cannot be clicked in the runner, so the source is checked too: only open_building() sends the app to the building page.
+at = fresh()
+at.session_state["goto"] = "leads"
+run(at, "v5 search/leads")
+egid = int(at.session_state["worklist"][0])   # the building number is not printed
+at.session_state["goto"], at.session_state["egid"], at.session_state["b_tab"] = "building", int(at.session_state["worklist"][1]), "Calculator"
+run(at, "v5 search/another building on Calculator")
+at.sidebar.text_input(key="q").set_value(str(egid))
+run(at, "v5 search/typed")
+hit = [b for b in at.sidebar.button if b.key == f"hit_{egid}"]
+if not hit:
+    fail("v5 search", "the search did not find a building by its number")
+else:
+    hit[0].click()
+    run(at, "v5 search/opened")
+    # The building page is the one with the control "Section" (the app does not store it as "here", see the shell).
+    section_ = [s_.value for s_ in at.get("segmented_control") if s_.label == "Section"]
+    if at.session_state["egid"] != egid or section_ != ["Overview"]:
+        fail("v5 search", f"the hit opened the section {section_} of the building page")
+source = (ROOT / "app.py").read_text(encoding="utf-8")
+if len(re.findall(r"goto\s*=\s*\"building\"|\[\"goto\"\]\s*=\s*\"building\"", source)) != 1:
+    fail("v5 building", "another way to the building page than open_building() sets goto")
+
+
+def dots(at_: AppTest) -> int:
+    """Buildings drawn as dots on the map of Leads: this page's buildings and the further matches (layers "buildings" and "context")."""
+    spec = json.loads(at_.get("deck_gl_json_chart")[0].proto.json)
+    return sum(len(layer["data"]) for layer in spec["layers"] if layer.get("id", "").split("~")[0] in ("buildings", "context"))
+
+
+# The map of Leads follows the filters: it draws as many buildings as "Matching buildings" counts, before and after a change.
+at = fresh("Uster", empty=True)
+at.session_state["goto"] = "leads"
+at.session_state["_sticky"].update(l_mode="Map", l_dots="Dots", l_strength="Top 5%")
+run(at, "v5 leads/map Top 5%")
+for step, change in (("Top 5%", None), ("All", ("l_strength", "All")), ("All, with heat pump", ("l_recent", True))):
+    if change:
+        at.session_state[change[0]] = change[1]
+        run(at, f"v5 leads/map {step}")
+    drawn = f"{dots(at):,}".replace(",", "'")
+    if figure(at, "Matching buildings") != [drawn]:
+        fail(f"v5 leads/map {step}", f"the map draws {drawn} buildings, the list counts {figure(at, 'Matching buildings')}")
+
+# N-3 and N-1: a campaign on one city district of Zurich. It addresses as many buildings as the data file counts there (without
+# new builds and heritage-protected buildings); buildings added by hand are always contacted, also with half held back.
+districts = pq.read_table(data, columns=["stage", "year_built", "area", "protected", "protected_location"]).to_pandas()
+districts = districts[(districts["stage"] == "no_pv") & ~(districts["year_built"].astype("float64") > int(meta["reference_date"][:4]) - meta.get("new_build_years", constant("NEW_BUILD_YEARS")))
+                      & ~(districts["protected"].fillna(False).astype(bool) | districts["protected_location"].fillna(False).astype(bool))]
+at = fresh("Zürich", empty=True)
+at.session_state["goto"] = "leads"
+run(at, "v5 campaign areas/leads")
+picked = [int(e) for e in at.session_state["worklist"]]   # the best leads of Zurich, also among the first the budget buys
+at.session_state["goto"] = "campaigns"
+run(at, "v5 campaign areas/campaigns")
+[b for b in at.button if b.label == "New campaign"][0].click()
+run(at, "v5 campaign areas/new")
+kid = next(iter(at.session_state["ws"]["campaigns"]))
+at.selectbox(key=f"k_target_{kid}").set_value("Areas")
+run(at, "v5 campaign areas/target Areas")
+area = sorted(a_ for a_ in districts.loc[districts["area"].astype(str).str.startswith("Zürich"), "area"].astype(str).unique())[0]
+at.multiselect(key=f"k_areas_{kid}").set_value([area])
+run(at, "v5 campaign areas/one district")
+reach = [m.group(1) for h in at.get("html") if (m := re.search(r"of ([0-9']+) buildings", str(h.value)))][:1]
+wanted = f"{int((districts['area'].astype(str) == area).sum()):,}".replace(",", "'")
+if reach != [wanted]:
+    fail("v5 campaign areas", f"the campaign on one district can address {reach} buildings, the data file counts {wanted}")
+at.session_state["ws"]["campaigns"][kid]["manual"] = picked
+at.number_input(key=f"k_ctrl_{kid}").set_value(50)
+run(at, "v5 campaign control/50 % held back")
+launch = [b for b in at.button if b.label == "Launch"]
+if not launch:
+    fail("v5 campaign control", "the button Launch was not found")
+else:
+    launch[0].click()
+    run(at, "v5 campaign control/launched")
+    k_ = at.session_state["ws"]["campaigns"][kid]
+    if set(picked) & set(k_["control_group"]) or not set(picked) <= set(k_["recipients"]):
+        fail("v5 campaign control", f"{len(set(picked) & set(k_['control_group']))} of {len(picked)} buildings added by hand were held back")
+    if not k_["control_group"]:
+        fail("v5 campaign control", "no control group was drawn")
+
+# A workspace exported by App 4.4.1 (its fields, read from an export of that version): a saved view with the filter "l_listed" of
+# App 4, a saved audience, a draft campaign on it, a customer with a deal and an appointment, tiles under their old names. The
+# app reads it through the checks of every imported file (clean_workspace), here from a file named with --workspace.
+old = {"version": 1,
+       "customers": {"c0a1b2c3d": {"id": "c0a1b2c3d", "name": "Test cooperative", "kind": "Cooperative", "contact": "", "phone": "", "email": "", "note": "",
+                                   "created": "2026-11-20"}},
+       "deals": {str(egid): {"stage": "Contacted", "owner": "Test", "customer": "c0a1b2c3d", "kwp": None, "note": "", "lost_reason": "", "created": "2026-11-20",
+                             "stage_since": "2026-11-20", "updated": "2026-11-20"}},
+       "activities": {"a0a1b2c3d": {"id": "a0a1b2c3d", "kind": "Call", "title": "First call", "date": "2026-12-10", "time": "10:00", "egid": egid,
+                                    "customer": "c0a1b2c3d", "done": False, "note": "", "auto": False, "created": "2026-11-20"}},
+       "audiences": {"Old audience": {"types": [], "built": [], "heating": [], "strength": "Top 5%", "roof_min": 0, "new_ground": False, "recent_heating": True}},
+       "campaigns": {"k0a1b2c3d": {"id": "k0a1b2c3d", "name": "Old campaign", "status": "Draft", "channel": "Letter", "budget": 5000, "cost": 2.5, "start": "",
+                                   "end": "", "target": "Audience", "areas": [], "audience": "Old audience", "manual": [], "recipients": [], "control": 10,
+                                   "control_group": [], "expected": 0.0, "launched": ""}},
+       "views": {"Old view": {"l_strength": "Top 5%", "l_type": [], "l_status": "Any", "l_built": "Any", "l_heat": [], "l_roof": 0, "l_new": True,
+                              "l_recent": False, "l_newpv": False, "l_listed": True, "l_covered": True, "l_order": "Rank in building type"}},
+       "settings": {"tiles_marketing": ["Heating replaced recently by area", "Expected installations by area"], "stall_days": 14}}
+with tempfile.TemporaryDirectory() as folder:
+    file = Path(folder) / "workspace_4_4_1.json"
+    file.write_text(json.dumps(old), encoding="utf-8")
+    sys.argv = ["app.py", "--workspace", str(file)]
+    at = fresh(empty=True)
+    if "Old view" not in at.session_state["ws"]["views"] or at.session_state.get("ws_error"):
+        fail("v5 workspace 4.4.1", f"the workspace was not read: {at.session_state.get('ws_error', '')}")
+    for page in PAGES:
+        if page == "building":
+            at.session_state["egid"] = egid
+        if page == "customer":
+            at.session_state["customer"] = "c0a1b2c3d"
+        at.session_state["goto"] = page
+        run(at, f"v5 workspace 4.4.1/{page}")
+    # The saved view of App 4 opens with its filters; "l_listed" is no longer a filter (decision E-058, D-1).
+    at.session_state["goto"] = "leads"
+    run(at, "v5 workspace 4.4.1/leads again")
+    at.get("pills")[0].set_value("Old view")
+    run(at, "v5 workspace 4.4.1/old view")
+    if (at.session_state["l_strength"], at.session_state["l_new"]) != ("Top 5%", True):
+        fail("v5 workspace 4.4.1/old view", f"the saved view opened with {at.session_state['l_strength']} and l_new={at.session_state['l_new']}")
+    # The draft campaign on the saved audience can address buildings.
+    at.session_state["goto"] = "campaigns"
+    run(at, "v5 workspace 4.4.1/campaign on the old audience")
+    if not [m.group(1) for h in at.get("html") if (m := re.search(r"of ([0-9']+) buildings", str(h.value)))]:
+        fail("v5 workspace 4.4.1/campaign", "the campaign on the saved audience shows no buildings it can address")
+    sys.argv = ["app.py", "--workspace", "none"]
+
+# Tenth app test (berichte/d3_tester_bericht_10.md), one workspace for its findings:
+#   T10-01  a campaign counts only deals that moved since it started: one launched today to start in 20 days shows nothing reached
+#           and nothing won, though a recipient's deal was won before;
+#   T10-03  a building added by hand that an older version held back leaves the comparison, with a note;
+#   T10-05  a customer whose building has no roof data shows "no roof data", not "0 kWp";
+#   T10-10  a saved view named like a built-in view is kept as "… (saved)"; a view saved with heritage-protected buildings says so.
+roof_ = pq.read_table(data, columns=["egid", "stage", "year_built", "roof_potential_kwp", "protected", "protected_location"]).to_pandas()
+roof_ = roof_[(roof_["stage"] == "no_pv") & roof_["roof_potential_kwp"].isna() & ~(roof_["year_built"].astype("float64") > int(meta["reference_date"][:4]) - meta.get("new_build_years", constant("NEW_BUILD_YEARS")))
+              & ~(roof_["protected"].fillna(False).astype(bool) | roof_["protected_location"].fillna(False).astype(bool))]
+bare = int(roof_["egid"].iloc[0])   # a building without roof data (not printed)
+today_ = dt.date.today()
+later = (today_ + dt.timedelta(days=20)).isoformat()
+others_ = [int(e) for e in picked[:4]]   # four buildings of Zurich from above: recipients, control group, added by hand
+ten = {"version": 1,
+       "customers": {"c1a1b2c3d": {"id": "c1a1b2c3d", "name": "Test owner", "kind": "Owner", "contact": "", "phone": "", "email": "", "note": "", "created": "2026-11-20"}},
+       "deals": {str(bare): {"stage": "New", "owner": "Test", "customer": "c1a1b2c3d", "kwp": None, "note": "", "lost_reason": "", "created": "2026-11-20", "stage_since": "2026-11-20", "updated": "2026-11-20"},
+                 str(others_[0]): {"stage": "Won", "owner": "Test", "customer": "", "kwp": None, "note": "", "lost_reason": "", "created": "2026-11-01", "stage_since": "2026-11-20", "updated": "2026-11-20"}},
+       "activities": {},
+       "audiences": {},
+       "campaigns": {"k1a1b2c3d": {"id": "k1a1b2c3d", "name": "Later campaign", "status": "Planned", "channel": "Letter", "budget": 50, "cost": 2.5, "start": later, "end": "",
+                                   "target": "Whole territory", "areas": [], "audience": "", "manual": [others_[2]], "recipients": [others_[0], others_[1]], "control": 50,
+                                   "control_group": [others_[2], others_[3]], "expected": 0.1, "launched": today_.isoformat()}},
+       "views": {"Heat pump added recently": {"l_strength": "Top 20%", "l_recent": True},
+                 "With protected": {"l_strength": "Top 5%", "l_listed": False}},
+       "settings": {}}
+with tempfile.TemporaryDirectory() as folder:
+    file = Path(folder) / "workspace_t10.json"
+    file.write_text(json.dumps(ten), encoding="utf-8")
+    sys.argv = ["app.py", "--workspace", str(file)]
+    at = fresh("Zürich", empty=True)
+    views_ = at.session_state["ws"]["views"]
+    if "Heat pump added recently (saved)" not in views_ or "Heat pump added recently" in views_:
+        fail("v5 T10-10", f"a saved view named like a built-in view was not kept under a new name: {sorted(views_)}")
+    at.session_state["goto"] = "campaigns"
+    at.session_state["k_open"] = "k1a1b2c3d"
+    run(at, "v5 T10-01/campaign starting later")
+    if (figure(at, "Reached"), figure(at, "Won")) != (["0"], ["0"]):
+        fail("v5 T10-01", f"a campaign that has not started shows reached {figure(at, 'Reached')} and won {figure(at, 'Won')}")
+    if "held back by an older version" not in page_text(at):
+        fail("v5 T10-03", "the note on a building added by hand and held back by an older version is missing")
+    if "Draft" in at.selectbox(key="k_status_k1a1b2c3d").options:
+        fail("v5 T10-02", "a launched campaign can be set back to Draft")
+    at.session_state["goto"], at.session_state["customer"] = "customer", "c1a1b2c3d"
+    run(at, "v5 T10-05/customer without roof data")
+    if note_of(at, "Roof potential") != ["no roof data"]:
+        fail("v5 T10-05", f"a customer whose building has no roof data shows {figure(at, 'Roof potential')} {note_of(at, 'Roof potential')}")
+    at.session_state["goto"] = "leads"
+    run(at, "v5 T10-10/leads")
+    at.get("pills")[0].set_value("With protected")
+    run(at, "v5 T10-10/view saved with protected buildings")
+    if not any("saved with heritage-protected buildings" in str(i_.value) for i_ in at.info):
+        fail("v5 T10-10", "a view saved with heritage-protected buildings does not say where they went")
+    sys.argv = ["app.py", "--workspace", "none"]
+
+# T10-04: the area forecast of several areas counts the small areas too (so that the canton's total stays the canton's expected
+# number, checked above), and its (i) says how many small areas it counts (Winterthur, counted on the data file: buildings without
+# PV, not new builds, not heritage-protected; areas under the minimum size).
+at = fresh("Winterthur", empty=True)
+at.session_state["goto"] = "areas"
+run(at, "v5 T10-04/areas Winterthur")
+wi = districts.loc[districts["area"].astype(str).str.startswith("Winterthur"), "area"].astype(str).value_counts()
+small_ = int((wi < meta["area_ranges"]["too_small_below"]).sum())
+if small_ and f"still counts the {small_} smaller area" not in page_text(at):
+    fail("v5 T10-04", f"the (i) of the area forecast does not say that it counts {small_} smaller areas")
 
 # Texts (decision E-058, plan section 4, rule 4), checked on the source of app.py; each finding names its line.
 sys.path.insert(0, str(ROOT / "tests"))
