@@ -1,7 +1,7 @@
 # Runs on every push and pull request: checks the data file and opens every page of the app.
 # A push to main redeploys the public app on Streamlit Community Cloud; this check shows in GitHub whether that version is sound.
-# (Streamlit Cloud deploys independently of this check. To block a broken version, protect main so that changes arrive by pull
-# request and this check must pass first: Settings → Rules → Rulesets.)
+# Streamlit Cloud deploys independently of this check, and we work on main only, so the same checks run locally before each push
+# (README, Checks).
 name: check app
 
 on:
