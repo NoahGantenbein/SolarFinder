@@ -1,12 +1,21 @@
-"""Opens every page of the app without a browser and fails if any page raises an exception. Runs on every push and locally:
+"""Opens every page of the app without a browser and fails if any page raises an exception or shows a wrong number. Runs on
+every push (.github/workflows/check_app.yml) and locally, from the repository root:
 
-    python tests/smoke_test.py
+    python -B tests/smoke_test.py
 
 Why: a push to main redeploys the public app. This catches a page that breaks after a change to app.py or to the data file,
 before visitors see it. It drives the app with Streamlit's own test runner (streamlit.testing), so no browser and no server
 are needed. Custom components (lists, funnel, board, calendar) are not drawn by the runner; their Python side runs.
 
-Coverage, kept short so the check takes a few minutes (the full run of the project has more than 300 runs):
+How it works: each block below starts a session (fresh()), sets session-state keys the way the app's own buttons do (most often
+"goto", the page to open on the next run), reruns the app (run()) and reads the result from the runner's element tree or the
+HTML the page wrote. The app runs with "--workspace none", so it reads and writes no workspace file; only the two tests of old
+workspaces name a file, in a temporary folder that is deleted afterwards.
+
+Output: one line per run with its label and duration, "FAIL <label> | <message>" for each problem, and as the last line
+"DONE: <runs> runs, <failures> failures". The exit code is 1 if there is any failure, so the workflow fails too.
+
+Coverage, kept short so that the job stays within the 20 minutes the workflow allows:
     - a new session starts with the demo workspace (decision E-050);
     - whole canton: every page, empty workspace and demo workspace, the tabs of the building page;
     - a large city (many areas) and a small municipality (areas under 300 buildings get no number): leads with its map as dots
@@ -28,13 +37,18 @@ Coverage, kept short so the check takes a few minutes (the full run of the proje
     - Marketing (D-8, D-9): Areas without a size filter, with two orders (an App 4 order falls back) and key figures as numbers;
       Audiences built like Campaigns: open, change, rename (campaigns follow), save, plan a campaign on as many buildings, refuse a
       name already taken, delete;
-    - the texts (E-058, plan section 4, rule 4): no semicolon, no dash as punctuation and no "e.g." in what the app shows, read
+    - the writing rules of version 5 (E-058): no semicolon, no dash as punctuation and no "e.g." in what the app shows, read
       from app.py by tests/check_texts.py;
-    - the tests of plan section 6 (step 7): a building opened from the search starts on Overview, and every way to the building page
-      goes through open_building(); the map of Leads draws exactly the matching buildings, also after a filter changes; a campaign
-      on one city district addresses as many buildings as the data file counts there (N-3); buildings added to a campaign by hand
-      are never held back in its control group (N-1); a workspace exported by App 4.4.1 loads and every page opens with it;
-    - on every run: no widget gets a value both from its default and through the session state (N-4, the warning on "l_page").
+    - the tests added in the last step of version 5: a building opened from the search starts on Overview, and every way to the
+      building page goes through open_building(); the map of Leads draws exactly the matching buildings, also after a filter
+      changes; a campaign on one city district addresses as many buildings as the data file counts there (N-3); buildings added
+      to a campaign by hand are never held back in its control group (N-1); a workspace exported by App 4.4.1 loads and every
+      page opens with it;
+    - findings of the tenth app test (T10-…): a campaign that starts later counts nothing yet, a launched campaign cannot go back
+      to Draft, a customer without roof data says so, a saved view named like a built-in one is kept under a new name, and the
+      area forecast of several areas says how many small areas it counts;
+    - on every run: no widget gets a value both from its default and through the session state (N-4, the warning on "l_page"),
+      and every tooltip of the page has the common form (one to four paragraphs, each opening with a bold keyword).
 """
 from __future__ import annotations
 
@@ -50,6 +64,7 @@ from pathlib import Path
 
 import pyarrow.parquet as pq
 
+# The repository root (this file is tests/smoke_test.py): app.py and data/solarfinder.parquet are found from here.
 ROOT = Path(__file__).resolve().parent.parent
 # The app reads its options from sys.argv. "--workspace none" keeps the test from writing any file.
 sys.argv = ["app.py", "--workspace", "none"]
@@ -64,13 +79,17 @@ doubled: list[str] = []
 class Doubled(logging.Handler):
     """Collects the warning about a widget value set twice."""
     def emit(self, record: logging.LogRecord) -> None:
+        """Called by logging for every message of Streamlit's policies module; keeps only the one about a value set twice."""
         if "created with a default value" in record.getMessage():
             doubled.append(record.getMessage())
 
 
 logging.getLogger("streamlit.elements.lib.policies").addHandler(Doubled())
 
+# The keys of every page of the app (PAGES in app.py): the nine pages of the menu (Sales and Marketing, each with its home) and the
+# building and customer pages, which are opened from a list or the search, not from the menu.
 PAGES = ["home", "mhome", "leads", "customers", "pipeline", "calendar", "areas", "audiences", "campaigns", "building", "customer"]
+# (label of the run, message) of every problem found, and the number of runs; both are printed at the end.
 failures: list[tuple[str, str]] = []
 runs = 0
 
@@ -131,6 +150,7 @@ def run(at: AppTest, label: str) -> None:
     global runs
     runs += 1
     started = time.time()
+    # Streamlit shows the warning about a value set twice only once per process; resetting its flag makes every run report it.
     policies._shown_default_value_warning = False
     at.run()
     for e in at.exception:
@@ -149,6 +169,7 @@ def run(at: AppTest, label: str) -> None:
 def fresh(municipality: str | None = None, empty: bool = False) -> AppTest:
     """A new browser session, optionally with one municipality as the territory. A new session loads the demo workspace on its
     first run; empty=True marks that step as done, so the session starts with an empty workspace instead."""
+    # default_timeout: a run that takes longer than 180 s stops the test with an error.
     at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=180)
     if empty:
         at.session_state["demo_checked"] = True
@@ -165,7 +186,8 @@ if not at.session_state["ws"]["customers"]:
     failures.append(("start canton", "a new session did not load the demo workspace"))
     print("FAIL start canton | a new session did not load the demo workspace")
 
-# Whole canton: every page, first with an empty workspace, then with the demo workspace (customers, deals, campaigns).
+# Whole canton: every page, first with an empty workspace, then with the demo workspace (customers, deals, campaigns). "do_demo"
+# loads the demo as the sidebar button "Load demo data" does; "goto" opens the page on the next run, as the menu does.
 at = fresh(empty=True)
 for demo in (False, True):
     if demo:
@@ -202,6 +224,7 @@ for place in ("Zürich", "Regensberg"):
 
 
 def fail(label: str, message: str) -> None:
+    """Records a wrong result found by a check (as opposed to an exception, which run() records) and prints it at once."""
     failures.append((label, message))
     print("FAIL", label, "|", message)
 
@@ -371,7 +394,9 @@ for place in (None, "Uster"):
             if figure(at, "Expected first installations"):
                 fail(f"same numbers/{tag}/areas", "Areas still calls its number Expected first installations")
 
-# Version 5, step 1 (decision E-058).
+# Version 5, first step (decision E-058): Sales home (every key figure Alerts has a note, the Agenda no longer says "next 7 days"),
+# Marketing home (the key figure "Reached by campaigns"), the quick view of Leads (no line on the model) and the building page
+# (a building opened with Next starts on Overview).
 def note_of(at: AppTest, label: str) -> list[str]:
     """The note under the key figure `label` ("" if the tile has none)."""
     out = []
@@ -421,7 +446,7 @@ else:
     if at.session_state["egid"] != two[1] or at.session_state["b_tab"] != "Overview":
         fail("v5 building", f"Next opened section {at.session_state['b_tab']} instead of Overview")
 
-# Version 5, step 3 (decision E-058, D-1, D-5, D-7 B): five built-in views; the switches for new builds and heritage-protected
+# Version 5, third step (decision E-058, D-1, D-5, D-7 B): five built-in views; the switches for new builds and heritage-protected
 # buildings in the popover "More" of Leads, Areas, Audiences and Campaigns, not in the sidebar, with one value for the whole app.
 VIEWS = ["Best leads without PV", "Best leads for PV expansion", "Heat pump added recently", f"Neighbour got PV in {meta['pv_new_year']}", "No PV nearby yet"]
 SWITCHES = {"t_new", "t_protected"}
@@ -464,8 +489,8 @@ run(at, "v5 old tile name")
 if "Heat pump added recently by area" not in page_text(at):
     fail("v5 old tile name", "a tile saved under its old name is gone")
 
-# Version 5, step 4 (decision E-058, D-6): the page Map is gone; Leads draws hotspots and lists the chosen square; Areas opens Leads
-# on one area. "All" so that Leads counts every building of the area, as its profile on Areas does.
+# Version 5, fourth step (decision E-058, D-6): the page Map is gone, its map lives in Leads; Leads draws hotspots and lists the
+# chosen square; Areas opens Leads on one area. "All" so that Leads counts every building of the area, as its profile on Areas does.
 at = fresh(empty=True)
 if any(link.proto.label == "Map" for link in at.sidebar.get("page_link")):
     fail("v5 map gone", "the sidebar still links to the page Map")
@@ -492,7 +517,7 @@ else:
     if at.session_state["here"] != "leads" or figure(at, "Matching buildings") != profile:
         fail("v5 areas/Leads in this area", f"Leads shows {figure(at, 'Matching buildings')} buildings for the area, its profile {profile}")
 
-# Version 5, step 5 (decision E-058, D-8 and D-9). Areas: no size filter, two orders, key figures as numbers. Audiences: built like
+# Version 5, fifth step (decision E-058, D-8 and D-9). Areas: no size filter, two orders, key figures as numbers. Audiences: built like
 # Campaigns. The runner does not draw the lists, so the test opens an audience the way a click in a list does (s_pending).
 at = fresh()
 at.session_state["goto"] = "areas"
@@ -568,8 +593,9 @@ run(at, "v5 marketing/audiences delete")
 if "Smoke test audience" in at.session_state["ws"]["audiences"] or badge(at) != ["Not saved yet"]:
     fail("v5 marketing/audiences delete", "the audience was not deleted")
 
-# Version 5, step 7 (plan section 6). A building opened from the search starts on Overview, though Calculator was open before. The
-# lists cannot be clicked in the runner, so the source is checked too: only open_building() sends the app to the building page.
+# Version 5, last step. A building opened from the search starts on Overview, though Calculator was open before. The lists cannot
+# be clicked in the runner, so the source is checked too: only open_building() sends the app to the building page, so that every
+# way there remembers where the user came from and starts on Overview.
 at = fresh()
 at.session_state["goto"] = "leads"
 run(at, "v5 search/leads")
@@ -612,8 +638,9 @@ for step, change in (("Top 5%", None), ("All", ("l_strength", "All")), ("All, wi
     if figure(at, "Matching buildings") != [drawn]:
         fail(f"v5 leads/map {step}", f"the map draws {drawn} buildings, the list counts {figure(at, 'Matching buildings')}")
 
-# N-3 and N-1: a campaign on one city district of Zurich. It addresses as many buildings as the data file counts there (without
-# new builds and heritage-protected buildings); buildings added by hand are always contacted, also with half held back.
+# N-3 and N-1 (findings of an earlier app test): a campaign on one city district of Zurich. It addresses as many buildings as the
+# data file counts there (without new builds and heritage-protected buildings); buildings added by hand are always contacted, also
+# with half held back, because the control group is drawn from the budget's buildings only and the added ones come on top.
 districts = pq.read_table(data, columns=["stage", "year_built", "area", "protected", "protected_location"]).to_pandas()
 districts = districts[(districts["stage"] == "no_pv") & ~(districts["year_built"].astype("float64") > int(meta["reference_date"][:4]) - meta.get("new_build_years", constant("NEW_BUILD_YEARS")))
                       & ~(districts["protected"].fillna(False).astype(bool) | districts["protected_location"].fillna(False).astype(bool))]
@@ -698,7 +725,9 @@ with tempfile.TemporaryDirectory() as folder:
         fail("v5 workspace 4.4.1/campaign", "the campaign on the saved audience shows no buildings it can address")
     sys.argv = ["app.py", "--workspace", "none"]
 
-# Tenth app test (berichte/d3_tester_bericht_10.md), one workspace for its findings:
+# Tenth app test, one workspace for its findings:
+#   T10-02  a launched campaign cannot be set back to Draft (only "Reopen planning" does that, so that a draft is always a
+#           campaign without recipients);
 #   T10-01  a campaign counts only deals that moved since it started: one launched today to start in 20 days shows nothing reached
 #           and nothing won, though a recipient's deal was won before;
 #   T10-03  a building added by hand that an older version held back leaves the comparison, with a note;
@@ -763,7 +792,8 @@ small_ = int((wi < meta["area_ranges"]["too_small_below"]).sum())
 if small_ and f"still counts the {small_} smaller area" not in page_text(at):
     fail("v5 T10-04", f"the (i) of the area forecast does not say that it counts {small_} smaller areas")
 
-# Texts (decision E-058, plan section 4, rule 4), checked on the source of app.py; each finding names its line.
+# The writing rules of version 5 (decision E-058), checked on the source of app.py by tests/check_texts.py; each finding names its
+# line. Then the summary line; the exit code tells the workflow whether anything failed.
 sys.path.insert(0, str(ROOT / "tests"))
 from check_texts import findings  # noqa: E402  (tests/ is not a package)
 for line, rule, text in findings(ROOT / "app.py"):
