@@ -180,7 +180,8 @@ else:
     for hide in (True, False):
         at.session_state["l_listed"] = hide
         run(at, f"canton leads/view Has PV, hide listed={hide}")
-        shown = [m.group(1) for h in at.get("html") if (m := re.search(r"<div class='l'>Buildings</div><div class='v'[^>]*>([0-9']+)<", str(h.value)))]
+        # Label and value of a key figure: the label sits in a wrapper (<div class='lh'>) with an optional (i) button and its box.
+        shown = [m.group(1) for h in at.get("html") if (m := re.search(r"<div class='l'>Buildings</div>(?:<button.*?</div>)?</div><div class='v'[^>]*>([0-9']+)<", str(h.value)))]
         wanted = f"{int((~listed).sum()) if hide else len(listed):,}".replace(",", "'")
         if not shown:
             fail(f"canton leads/view Has PV, hide listed={hide}", "the key figure Buildings was not found")

@@ -6,10 +6,10 @@ Run them from this folder, in an environment built from `requirements.txt` in th
 |---|---|---|---|---|
 | 1 | `01_raw_data_retrieval.ipynb` | Lists the 21 open data sources, checks the files against their recorded fingerprints (or downloads them again), unpacks the archives | `data/raw/`, `reference/` | `data/raw/` (only when downloading), `data/unpacked/` |
 | 2 | `02_feature_engineering.ipynb` | Cleans and types the sources, links them over the building, builds the target and the 55 features at each reference date (31 Dec 2019 to 2024) and for today's stock (reference year 2026), checks the table against the project run | `data/raw/`, `data/unpacked/`, `reference/` | `data/work/`, `data/model/feature_table.parquet`, `data/model/feature_list.csv` |
-| 3 | `04_evaluation.ipynb` | The hit rates per class for the app, the final test against five benchmarks (from its recorded predictions), the charts for the slides | `data/model/`, `data/evaluation/`, `reference/` | `results/hit_rates_by_class.csv`, `../docs/figures/` |
+| 3 | `04_evaluation.ipynb` | The adoption rates per class for the app, the final test against five benchmarks (from its recorded predictions), the charts for the slides | `data/model/`, `data/evaluation/`, `reference/` | `results/hit_rates_by_class.csv`, `../docs/figures/` |
 | 4 | `03_final_model.ipynb` | Fits the final model on the reference dates 2019 to 2024, ranks today's buildings, builds the facts of the buildings built this year and the signal of this year's first PV systems nearby, explains each prediction, writes the app's data file | `data/model/`, `data/work/`, `results/`, `../tests/check_data.py` | `../data/solarfinder.parquet`, `data/model/reasons_cache/` |
 
-Notebook 04 runs before notebook 03 because notebook 03 reads the hit rates per class that notebook 04 measures. The numbers
+Notebook 04 runs before notebook 03 because notebook 03 reads the adoption rates per class that notebook 04 measures. The numbers
 follow the story (the model, then its evaluation), the order of running follows the files.
 
 The executed notebooks in the repository show every output, so they can be read without the data.
@@ -35,14 +35,18 @@ Two folders are in the repository:
 
 - `reference/` holds what the notebooks check their results against: `raw_files.csv` (size and sha256 of each of the 76 raw
   files, notebook 01), `feature_table_columns.csv` (a fingerprint of each column of the feature table, notebook 02),
-  `column_names.csv` (the English name of each column next to its German name in the project run), `hit_rates_project.csv`
-  (the hit rates per class the project measured), the frozen results of the final test and its repetition
-  (`wiederholung_2025_*.csv`, German column names as written then; notebook 04) and `expected_app_situation_2025.csv` (the
-  expected against the actual installations of 2025 in the app's situation, written down after the project run of 3 Dec 2026,
-  to six decimals on 4 Dec; notebook 04, section 8).
-- `results/hit_rates_by_class.csv`: the hit rates per class, written by notebook 04 and read by notebook 03. One row per
-  view (fresh, one year old), outcome year, building type, class and group (all buildings of the class, its new builds, its
-  other buildings), with counts only; no building. Notebook 03 uses the one-year-old view.
+  `column_names.csv` (the English name of each column next to its German name in the project run; for the frozen results of
+  the final test also each file name and text value), `adoption_rates_project.csv` (the adoption rates per class the project
+  measured), the frozen results of the final test and its repetition (`final_test_measures_2025.csv`,
+  `final_test_top_of_list_2025.csv`, `final_test_ranges_2025.csv`, `final_test_expected_vs_actual_2025.csv` and
+  `final_test_area_estimates_2025.csv`: the project's files `wiederholung_2025_*_v4.csv` with English file names, column names
+  and text values, the numbers unchanged; notebook 04) and `expected_app_situation_2025.csv` (the expected against the actual
+  installations of 2025 in the app's situation, written down after the project run of 3 Dec 2026, to six decimals on 4 Dec;
+  notebook 04, section 8).
+- `results/hit_rates_by_class.csv`: the adoption rates per class (the share of a class's buildings that got a first PV system in
+  the outcome year, from any installer), written by notebook 04 and read by notebook 03, which reads it by this name from before
+  the term "adoption rate". One row per view (fresh, one year old), outcome year, building type, class and group (all buildings
+  of the class, its new builds, its other buildings), with counts only; no building. Notebook 03 uses the one-year-old view.
 
 Notebooks 01 and 02 take their paths from environment variables: `SOLARFINDER_RAW`, `SOLARFINDER_UNPACKED`,
 `SOLARFINDER_WORK` and `SOLARFINDER_MODEL`. The project ran them with these pointing to its own folders. Notebook 03 reads
@@ -68,7 +72,7 @@ the buildings of 31 December 2024 were written down and fingerprinted before the
 lock is lifted for the final model and the app (decision E-053): notebook 02 reads every year the sources publish, and the
 split by years exists only in notebook 04, which fits each model on the reference dates before the year it predicts and
 recomputes the final test without changing it. Only its check of the expected numbers in the app's situation (section 8) uses
-hit rates measured anew from the feature table; section 10 reports when they change. The PV systems of 2026 serve no model as a
+adoption rates measured anew from the feature table; section 10 reports when they change. The PV systems of 2026 serve no model as a
 test, because the year is only partly reported.
 
 **Run time and disk** (Mac with Apple M4 Pro, 14 cores, 24 GB memory, SSD): notebook 01 takes seconds when the files are already

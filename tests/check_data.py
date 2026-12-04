@@ -12,7 +12,7 @@ What it checks (each failure is printed; the script exits with code 1 if there i
     3. no column could hold address text, and the metadata says so too (decision E-048: the public file has no addresses);
     4. one row per building: the building number (egid) is present and unique;
     5. GitHub refuses files over 100 MB, so the file must stay below that;
-    6. dates, years and hit rates in the metadata are what the app computes with (the app's own function meta_problems);
+    6. dates, years and adoption rates in the metadata are what the app computes with (the app's own function meta_problems);
     7. the signal "New PV nearby" (pv_new_in_hectare, decision E-054) is a whole number from 0 for every building, as the app's
        filter and talking points expect.
 It does not judge whether the numbers are good; notebook 04 does that.

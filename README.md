@@ -32,8 +32,8 @@ measures who is likely to install, not whether contacting them changes anything.
 open data (see below)           notebooks/                                data/solarfinder.parquet           app.py
 ──────────────────────►  01 raw data retrieval                ──►  one row per building (220'814),  ──►  reads the file once,
                          02 feature engineering                     ranking, lead-strength class,        filters, sums, draws.
-                         04 evaluation   ─ hit rates, charts         facts, reasons; metadata with        Runs no model:
-                         03 final model  ─ writes the data file ─►  hit rates and area ranges            fast for users.
+                         04 evaluation   ─ adoption rates, charts    facts, reasons; metadata with        Runs no model:
+                         03 final model  ─ writes the data file ─►  adoption rates and area ranges       fast for users.
 ```
 
 - **The model works in the backend, the app only reads results.** Notebook 03 fits the model on every year with a known
@@ -41,7 +41,8 @@ open data (see below)           notebooks/                                data/s
   loads it once into memory for all visitors and never trains or predicts. Buildings built in 2026 are in the data file too:
   notebook 03 builds their facts from the tables of notebook 02; they have no roof data yet (see "One limit").
 - **The evaluation keeps its own years.** Notebook 04 tests the model on 2025 with models that learned only from the years
-  before, and measures the hit rates per class that the app turns into expected numbers. It runs before notebook 03. The app
+  before, and measures the adoption rates per class that the app turns into expected numbers: the share of buildings in a
+  lead-strength class that got a first PV system in the year, from any installer. It runs before notebook 03. The app
   uses the rates measured in its own situation: its model learned up to two years before the ranking, because the PV register
   counts a year as complete only in the course of the next one (notebook 04, section 4; notebook 03 shows the expected numbers
   with the rates of a model that learned up to the year before, for comparison).
@@ -76,16 +77,17 @@ open data (see below)           notebooks/                                data/s
 
 ## Run locally
 
-Python 3.12.
+Python 3.12 (the version the checks and the deployment use).
 
 ```bash
-python -m venv .venv
+python3.12 -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-streamlit run app.py
+streamlit run app.py               # opens http://localhost:8501
 ```
 
-Options (after `--`):
+Without options the app reads `data/solarfinder.parquet` and keeps the workspace in the browser session, as on Streamlit
+Community Cloud. Options (after `--`):
 
 ```bash
 streamlit run app.py -- --workspace data/workspace_local.json   # keep the workspace in a local file (git-ignored)
@@ -101,14 +103,20 @@ python tests/smoke_test.py
 
 ## Deploy on Streamlit Community Cloud
 
-1. Push this repository to GitHub (branch `main`).
-2. On [share.streamlit.io](https://share.streamlit.io), choose **Create app** → *Deploy a public app from GitHub*, pick the
-   repository, branch `main` and main file `app.py`.
-3. Under **Advanced settings**, choose **Python 3.12** (the version the app is tested with). No secrets are needed.
-4. Deploy. Streamlit installs `requirements.txt` (only the app's packages) and starts `app.py` from the repository root.
+1. Push this repository to GitHub (branch `main`). The data file (17 MB) is a normal file; Git LFS is not needed.
+2. On [share.streamlit.io](https://share.streamlit.io), sign in with GitHub, choose **Create app** → *Yup, I have an app*,
+   and fill in: repository `<owner>/<repository>`, branch `main`, main file path `app.py`; the app URL is optional.
+3. Under **Advanced settings**, choose **Python 3.12** (the version the checks use). Leave *Secrets* empty: the app needs none.
+4. Deploy. Community Cloud installs `requirements.txt` from the repository root (it reads only the root and the folder of
+   `app.py`, so `notebooks/requirements.txt` is not installed) and starts `app.py` without options.
 
-Streamlit Cloud updates the running app when `main` changes (check this once after the first push). GitHub shows for each
-push whether the check passed (tab *Actions*).
+Running it:
+- A push to `main` updates the running app almost at once (a changed `requirements.txt` installs the packages again), whether
+  or not the check on GitHub (tab *Actions*) has passed.
+- Logs and *Reboot app*: **Manage app**, lower right of the app (visible only to people with write access to the repository).
+- An app without visitors for 12 hours goes to sleep; any visitor can wake it with one click. Open it before a demo.
+- Community Cloud gives an app between 690 MB and 2.7 GB of memory. One session of this app used about 0.75 GB in the test
+  runner (macOS, 4 Dec 2026), each further session little more. If the app shows "Oh no.", reboot it under *Manage app*.
 
 ## Update for a new year
 
@@ -133,17 +141,17 @@ learns from the reference dates 2019 to 2025 and ranks the stock of November 202
    `REFERENCE_YEARS`, `TODAY` and `PV_COMPLETE_YEAR` (section 5). Then run it. Its comparisons with the project run report
    differences, which is expected. Its checks of the data's form (expected files and columns, readable dates) stop the run
    where a publisher has changed a format; the code must then be adapted.
-4. Notebook 04: move `RATE_YEARS` on by one year (the three latest complete outcome years) and run it. It measures the hit
-   rates per class with models that learned only from the reference dates before each year, and writes
-   `notebooks/results/hit_rates_by_class.csv`. The final test on 2025 stays as it is (it reads its recorded predictions),
-   except its check of the expected numbers in the app's situation (section 8), which uses the hit rates measured anew. The
+4. Notebook 04: move `RATE_YEARS` on by one year (the three latest complete outcome years) and run it. It measures the
+   adoption rates per class with models that learned only from the reference dates before each year, and writes them to
+   `notebooks/results/` (the file notebook 03 reads). The final test on 2025 stays as it is (it reads its recorded predictions),
+   except its check of the expected numbers in the app's situation (section 8), which uses the adoption rates measured anew. The
    checks against the project run (section 10) then report the changed rows and rates of sections 1, 2 and 4 and of that
    check, which is expected.
 5. Prepare the facts per building and the carried metadata again from the new registers (see "One limit" below).
 6. Notebook 03: set `LEARN_YEARS`, `TODAY`, `AS_OF` and `DATA_VERSION` (first code cell) and run it. It writes a new
    `data/solarfinder.parquet`.
-7. Run `python tests/check_data.py` and `python tests/smoke_test.py`, then commit the new data file and
-   `notebooks/results/hit_rates_by_class.csv` to `main`. Streamlit Cloud redeploys the app with them.
+7. Run `python tests/check_data.py` and `python tests/smoke_test.py`, then commit the new data file and the new rates in
+   `notebooks/results/` to `main`. Streamlit Cloud redeploys the app with them.
 
 One limit. Notebook 03 takes the facts per building that the app shows (register, roof, heating, tariff, flags), the area
 ranges and some further figures over from the project run (listed in its first cell, among them the dates the app's footer
@@ -185,9 +193,18 @@ All sources are open government data of Switzerland and the canton of Zurich, us
 | Register of municipalities (mergers since 1999) | Federal Statistical Office | today's municipality for older figures | open use |
 | Electricity tariffs | ElCom | price per kWh | open use |
 | National Council elections, party shares by municipality | Federal Statistical Office | shown as a fact in the area profile, not in the model | open use, attribution (2019: commercial use on request) |
-| Boundaries | swisstopo | maps | open use, attribution |
+| Boundaries | swisstopo | maps | open use, attribution (© swisstopo) |
 
-Retrieval dates, file fingerprints and the exact datasets are listed in notebook 01 and in the project documentation.
+**Attribution.** Federal Statistical Office (FSO): Federal Register of Buildings and Dwellings; STATPOP and GWS (GEOSTAT);
+register of municipalities; federal elections. Swiss Federal Office of Energy (SFOE): electricity production plants,
+Sonnendach, thermal networks. Canton of Zurich: zoning, monuments, townscapes, grid areas, energy plan, cadastral survey (via
+geodienste.ch). ElCom: electricity tariffs. © swisstopo: swissBOUNDARIES3D. Energie Reporter
+([energiereporter.ch](https://energiereporter.ch)), with geoimpact AG and EnergieSchweiz, licensed under CC BY 4.0. The
+terms of opendata.swiss apply: <https://opendata.swiss/en/terms-of-use>.
+
+Notebook 01 lists every source it retrieves with publisher, licence, download address and retrieval date (section 1),
+including five sources the project tested that neither the model nor the app uses, and checks each file against its
+fingerprint (section 2, `notebooks/reference/raw_files.csv`).
 
 ## Privacy
 
@@ -197,4 +214,5 @@ rank in the canton and within the building type, the lead-strength class, and th
 estimate. It holds **no address text**. The building number can be looked up in the public register of buildings, so the app is, in effect, a public map of buildings with an estimated likelihood to install. The team
 decided to publish it this way for the course (decision E-048), and to say on every page what the estimates are and are not.
 Files with addresses exist only on team computers. `.gitignore` keeps files with "address", "adress", "_local" or "_lokal" in
-their name out of git, and the check on every push refuses a data file with a column that could hold addresses.
+their name out of git, as well as saved and exported workspaces (`*workspace*.json`), and the check on every push refuses a
+data file with a column that could hold addresses.

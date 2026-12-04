@@ -7,7 +7,8 @@
 *[Aa]dress*
 
 # --- Workspaces saved locally (customers, deals, activities) ------------------------------------------------------------
-workspace*.json
+# Covers the file named with --workspace, its ".unreadable-…" copies and the sidebar export (solarfinder_workspace.json).
+*workspace*.json
 
 # --- Raw and intermediate data of the pipeline: too large for GitHub, notebook 01 downloads them again ---------------------
 notebooks/data/
@@ -28,7 +29,10 @@ __pycache__/
 
 # --- Secrets: the app needs none; should one ever be added, it goes into Streamlit's secret settings, not into git ---------
 .env
-.streamlit/secrets.toml
+.env.*
+secrets.toml
+*.pem
+*.key
 
 # --- Links created by `streamlit skills` ----------------------------------------------------------------------------------
 .agents/

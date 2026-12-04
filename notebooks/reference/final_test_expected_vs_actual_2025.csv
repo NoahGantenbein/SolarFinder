@@ -1,14 +1,14 @@
-gebaeudeart;klasse;gebaeude;eingetreten;quote_vorjahr_je_100;quote_je_100;erwartet_mit_quote_vorjahr;tatsaechlich_je_erwartet_quote;erwartet_mit_niveaufaktor;tatsaechlich_je_erwartet_niveau
+building_type;class;n_buildings;n_installations;rate_year_before_per_100;rate_per_100;expected_with_rate_year_before;actual_per_expected_with_rate_year_before;expected_with_level_factor;actual_per_expected_with_level_factor
 1–2 dwellings;Top 1%;1230;93;8.61;7.561;105.9;0.8782;117.6;0.7908
 1–2 dwellings;Top 5%;4919;274;7.053;5.57;346.9;0.7898;381.9;0.7174
 1–2 dwellings;Top 10%;6149;302;5.769;4.911;354.7;0.8513;407.4;0.7414
 1–2 dwellings;Top 20%;12299;436;4.599;3.545;565.6;0.7709;689.5;0.6324
 1–2 dwellings;Other;98386;1845;2.426;1.875;2386.7;0.773;2660.8;0.6934
-1–2 dwellings;alle Klassen;122983;2950;3.057;2.399;3759.8;0.7846;4257.2;0.6929
+1–2 dwellings;total;122983;2950;3.057;2.399;3759.8;0.7846;4257.2;0.6929
 3+ dwellings and other;Top 1%;715;42;6.233;5.874;44.6;0.9425;45.7;0.9196
 3+ dwellings and other;Top 5%;2860;108;3.529;3.776;100.9;1.0699;123.9;0.8714
 3+ dwellings and other;Top 10%;3575;111;3.156;3.105;112.8;0.9838;120.9;0.9178
 3+ dwellings and other;Top 20%;7150;161;2.796;2.252;199.9;0.8054;193.0;0.8344
 3+ dwellings and other;Other;57200;528;1.171;0.923;670.0;0.788;676.1;0.7809
-3+ dwellings and other;alle Klassen;71500;950;1.578;1.329;1128.3;0.842;1159.6;0.8192
-alle;alle Klassen;194483;3900;2.52;2.005;4888.1;0.7979;5416.8;0.72
+3+ dwellings and other;total;71500;950;1.578;1.329;1128.3;0.842;1159.6;0.8192
+total;total;194483;3900;2.52;2.005;4888.1;0.7979;5416.8;0.72
