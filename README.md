@@ -15,7 +15,7 @@ Group project of group 2 in the course *Business Analytics & Data Science Applic
 
 | Who | Page | Decision it supports |
 |---|---|---|
-| Sales | Home, Leads, Map | Which buildings to contact this week, in my territory, with the reasons the model sees |
+| Sales | Home, Leads | Which buildings to contact this week, in my territory, with the reasons the model sees, as a list or a map |
 | Sales | Building, Customers, Pipeline, Calendar | Working a lead: owner, stage, activities, a first calculation for the owner, a trip with nearby leads |
 | Marketing | Home, Areas | Which municipalities or city districts to target, with expected first PV systems and their range |
 | Marketing | Audiences, Campaigns | Whom to address in an area, what a campaign costs and whether it is likely to pay off |

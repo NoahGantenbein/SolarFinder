@@ -9,19 +9,22 @@ are needed. Custom components (lists, funnel, board, calendar) are not drawn by 
 Coverage, kept short so the check takes a few minutes (the full run of the project has more than 300 runs):
     - a new session starts with the demo workspace (decision E-050);
     - whole canton: every page, empty workspace and demo workspace, the tabs of the building page;
-    - a large city (many areas) and a small municipality (areas under 300 buildings get no number): leads, map, areas;
+    - a large city (many areas) and a small municipality (areas under 300 buildings get no number): leads with its map as dots
+      and as hotspots and with one area chosen, areas;
     - the parts of decision E-054: the lead view "Neighbour got PV", the new builds switched on, the filters for buildings without
       PV and the button "Save" greyed out in the view "Best leads for PV expansion" (and usable elsewhere), and the building page
       of a new build of the current year, whose Facts tab must say where its grid operator, tariff and area come from;
     - that heritage-protected buildings follow one switch for the whole app (decision E-058, D-1): the view "Best leads for PV
       expansion" against a count from the data file (all of it, and the top 1 % by unused roof within each building type, D-5),
-      and the same buildings and expected numbers on Marketing home, Leads ("All"), Map, Audiences and a new campaign, in the
+      and the same buildings and expected numbers on Marketing home, Leads ("All"), Audiences and a new campaign, in the
       canton and in one municipality, with the switch off and on;
     - that the area forecast is named so on Areas and adds up to the canton's expected number there (D-2), and that "Against a
       random pick" reads 1.0× for all buildings (D-4);
     - the five built-in lead views (D-5), the switches for new builds and heritage-protected buildings in every popover "More"
       and not in the sidebar, with one value for the whole app (D-1, D-7 B), and that a session or workspace of App 4 still opens:
-      an old view name and an old tile name.
+      an old view name and an old tile name;
+    - that the page Map is gone (D-6): no link to it, hotspots on the map of Leads with the buildings of the chosen square, and
+      "Leads in this area" on Areas opening Leads on as many buildings as the area's profile counts.
 """
 from __future__ import annotations
 
@@ -39,7 +42,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.argv = ["app.py", "--workspace", "none"]
 from streamlit.testing.v1 import AppTest  # noqa: E402  (must come after sys.argv is set)
 
-PAGES = ["home", "mhome", "leads", "map", "customers", "pipeline", "calendar", "areas", "audiences", "campaigns", "building", "customer"]
+PAGES = ["home", "mhome", "leads", "customers", "pipeline", "calendar", "areas", "audiences", "campaigns", "building", "customer"]
 failures: list[tuple[str, str]] = []
 runs = 0
 
@@ -98,8 +101,8 @@ for demo in (False, True):
 # A large city and a small municipality: the pages whose numbers depend on the size of the areas.
 for place in ("Zürich", "Regensberg"):
     at = fresh(place)
-    for page, switches in (("leads", [("l_mode", "Map"), ("l_view", "No PV nearby yet")]),
-                           ("map", [("m_layer", "Hotspots"), ("m_focus", None)]),   # None: the first area the map offers
+    for page, switches in (("leads", [("l_mode", "Map"), ("l_view", "No PV nearby yet"), ("l_dots", "Hotspots"), ("l_min", 2),
+                                      ("l_area", None), ("l_dots", "Dots")]),   # None: the first area Leads offers
                            ("areas", [("a_min", 0), ("a_show", "Opportunity matrix")]),
                            ("mhome", [])):
         at.session_state["goto"] = page
@@ -226,7 +229,7 @@ else:
 
 # One switch for heritage-protected buildings, the same numbers on every page (decision E-058, D-1 to D-4). In the canton and in one
 # municipality, with the switch off and on: the buildings without PV and the expected first installations must be the same on Marketing
-# home, Leads ("All"), Map (whole territory) and Audiences (no filter); a new campaign on the whole territory can address as many
+# home, Leads ("All") and Audiences (no filter); a new campaign on the whole territory can address as many
 # buildings; Areas names its number "Area forecast" and, for the whole canton with every area shown, it equals the canton's expected
 # number; "Against a random pick" reads 1.0× for all buildings. The count of buildings is also checked against the data file.
 def figure(at: AppTest, label: str) -> list[str]:
@@ -247,7 +250,7 @@ for place in (None, "Uster"):
         at = fresh(place, empty=True)
         at.session_state["_sticky"]["t_protected"] = include
         seen = {}
-        for page, count_label in (("mhome", "Buildings without PV"), ("leads", "Matching buildings"), ("map", "Buildings without PV"), ("audiences", "Buildings")):
+        for page, count_label in (("mhome", "Buildings without PV"), ("leads", "Matching buildings"), ("audiences", "Buildings")):
             at.session_state["goto"] = page
             if page == "leads":
                 at.session_state["_sticky"]["l_strength"] = "All"
@@ -374,6 +377,35 @@ at.session_state["goto"] = "mhome"
 run(at, "v5 old tile name")
 if "Heat pump added recently by area" not in page_text(at):
     fail("v5 old tile name", "a tile saved under its old name is gone")
+
+# Version 5, step 4 (decision E-058, D-6): the page Map is gone; Leads draws hotspots and lists the chosen square; Areas opens Leads
+# on one area. "All" so that Leads counts every building of the area, as its profile on Areas does.
+at = fresh(empty=True)
+if any(link.proto.label == "Map" for link in at.sidebar.get("page_link")):
+    fail("v5 map gone", "the sidebar still links to the page Map")
+at.session_state["goto"] = "leads"
+at.session_state["_sticky"].update(l_strength="All", l_dots="Hotspots", l_mode="Map")
+run(at, "v5 leads/hotspots")
+if not any("this square" in str(h.value) for h in at.get("html")):
+    fail("v5 leads/hotspots", "the buildings of the chosen square are not listed")
+if [n.label for n in at.number_input].count("Per square, at least") != 1:
+    fail("v5 leads/hotspots", "Per square, at least is missing with hotspots")
+at.session_state["l_dots"] = "Dots"
+run(at, "v5 leads/dots")
+if "Per square, at least" in [n.label for n in at.number_input]:
+    fail("v5 leads/dots", "Per square, at least shows without hotspots")
+at.session_state["goto"] = "areas"
+at.session_state["_sticky"]["a_min"] = 0
+run(at, "v5 areas")
+profile = figure(at, "Buildings without PV")[:1]   # the first fact box of the area's profile
+button = [b for b in at.button if b.label == "Leads in this area"]
+if not button:
+    fail("v5 areas", "the button Leads in this area was not found")
+else:
+    button[0].click()
+    run(at, "v5 areas/Leads in this area")
+    if at.session_state["here"] != "leads" or figure(at, "Matching buildings") != profile:
+        fail("v5 areas/Leads in this area", f"Leads shows {figure(at, 'Matching buildings')} buildings for the area, its profile {profile}")
 
 print(f"\nDONE: {runs} runs, {len(failures)} failures")
 sys.exit(1 if failures else 0)

@@ -2,7 +2,7 @@
 
 What it does
     Sales sees which residential buildings without solar panels are most likely to install a first PV system within the next
-    12 months: leads, map, building page, customers, pipeline and calendar. Marketing sees where a campaign is worth it: areas,
+    12 months: leads as a list or a map, building page, customers, pipeline and calendar. Marketing sees where a campaign is worth it: areas,
     audiences and campaigns. How good the ranking is, and its limits, is shown in notebook 04 and the project documentation,
     not in the app (decision E-050).
 
@@ -189,7 +189,7 @@ CLASS_HELP = ("**“Top 5%”:** among the 5% of buildings that the model rates 
               "territory if “Compared with” on Leads says so; new builds only if “Include new builds” is on (under More).\n\n"
               "**Adoption rate:** of 100 buildings of its type and canton-wide class at the start of {year}, how many got PV that year, from "
               "any installer. A rate for the group, not a promise for one building. New builds have their own rate.\n\n")
-# The last paragraph: for single leads (Leads, map, trip) and for audiences, which are groups of buildings.
+# The last paragraph: for single leads (Leads with its map, the trip) and for audiences, which are groups of buildings.
 LEAD_END = ("**Badge and adoption rate can disagree,** most when ranked by territory: in one, a “Top 1%” lead can have the rate of “Top 20%”; "
             "in another, a “Top 10%” lead that of “Top 1%”. The badge sets the order; the rate, how often such buildings got PV. Building "
             "page: badge at the top, “Class for the adoption rate” in Overview.")
@@ -2547,7 +2547,7 @@ STAGE_NOTES = {"New": "in the pipeline, not yet contacted", "Contacted": "first 
 
 
 def my_deals() -> dict[int, dict]:
-    """The deals on buildings of the chosen territory, as {building number: deal}. Used by home tiles, the map and the pipeline."""
+    """The deals on buildings of the chosen territory, as {building number: deal}. Used by home tiles and the pipeline."""
     return {int(e): d for e, d in ws()["deals"].items() if int(e) in CTX.territory.index}
 
 
@@ -3063,8 +3063,9 @@ OLD_VIEWS = {"Best leads": DEFAULT_VIEW, "Qualified leads": DEFAULT_VIEW, "Heati
 LEAD_DEFAULTS = {"l_strength": "Top 1%", "l_type": [], "l_status": "Any", "l_built": "Any", "l_heat": [], "l_roof": 0, "l_new": False, "l_recent": False, "l_newpv": False, "l_covered": True,
                  "l_order": ORDERS[0]}
 # The filters in the popover "More" with their defaults, the two switches of the whole app included; the popover's label counts those
-# that differ (more_label()).
-MORE_DEFAULTS = {"l_built": "Any", "l_heat": [], "l_roof": 0, "l_recent": False, "l_new": False, "l_newpv": False, "l_covered": True, "t_new": False, "t_protected": False}
+# that differ (more_label()). The area (WHOLE: no area chosen) is a place, like the territory: views neither set nor save it.
+WHOLE = "Whole territory"
+MORE_DEFAULTS = {"l_area": WHOLE, "l_built": "Any", "l_heat": [], "l_roof": 0, "l_recent": False, "l_new": False, "l_newpv": False, "l_covered": True, "t_new": False, "t_protected": False}
 # Status filter: any building, not in the pipeline, in the pipeline, or one stage.
 LEAD_STATUS = ["Any", "Untouched", "In pipeline"] + STAGES
 
@@ -3135,6 +3136,11 @@ def page_leads() -> None:
     # The view "Best leads for PV expansion" lists buildings with PV, ranked by the room left on their roof: the model's filters (status,
     # order, signals) are switched off there, the strength control ranks by room.
     with_pv = view == EXPAND
+    # Areas (municipality, in Zurich and Winterthur the city district) of the territory, for the filter "Area"; one chosen earlier that
+    # is not in this territory falls back to the whole territory.
+    areas = sorted(c.territory["area"].unique())
+    if st.session_state.get("l_area", st.session_state.get("_sticky", {}).get("l_area", WHOLE)) not in [WHOLE] + areas:
+        preset(l_area=WHOLE)
     # Filter bar, in two rows of columns.
     with st.container(border=True):
         # Row 1: strength, scope, layout. Row 2: type, status, order, More, Columns, Save, rows per page. Widths are relative. Row 2 gives
@@ -3174,7 +3180,8 @@ def page_leads() -> None:
         # More: period, heating, roof, the three signals, "PV on the same plot" and the two switches of the whole app. The label counts the
         # settings that differ from their defaults; the key keeps the popover open while that label changes.
         with g5.popover(more_label(MORE_DEFAULTS), icon=":material/tune:", width="stretch", key="l_more"):
-            # Period, heating and roof potential.
+            # Area, period, heating and roof potential. The page Areas opens this list on one area ("Leads in this area").
+            st.selectbox("Area", [WHOLE] + areas, key=sticky("l_area", WHOLE), help="A municipality, in Zurich and Winterthur a city district, as on Areas. A view does not change it, and a saved view does not keep it.")
             st.selectbox("Built", BUILT, key=sticky("l_built", "Any"))
             st.multiselect("Heating (register)", c.meta["heating_groups"], key=sticky("l_heat", []), placeholder="All")
             st.number_input("Roof potential at least (kWp)", min_value=0, max_value=500, step=5, key=sticky("l_roof", 0))
@@ -3241,12 +3248,19 @@ def page_leads() -> None:
         # Set-back buildings go to the end; both parts keep their order.
         if f["l_covered"] and cand["set_back"].any():
             cand = pd.concat([cand[~cand["set_back"]], cand[cand["set_back"]]])
+    # The area, if one is chosen: only its buildings, in the same order. `within` does the same for the totals of the key figures.
+    area = st.session_state.get("l_area", WHOLE)
+
+    def within(frame: pd.DataFrame) -> pd.DataFrame:
+        return frame if area == WHOLE else frame[frame["area"] == area]
+    cand = within(cand)
+    where = "" if area == WHOLE else f" in {area}"
     if len(cand) == 0:
         st.warning("No building matches these filters.")
         return
     # Key figures of the matches. For buildings with PV: room on the roof and installed capacity.
     if with_pv:
-        kpis([("Buildings", fmt_int(len(cand)), f"of {fmt_int(len(room_pool()))} with ≥ {ROOM_MIN} kWp unused roof"),
+        kpis([("Buildings", fmt_int(len(cand)), f"of {fmt_int(len(within(room_pool())))} with ≥ {ROOM_MIN} kWp unused roof{where}"),
               ("Unused roof capacity", fmt_mwp(cand['expansion_kwp'].sum()), "upper limit", "", "Roof potential minus installed capacity."),
               ("Installed today", fmt_mwp(cand['pv_kwp'].sum()), f"median {cand['pv_kwp'].median():.1f} kWp per building"), ("Median room", f"{cand['expansion_kwp'].median():.0f} kWp", "")])
     else:
@@ -3255,7 +3269,7 @@ def page_leads() -> None:
         # Only buildings with an adoption rate count (all ranked leads have one; buildings with PV from a stage filter do not).
         ranked = cand[cand["rate"].notna()]
         e, low, high = expected(ranked)
-        kpis([("Matching buildings", fmt_int(len(cand)), f"of {fmt_int(len(c.pool))} without PV"),
+        kpis([("Matching buildings", fmt_int(len(cand)), f"of {fmt_int(len(within(c.pool)))} without PV{where}"),
               ("Expected first installations", fmt_count(e), f"12 months · {fmt_count(low, e)}–{fmt_count(high, e)}", "model", about_expected()),
               kpi_random(e, len(ranked)), ("Roof potential", fmt_mwp(cand['roof_potential_kwp'].sum()), "upper limit", "", about_roof())])
     # Paging: `pages` of `per_page` rows each, at least one; `top` is the slice of the current page.
@@ -3312,26 +3326,82 @@ def page_leads() -> None:
             b4.download_button("Export", pd.DataFrame({"egid": sel["egid"], "building": sel["label"], "municipality": sel["municipality"], "class": sel["cls"], "lat": sel["lat"], "lon": sel["lon"]}).pipe(csv_bytes),
                                file_name="solarfinder_selection.csv", mime="text/csv", width="stretch", icon=":material/download:")
 
-    def the_map(height: int) -> None:
-        """The map: this page's buildings in their class colour, further matches as small grey dots, and the building in the quick view marked."""
-        # Further matches beyond this page, at most MAX_DOTS. A click on any dot puts that building into the quick view.
+    def the_map(height: int) -> int | None:
+        """The map, as dots or as hotspots (decision E-058, D-6). Dots: this page's buildings in their class colour, further matches as
+        small grey dots. Hotspots: 100 m squares with at least "Per square, at least" matching buildings, darker the more; a click on a
+        square chooses it. The building in the quick view is marked. Returns the chosen square in hotspot mode, else None."""
+        m1, m2 = st.columns([1.3, 1], vertical_alignment="bottom")
+        style = m1.segmented_control("Map", ["Dots", "Hotspots"], key=sticky("l_dots", "Dots"), required=True,
+                                     help="**Dots:** the buildings of this page in colour, further matches in grey.\n\n**Hotspots:** 100 m squares with many matching buildings. A click on a square lists its buildings.")
+        mark = selected_layer(current())
+        if style == "Hotspots":
+            # The minimum per square appears only here.
+            minimum = m2.number_input("Per square, at least", min_value=2, max_value=10, key=sticky("l_min", 3), help="Hotspots: 100 m squares with at least this many matching buildings.")
+            # Per 100 m square (ha_id): the number of matches, its centre (ha_lon, ha_lat) and its area. `full` counts every square that
+            # meets the minimum, so that the legend can say when only the fullest 600 are drawn.
+            g = cand.groupby("ha_id").agg(n=("egid", "size"), lon=("ha_lon", "first"), lat=("ha_lat", "first"), area=("area", "first"))
+            full = g[g["n"] >= minimum]
+            hot = full.sort_values("n", ascending=False).head(600)
+            if len(hot) == 0:
+                st.info("No 100 m square has that many matching buildings.")
+                return None
+            # Colour steps start at minimum + 1, + 2, + 4 and + 7; e.g. with minimum 3: 3, 4, 5–6, 7–9, 10 and more. Each square is a
+            # polygon of 100 m by 100 m around its centre: 50 m are 50 / 111'195 degrees of latitude and 1 / cos(latitude) times as many
+            # degrees of longitude. A dot at the centre keeps small squares visible when the map is zoomed out.
+            ramp, cuts, dlat = RAMP[c.theme], [minimum + d for d in (1, 2, 4, 7)], 50 / 111_195
+            # One dict per square: id, tooltip, fill colour by step (alpha 225), centre and four corners; `for dl in [...]` computes the half
+            # width in degrees of longitude once per square.
+            squares = [{"ha": int(i), "name": f"{r.area}: {fmt_n(int(r.n), 'matching building')} in this square", "fill": rgb(ramp[int(np.searchsorted(cuts, r.n, side='right'))]) + [225], "centre": [r.lon, r.lat],
+                        "polygon": [[r.lon - dl, r.lat - dlat], [r.lon + dl, r.lat - dlat], [r.lon + dl, r.lat + dlat], [r.lon - dl, r.lat + dlat]]}
+                       for i, r in zip(hot.index, hot.itertuples()) for dl in [50 / (111_195 * math.cos(math.radians(r.lat)))]]
+            # The chosen square: the one clicked last if it is still drawn, else the fullest; it gets a yellow outline.
+            square = st.session_state.get("l_hot") if st.session_state.get("l_hot") in set(hot.index) else int(hot.index[0])
+            # Layers: outlines, dots at the centres, the squares, the outline of the chosen square, the marked building. A click on a square
+            # chooses it (l_hot), on the marked building keeps it in the quick view.
+            deck([borders(), pdk.Layer("ScatterplotLayer", squares, id="dots", get_position="centre", get_fill_color="fill", get_radius=50, radius_min_pixels=4, radius_max_pixels=7, pickable=True),
+                  pdk.Layer("PolygonLayer", squares, id="squares", get_polygon="polygon", get_fill_color="fill", get_line_color=rgb(TOKENS[c.theme]["surface"]), line_width_min_pixels=1, stroked=True, filled=True, pickable=True),
+                  pdk.Layer("PolygonLayer", [q for q in squares if q["ha"] == square], id="chosen", get_polygon="polygon", stroked=True, filled=False, get_line_color=rgb(SUN), line_width_min_pixels=3, pickable=False)] + mark,
+                 hot, "{name}", "map_leads", height, {"egid": partial(remember, "peek"), "ha": partial(remember, "l_hot")})
+            # The legend says when only the fullest squares are drawn ("1 square" for a single one).
+            count = f"the fullest {fmt_int(len(hot))} of {fmt_int(len(full))} squares" if len(full) > len(hot) else fmt_n(len(full), "square")
+            steps_legend(c.theme, f"{minimum}", f"{cuts[-1]}+ per square · {count} · yellow: chosen")
+            return square
+        # Dots: further matches beyond this page, at most MAX_DOTS. A click on any dot puts that building into the quick view.
         rest = cand.drop(index=top.index).head(MAX_DOTS)
         # Colours: the class colours (or yellow for "Has PV", as its badge in the list), grey for further matches.
         colours = {"Has PV": SUN, "Other match": CONTEXT_DOT[c.theme]} if with_pv else {**CLASS_COLOURS[c.theme], "Other match": CONTEXT_DOT[c.theme]}
         group = "Has PV" if with_pv else top["cls"].fillna("Other")
         # Layers: outlines, grey further matches, this page's buildings, the marked building on top; a click puts a building into the
         # quick view (peek).
-        deck([borders(), dot_layer(rest.assign(group="Other match"), colours, "context", small=True), dot_layer(top.assign(group=group), colours)] + selected_layer(current()), top, "{label}\n{group}", "map_leads", height,
+        deck([borders(), dot_layer(rest.assign(group="Other match"), colours, "context", small=True), dot_layer(top.assign(group=group), colours)] + mark, top, "{label}\n{group}", "map_leads", height,
              {"egid": partial(remember, "peek")})
         legend(colours, set(top.assign(group=group)["group"]) | {"Other match"}, "grey: further matches", selected="Selected building")
+        return None
+
+    def the_square(square: int) -> None:
+        """The matching buildings of the chosen hotspot square, the first ten as rows; a click on a row puts that building into the quick
+        view. Without the list on the page (layout "Map") they are the worklist for Previous and Next on the building page."""
+        inside = cand[cand["ha_id"] == square]
+        with st.container(border=True):
+            section(f"{inside['area'].iloc[0]}: this square", fmt_n(len(inside), "matching building"))
+            r = rows("l_square", lead_rows(inside.head(10), cols=("Type and year", "Status")), selected=current(), dense=True)
+            if mode == "Map":
+                st.session_state["worklist"] = [int(x) for x in inside["egid"]]
+            if r.pick is not None and int(r.pick) != st.session_state.get("peek"):
+                st.session_state["peek"] = int(r.pick)
+                st.rerun()   # the map is already drawn: draw it again with the mark on this building
 
     # Layout: "Split" shows list and map side by side with the quick view under the map; "List" or "Map" shows one of them next to it.
+    # In hotspot mode the buildings of the chosen square stand above the quick view.
+    square = None
     if mode == "Split":
         left, right = st.columns([1.25, 1], gap="medium")
         with left:
             the_list()
         with right:
-            the_map(360)
+            square = the_map(360)
+            if square is not None:
+                the_square(square)
             with st.container(border=True):
                 preview(current(), "pv")   # any dot of the map, in colour or grey
     else:
@@ -3340,9 +3410,12 @@ def page_leads() -> None:
             if mode == "List":
                 the_list()
             else:
-                the_map(560)
-        with right, st.container(border=True):
-            preview(current(), "pv")
+                square = the_map(560)
+        with right:
+            if square is not None:
+                the_square(square)
+            with st.container(border=True):
+                preview(current(), "pv")
     # Under the list: page numbers and the export of the matches, capped at the first 5'000. What kWp means is in the (i) box of
     # "Roof potential" above (about_roof).
     p1, p2 = st.columns([3, 1], vertical_alignment="center")
@@ -3354,149 +3427,6 @@ def page_leads() -> None:
     p2.download_button("Export matches (CSV)", pd.DataFrame({"egid": export["egid"], "building": export["label"], "municipality": export["municipality"], "type": export["building_type"], "class": export["cls"], "roof_kwp": export["roof_potential_kwp"],
                                                              "stage": [stage_of(e) or "" for e in export["egid"]], "lat": export["lat"], "lon": export["lon"]}).pipe(csv_bytes),
                        file_name="solarfinder_leads.csv", mime="text/csv", width="stretch", icon=":material/download:", help="The first 5'000 matching buildings.")
-
-
-# ----------------------------------------------------------------------------------------------------- Sales · Map
-# The map page: leads, hotspots (100 m squares with many leads), the user's pipeline or buildings with PV and room to expand, for the
-# whole territory or one area, with a quick view on the right.
-def page_map() -> None:
-    """Page "Map". A click on an area zooms into it, on a square lists its buildings, on a dot shows the building in the quick view."""
-    c = CTX
-    # How to use the map stands once, in the (i) box of the title, not in every legend.
-    head("Map", about="<p>Click an area to zoom in, a square to list its buildings, a dot to see the building.</p><p>A click on empty ground inside an area zooms into that area.</p>")
-    # The areas of the territory's buildings without PV.
-    areas = sorted(c.pool["area"].unique())
-    # An area chosen earlier that is not in this territory falls back to the whole territory.
-    if st.session_state.get("m_focus") not in [None, "Whole territory"] + areas:
-        preset(m_focus="Whole territory")
-    # Controls: layer, area, lead strength (leads and hotspots) and the minimum number of leads per square (hotspots).
-    f1, f2, f3, f4 = st.columns([3, 1.8, 1.5, 1.5], vertical_alignment="bottom")
-    # The layer to show, the area, the lead strength and the minimum per square; each kept across page switches (sticky).
-    layer = f1.segmented_control("Show", ["Leads", "Hotspots", "My pipeline", "Existing PV"], key=sticky("m_layer", "Leads"), required=True)
-    focus = f2.selectbox("Area", ["Whole territory"] + areas, key=sticky("m_focus", "Whole territory"))
-    strength = f3.selectbox("Lead strength", list(STRENGTHS), key=sticky("m_strength", "Top 5%"), disabled=layer not in ("Leads", "Hotspots"),
-                         help=class_help("Leads: the dots in colour. Hotspots: the leads each square counts. “Strong leads” always counts the Top 5%.\n\n"))
-    minimum = f4.number_input("Per square, at least", min_value=2, max_value=10, key=sticky("m_min", 3), disabled=layer != "Hotspots", help="Hotspots: 100 m squares with at least this many leads of the chosen strength.")
-    # part: buildings without PV of the chosen area (the ranked pool); everything: all its residential buildings, those with PV included,
-    # for clicks on the map; shown: the ones the app counts (counted()), for the share with PV and the layer "Existing PV".
-    part = c.pool if focus == "Whole territory" else c.pool[c.pool["area"] == focus]
-    everything = c.territory if focus == "Whole territory" else c.territory[c.territory["area"] == focus]
-    shown_all = counted(everything)
-    # The class adoption rates, as in lists and campaigns, for the whole territory and for one area alike (decision E-058, D-2): the area
-    # forecast is shown only on the page Areas.
-    e, rng = exp_text(part)
-    # Key figures: buildings without PV, strong leads, expected first installations, share with PV.
-    kpis([("Buildings without PV", fmt_int(len(part)), focus if focus != "Whole territory" else c.territory_name), ("Strong leads", fmt_int(part["strong"].sum()), f"top 5 % of the {'territory' if c.scope == 'territory' else 'canton'}", "model"),
-          ("Expected first installations", e, rng, "model", about_expected()), ("Already with PV", f"{100 * (shown_all['stage'] == 'has_pv').mean():.1f} %", "of residential buildings")])
-    # Areas stay clickable underneath everything else: a click on empty ground zooms into that area.
-    # Areas are drawn only for the whole territory with more than one area; otherwise just the municipality outlines.
-    names = set(part["area"].unique()) if focus == "Whole territory" and len(areas) > 1 else set()
-    # Area outlines as one clickable GeoJSON layer with a light grey fill, or the municipality outlines if there is only one area.
-    under = [pdk.Layer("GeoJsonLayer", {"type": "FeatureCollection", "features": [x for x in c.meta["area_outlines"]["features"] if x["properties"]["name"] in names]}, id="areas", stroked=True, filled=True, get_fill_color=rgb(GREY) + [14],
-                       get_line_color=rgb(GREY) + [120], line_width_min_pixels=1, pickable=True)] if names else [borders()]
-    # What a click does: a dot goes into the quick view, an area becomes the focus, a square is listed on the right.
-    how = {"egid": partial(remember, "peek"), "area": partial(remember, "m_focus"), "ha": partial(remember, "m_hot")}
-    mark = selected_layer(st.session_state.get("peek") if st.session_state.get("peek") in everything.index else None)   # the building in the quick view on the right
-    marked = "Selected building" if mark else ""
-    left, right = st.columns([1.9, 1], gap="medium")
-    # square stays None unless the hotspot layer chooses one.
-    square = None
-    with left:
-        # Leads: buildings of at least the chosen strength, best first, at most MAX_DOTS; drawn smaller above 4'000 dots.
-        if layer == "Leads":
-            # Leads of at least the chosen strength (percentile at or below its share), best first.
-            pts = part[part["pct"] <= STRENGTHS[strength]]
-            shown = pts.head(MAX_DOTS)
-            if len(shown) == 0:
-                st.info("No lead of this strength here.")
-            else:
-                colours = {**CLASS_COLOURS[c.theme], "Other building": CONTEXT_DOT[c.theme]}
-                # Inside one area every building is on the map: the chosen strength in colour, the rest small and grey, all clickable.
-                # part.iloc[:0] is an empty frame with the same columns.
-                rest = part.drop(index=shown.index).head(MAX_DOTS - len(shown)) if focus != "Whole territory" else part.iloc[:0]
-                # Layers: areas or outlines, the grey rest, the leads in class colours, the marked building; framed around every drawn point.
-                deck(under + ([dot_layer(rest.assign(group="Other building"), colours, "context", small=True)] if len(rest) else []) + [dot_layer(shown.assign(group=shown["cls"]), colours, small=len(shown) > 4000)] + mark,
-                     pd.concat([shown[["lon", "lat"]], rest[["lon", "lat"]]]), "{label}\n{group}", "map_main", 600, how)
-                # Legend with the number of leads and, if capped, how many there are ("1 lead" for a single one).
-                legend(colours, set(shown["cls"]) | ({"Other building"} if len(rest) else set()), fmt_n(len(shown), "lead") + (f", the best of {fmt_int(len(pts))}; choose an area or a higher strength to see all" if len(pts) > len(shown) else ""), selected=marked)
-        # Hotspots: count the leads of the chosen strength per 100 m square (ha_id); keep squares with at least `minimum`, the fullest 600.
-        # `full` counts every square that meets the condition, so that the legend can say when the map shows only the fullest.
-        elif layer == "Hotspots":
-            # "All" counts every building of the area; otherwise only those of the chosen strength.
-            strong = part[part["pct"] <= STRENGTHS[strength]] if strength != "All" else part
-            # Per 100 m square (ha_id): the number of leads, its centre (ha_lon, ha_lat) and its area.
-            g = strong.groupby("ha_id").agg(leads=("egid", "size"), lon=("ha_lon", "first"), lat=("ha_lat", "first"), area=("area", "first"))
-            # Squares with at least `minimum` leads; at most the 600 fullest are drawn.
-            full = g[g["leads"] >= minimum]
-            hot = full.sort_values("leads", ascending=False).head(600)
-            if len(hot) == 0:
-                st.info("No square has that many leads of this strength.")
-            else:
-                # Colour steps start at minimum + 1, + 2, + 4 and + 7 leads; e.g. with minimum 3: 3, 4, 5–6, 7–9, 10 and more.
-                # Each square is a polygon of 100 m by 100 m around its centre: 50 m are 50 / 111'195 degrees of latitude and 1 / cos(latitude) times
-                # as many degrees of longitude. A dot at the centre keeps small squares visible when the map is zoomed out.
-                ramp, cuts, dlat = RAMP[c.theme], [minimum + d for d in (1, 2, 4, 7)], 50 / 111_195
-                # One dict per square: id, tooltip text, fill colour by step (alpha 225), centre and the four corners. `for dl in [...]` computes
-                # the half width in degrees of longitude once per square.
-                squares = [{"ha": int(i), "name": f"{r.area}: {int(r.leads)} leads in this square", "fill": rgb(ramp[int(np.searchsorted(cuts, r.leads, side='right'))]) + [225], "centre": [r.lon, r.lat],
-                            "polygon": [[r.lon - dl, r.lat - dlat], [r.lon + dl, r.lat - dlat], [r.lon + dl, r.lat + dlat], [r.lon - dl, r.lat + dlat]]}
-                           for i, r in zip(hot.index, hot.itertuples()) for dl in [50 / (111_195 * math.cos(math.radians(r.lat)))]]
-                # The chosen square: the one clicked last if it is still shown, else the fullest. It gets a yellow outline; its buildings are listed
-                # on the right.
-                square = st.session_state.get("m_hot") if st.session_state.get("m_hot") in set(hot.index) else int(hot.index[0])
-                # Layers: dots at the centres, the squares, the yellow outline of the chosen square, the marked building.
-                deck(under + [pdk.Layer("ScatterplotLayer", squares, id="dots", get_position="centre", get_fill_color="fill", get_radius=50, radius_min_pixels=4, radius_max_pixels=7, pickable=True),
-                              pdk.Layer("PolygonLayer", squares, id="squares", get_polygon="polygon", get_fill_color="fill", get_line_color=rgb(TOKENS[c.theme]["surface"]), line_width_min_pixels=1, stroked=True, filled=True, pickable=True),
-                              pdk.Layer("PolygonLayer", [s for s in squares if s["ha"] == square], id="chosen", get_polygon="polygon", stroked=True, filled=False, get_line_color=rgb(SUN), line_width_min_pixels=3, pickable=False)] + mark,
-                     hot, "{name}", "map_main", 600, how)
-                # The legend says when only the fullest squares are shown; a single square reads "1 square" (fmt_n).
-                count = f"the fullest {fmt_int(len(hot))} of {fmt_int(len(full))} squares" if len(full) > len(hot) else fmt_n(len(full), "square")
-                steps_legend(c.theme, f"{minimum}", f"{cuts[-1]}+ leads per square · {count} · yellow outline: chosen square")
-        # My pipeline: the user's deals in this area, coloured by stage.
-        elif layer == "My pipeline":
-            # Deals of the territory whose building lies in the chosen area.
-            deals = {e: d for e, d in my_deals().items() if e in everything.index}
-            if not deals:
-                st.info("No building of this area is in your pipeline yet.")
-            else:
-                # Their buildings, grouped by the stage of the deal.
-                pts = everything.loc[list(deals)].assign(group=[deals[e]["stage"] for e in deals])
-                deck(under + [dot_layer(pts, STAGE_COLOURS)] + mark, pts, "{label}\n{group}", "map_main", 600, how)
-                legend(STAGE_COLOURS, set(pts["group"]), fmt_n(len(pts), "deal"), selected=marked)   # "1 deal" for a single one
-        # Existing PV: buildings with PV and at least 10 kWp of unused roof (roof data not doubtful), the most room first.
-        else:
-            pts = shown_all[(shown_all["stage"] == "has_pv") & (shown_all["expansion_kwp"] >= 10) & ~shown_all["doubtful_roof"]].sort_values("expansion_kwp", ascending=False).head(MAX_DOTS)
-            if len(pts) == 0:
-                st.info("No building with PV and room to expand here.")
-            else:
-                deck(under + [dot_layer(pts.assign(group="Has PV, room to expand"), {"Has PV, room to expand": SUN}, small=len(pts) > 4000)] + mark, pts, "{label}\n{group}", "map_main", 600, how)
-                legend({"Has PV, room to expand": SUN}, {"Has PV, room to expand"}, f"{fmt_n(len(pts), 'building')}, ≥ 10 kWp unused roof", selected=marked)   # "1 building" for a single one
-    with right:
-        # The buildings of the chosen square (the first 15 shown); all of them become the worklist for Previous and Next on the building page.
-        if square is not None:
-            # The leads of the chosen square.
-            inside = part[part["ha_id"] == square]
-            with st.container(border=True):
-                section(f"{inside['area'].iloc[0]}: this square", f"{fmt_n(len(inside), 'building')} without PV")
-                r = rows("m_square", lead_rows(inside.head(15), cols=("Type and year", "Status")), selected=st.session_state.get("peek"), dense=True)
-                st.session_state["worklist"] = [int(x) for x in inside["egid"]]
-                # A click on a row puts that building into the quick view.
-                if r.pick is not None and int(r.pick) != st.session_state.get("peek"):
-                    st.session_state["peek"] = int(r.pick)
-                    st.rerun()   # the map on the left is already drawn: draw it again with the mark on this building
-        # Quick view of the building clicked last, if it is in the chosen area.
-        peek = st.session_state.get("peek")
-        with st.container(border=True):
-            if peek in everything.index:
-                preview(int(peek), "mp")
-            else:
-                st.html("<div class='sf-note'>Click a dot to see the building here.</div>")
-        # With one area chosen: back to the whole territory, or open its profile on the page Areas.
-        if focus != "Whole territory":
-            z1, z2 = st.columns(2)
-            z1.button("Whole territory", on_click=remember, args=("m_focus", "Whole territory"), width="stretch", icon=":material/zoom_out_map:")
-            if z2.button("Area profile", width="stretch", icon=":material/travel_explore:"):
-                go("areas", a_area=focus)
 
 
 # ----------------------------------------------------------------------------------------------------- Sales · Building
@@ -4035,7 +3965,7 @@ def page_pipeline() -> None:
           ("Won", str(len(by_stage["Won"])), f"{100 * len(by_stage['Won']) / closed:.0f} % of closed deals" if closed else "no closed deal yet", "good"), ("Without next step", str(sum(next_activity(e) is None for e in working)), "", "warn" if any(next_activity(e) is None for e in working) else "")])
     # No deal to show: only a hint where deals come from.
     if not deals:
-        st.info("No deal yet. Add a building to the pipeline from Leads, the map or a building page; the demo workspace (sidebar) fills an example.")
+        st.info("No deal yet. Add a building to the pipeline from Leads or a building page; the demo workspace (sidebar) fills an example.")
         return
 
     def card(e: int) -> dict:
@@ -4313,12 +4243,12 @@ def page_areas() -> None:
     t = pd.concat([t[~t["small"]].sort_values(column, ascending=False), t[t["small"]].sort_values("buildings", ascending=False)]) if forecast else t.sort_values(column, ascending=False)
     # Areas with a forecast.
     big = t[~t["small"]]
-    by_class = expected(c.pool[c.pool["area"].isin(t.index)])[0]   # the same buildings with the adoption rates of their classes, as in lists and on the map
+    by_class = expected(c.pool[c.pool["area"].isin(t.index)])[0]   # the same buildings with the adoption rates of their classes, as in the lead list
     # Expected number of the areas shown: none without a forecast; one area with its own range; several areas as a sum, with a range from
     # the level span and random scatter.
     if len(big) == 0:
         e, rng = "–", "under 300 buildings per area: no forecast"
-    elif len(t) == 1:   # one area: its own range, as on the map
+    elif len(t) == 1:   # one area: its own range, as in its profile
         x = t.iloc[0]
         e, rng = fmt_count(x["expected"]), f"12 months · {fmt_count(x['low'], x['expected'])}–{fmt_count(x['high'], x['expected'])}"
     else:
@@ -4366,7 +4296,7 @@ def page_areas() -> None:
         else:
             st.html("<div class='sf-note'>No area in this territory has 300 buildings or more, so none gets a forecast.</div>")
     # Right: the profile of the chosen area: key facts, composition, installations per year, electricity price and voting,
-    # audiences, comparison with other areas, and links to the map and to a new campaign.
+    # audiences, comparison with other areas, and links to its leads and to a new campaign.
     with right, st.container(border=True):
         # x: the chosen area's row of the table; part: its buildings without PV.
         x, part = t.loc[chosen], c.pool[c.pool["area"] == chosen]
@@ -4450,11 +4380,11 @@ def page_areas() -> None:
                      ("Strong leads", lambda r: fmt_int(r["strong"])), ("Heat pump added recently", lambda r: fmt_int(r["recent"]))]
             # A table with one column per area.
             st.html("<table class='sf-table'><tr><th></th>" + "".join(f"<th>{esc(a_)}</th>" for a_ in cols_) + "</tr>" + "".join("<tr><td>" + name_ + "</td>" + "".join(f"<td>{f_(t.loc[a_])}</td>" for a_ in cols_) + "</tr>" for name_, f_ in lines) + "</table>")
-        # Open the area on the map page, or start a new campaign aimed at it.
+        # Open the lead list on this area (filter "Area" under More), or start a new campaign aimed at it.
         b1, b2 = st.columns(2)
-        if b1.button("Open on the map", width="stretch", icon=":material/map:"):
-            preset(m_focus=str(chosen), m_layer="Leads")
-            go("map")
+        if b1.button("Leads in this area", width="stretch", icon=":material/format_list_bulleted:"):
+            preset(l_area=str(chosen), l_page=1)
+            go("leads")
         if b2.button("Plan a campaign here", width="stretch", icon=":material/campaign:"):
             go("campaigns", k_new={"target": "Areas", "areas": [str(chosen)], "name": f"Campaign {chosen}"})
     # The ranked list of areas, 12 per page; bars relative to the highest value; areas without a forecast show "no forecast".
@@ -4970,7 +4900,6 @@ STAGE_COLOURS, SIG = STAGE_PALETTE[theme], SIGNAL_PALETTE[theme]   # one colour 
 PAGES = {"home": st.Page(page_home, title="Home", icon=":material/dashboard:", url_path="home", default=True),
          "mhome": st.Page(page_mhome, title="Home", icon=":material/space_dashboard:", url_path="marketing-home"),
          "leads": st.Page(page_leads, title="Leads", icon=":material/format_list_bulleted:", url_path="leads"),
-         "map": st.Page(page_map, title="Map", icon=":material/map:", url_path="map"),
          "customers": st.Page(page_customers, title="Customers", icon=":material/group:", url_path="customers"),
          "pipeline": st.Page(page_pipeline, title="Pipeline", icon=":material/view_kanban:", url_path="pipeline"),
          "calendar": st.Page(page_calendar, title="Calendar", icon=":material/calendar_month:", url_path="calendar"),
@@ -4980,7 +4909,7 @@ PAGES = {"home": st.Page(page_home, title="Home", icon=":material/dashboard:", u
          "building": st.Page(page_building, title="Building", icon=":material/home_work:", url_path="building"),
          "customer": st.Page(page_customer, title="Customer", icon=":material/person:", url_path="customer")}
 # The menu in the sidebar: page keys under their headings.
-NAV = [("Sales", ["home", "leads", "map", "customers", "pipeline", "calendar"]), ("Marketing", ["mhome", "areas", "audiences", "campaigns"])]
+NAV = [("Sales", ["home", "leads", "customers", "pipeline", "calendar"]), ("Marketing", ["mhome", "areas", "audiences", "campaigns"])]
 # Streamlit's own menu is hidden; the sidebar draws the menu of NAV instead.
 current = st.navigation(list(PAGES.values()), position="hidden")
 # A page asked to switch (go, open_building, open_customer): switch before anything is drawn.
