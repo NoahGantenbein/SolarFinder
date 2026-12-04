@@ -234,5 +234,55 @@ else:
     elif int(reach[0].replace("'", "")) >= int(territory[0].replace("'", "")):
         fail("canton campaigns/new", f"the campaign can address {reach[0]} of {territory[0]} buildings without PV: listed buildings are counted")
 
+# Version 5, step 1 (decision E-058).
+def note_of(at: AppTest, label: str) -> list[str]:
+    """The note under the key figure `label` ("" if the tile has none)."""
+    out = []
+    for h in at.get("html"):
+        for chunk in str(h.value).split("<div class='sf-kpi")[1:]:
+            if re.search(rf"<div class='l'>{re.escape(label)}</div>", chunk):
+                m = re.search(r"<div class='s'[^>]*>(.*?)</div>", chunk)
+                out.append(m.group(1) if m else "")
+    return out
+
+
+def page_text(at: AppTest) -> str:
+    """All HTML and Markdown of the page as one string."""
+    return " ".join(str(h.value) for h in at.get("html")) + " ".join(str(m.value) for m in at.markdown)
+
+
+at = fresh()   # with the demo workspace: alerts, deals and launched campaigns
+at.session_state["goto"] = "home"
+run(at, "v5 sales home")
+alert_notes = note_of(at, "Alerts")
+if alert_notes != [] and not all(alert_notes):
+    fail("v5 sales home", "the key figure Alerts has no note")
+if "next 7 days" in page_text(at):
+    fail("v5 sales home", "the Agenda still says next 7 days")
+at.session_state["goto"] = "mhome"
+run(at, "v5 marketing home")
+if not note_of(at, "Reached by campaigns"):
+    fail("v5 marketing home", "the key figure Reached by campaigns was not found")
+at.session_state["goto"] = "leads"
+run(at, "v5 leads with quick view")
+if "Model: " in page_text(at):
+    fail("v5 leads", "the quick view still shows the line Model: ▲ …")
+# A building opened with Next starts on Overview, though the section Calculator was open for the building before.
+two = [int(e) for e in rows.loc[rows["stage"] == "no_pv", "egid"].head(2)]
+at.session_state["worklist"] = two
+at.session_state["egid"] = two[0]
+at.session_state["goto"] = "building"
+run(at, "v5 building/first of two")
+at.session_state["b_tab"] = "Calculator"
+run(at, "v5 building/Calculator")
+nxt = [b for b in at.button if b.label == "Next"]
+if not nxt:
+    fail("v5 building", "the button Next was not found")
+else:
+    nxt[0].click()
+    run(at, "v5 building/Next")
+    if at.session_state["egid"] != two[1] or at.session_state["b_tab"] != "Overview":
+        fail("v5 building", f"Next opened section {at.session_state['b_tab']} instead of Overview")
+
 print(f"\nDONE: {runs} runs, {len(failures)} failures")
 sys.exit(1 if failures else 0)

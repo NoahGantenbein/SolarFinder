@@ -264,7 +264,7 @@ def about_stages() -> str:
 # (i) boxes that recur word for word: open deals (pipeline, customers), reached recipients (marketing home, campaign), and the rule of
 # the signal "Heating replaced recently" (tiles and area profile; the filters say the same in their help).
 ABOUT_OPEN = "Deals in the stages New to Negotiation: not yet won or lost."
-ABOUT_REACHED = "A recipient counts as reached once its deal has moved beyond New: to any later stage, Won and Lost included."
+ABOUT_REACHED = "A recipient counts as reached once its deal has moved beyond New in the pipeline."
 ABOUT_RECENT = "Heat pump entered in the register in the last two years on a building older than 25 years."
 
 # ---- constants: choices, defaults and assumptions
@@ -377,7 +377,7 @@ def style(theme: str) -> None:
     st.html(f"""<style>
     :root {{ --sf-card:color-mix(in srgb, currentColor 2.5%, transparent); --sf-line:color-mix(in srgb, currentColor 15%, transparent); --sf-muted:color-mix(in srgb, currentColor 62%, transparent);
              --sf-soft:color-mix(in srgb, currentColor 6%, transparent); --sf-accent:{ACCENT[theme]}; --sf-bad:{SIGNAL_PALETTE[theme]['bad']}; --sf-warn:{SIGNAL_PALETTE[theme]['warn']}; --sf-good:{SIGNAL_PALETTE[theme]['good']}; }}
-    .block-container {{ padding-top: 2.2rem; padding-bottom: 3rem; max-width: 1500px; }}
+    .block-container {{ padding-top: 4rem; padding-bottom: 3rem; max-width: 1500px; }}
     [data-testid="stSidebar"] .block-container {{ padding-top: 1.2rem; }}
     .sf-brand {{ display:flex; align-items:center; gap:10px; font-size:1.25rem; font-weight:700; letter-spacing:-.01em; margin-bottom:2px; }}
     .sf-logo {{ width:22px; height:22px; border-radius:6px; background:linear-gradient(135deg,var(--sf-accent) 0 50%,{SUN} 50% 100%); display:inline-block; }}
@@ -1791,9 +1791,10 @@ def activity_row(a: dict, show_day: bool = True) -> dict:
 def open_building(egid: int) -> None:
     """Opens the building page on the next run: remembers the building, the page the user came from (for "Back to …") and asks the page to
     scroll to the top. The shell does the switch (goto)."""
-    # goto makes the shell switch pages before anything is drawn; scroll_top asks the building page to scroll up; came_from is the
-    # page the user is on ("here", set by the shell), for "Back to …".
-    st.session_state.update(egid=int(egid), goto="building", scroll_top=True, came_from=st.session_state.get("here", "leads"))
+    # goto makes the shell switch pages before anything is drawn; scroll_top asks the building page to scroll up; b_overview asks it to
+    # start on the section Overview (also with Previous and Next), not on the section chosen for the last building (decision E-058);
+    # came_from is the page the user is on ("here", set by the shell), for "Back to …".
+    st.session_state.update(egid=int(egid), goto="building", scroll_top=True, b_overview=True, came_from=st.session_state.get("here", "leads"))
 
 
 def open_customer(cid: str) -> None:
@@ -2334,18 +2335,9 @@ def preview(egid: int, key: str) -> None:
     else:
         second = ("Installed", f"{row['pv_kwp']:.1f} kWp", f"since {int(row['pv_first_year'])}")
     facts([("Roof potential", fmt_roof_kwp(row["roof_potential_kwp"]), "", about_roof()), second])
-    # The first three talking points, and the themes that lift the model's likelihood.
+    # The first three talking points. The model's themes are not repeated here: the talking points cover them, and the building page
+    # shows them with facts and strength (decision E-058).
     st.html("".join(f"<div class='sf-point'><b>›</b><div>{p}</div></div>" for p in talking_points(row)[:3]))
-    lifts = reasons(row)[0]
-    if lifts:
-        # Names only, to stay short; but a roof reason without roof data or with a very small roof is no good roof, so it carries its fact.
-        good_roof = known(row["roof_potential_kwp"]) and row["roof_potential_kwp"] >= 1
-
-        def name(n: str) -> str:
-            """The theme's name; a roof reason without a good roof carries its fact, e.g. "Roof (no roof data for this building yet)"."""
-            return f"{n} ({reason_fact(n, row)})" if n == "Roof" and not good_roof else n
-
-        st.html("<div class='sf-note' style='margin:2px 0 8px'>Model: " + " · ".join(f"▲ {esc(name(n))}" for n, _, _ in lifts) + "</div>")
     # Actions without leaving the page: open the building page, add it to the pipeline or change its stage, log a call, schedule a meeting.
     b1, b2 = st.columns(2)
     # "Open" goes to the building page; keys carry the page prefix and the building, so that buttons of two views never clash.
@@ -2438,9 +2430,8 @@ def tile_agenda() -> None:
     # Heading on the left, the switch List / Calendar on the right.
     left, right = st.columns([3, 2], vertical_alignment="center")
     with left:
-        # How to use the calendar strip, in the (i) box; the heading is drawn before the control, so the view is read from its key.
-        strip = st.session_state["h_agenda_view"] == "Calendar"
-        section("Agenda", "next 7 days", about="Click an entry to open it, a free spot in a day to add an appointment." if strip else "")
+        # Title only: the seven days show in the list and the strip themselves (decision E-058).
+        section("Agenda")
     with right:
         # on_change=keep stores the choice in the workspace setting "agenda_view".
         view = st.segmented_control("Agenda as", ["List", "Calendar"], key="h_agenda_view", required=True, label_visibility="collapsed", on_change=keep, args=("agenda_view", "h_agenda_view"))
@@ -2830,12 +2821,16 @@ def home(sales: bool) -> None:
         deals, t_ = my_deals(), today()
         now = [a for a in activities() if a["date"] == t_ and not a["done"] and a["kind"] != "Note"]
         open_alerts = [x for x in alerts() if x["egid"] is None or x["egid"] in c.territory.index]
+        # The note under "Alerts" splits them: overdue activities, and alerts on open deals (no next step, first contact not planned,
+        # stalled); e.g. "2 overdue · 2 on open deals", "nothing open" if there is none (decision E-058). The two parts add up to the figure.
+        late = sum(x["type"] == "overdue" for x in open_alerts)
+        alert_note = " · ".join(t_ for t_ in ((f"{late} overdue" if late else ""), (f"{len(open_alerts) - late} on open deals" if len(open_alerts) > late else "")) if t_) or "nothing open"
         working = [e for e, d in deals.items() if d["stage"] in OPEN_STAGES[1:]]
         won = [e for e, d in deals.items() if d["stage"] == "Won" and str(d.get("stage_since", ""))[:4] == t_[:4]]
         # "Deals in progress" leaves out New, while Pipeline counts New as open (ABOUT_OPEN); its (i) box keeps that difference visible.
         stall = int(setting("stall_days", 14))
         kpis([("Appointments today", str(len(now)), f"next: {now[0]['time'] or 'all day'} · {esc(now[0]['title'] or now[0]['kind'])}" if now else "nothing planned"),
-              ("Alerts", str(len(open_alerts)), "", "alert" if open_alerts else "",
+              ("Alerts", str(len(open_alerts)), alert_note, "alert" if open_alerts else "",
                f"Overdue activities, open deals without a next step (a new deal: no first contact planned), and open deals more than {stall} days in one stage (change the days under Customise)."),
               ("Deals in progress", str(len(working)), f"{sum(deal_kwp(e) for e in working):.0f} kWp", "",
                "Deals from Contacted to Negotiation. New deals are not counted here; Pipeline counts them as open."),
@@ -2850,7 +2845,7 @@ def home(sales: bool) -> None:
         running = [k for k in ks if k["status"] == "Running"]
         kpis([("Buildings without PV", fmt_int(len(c.pool)), c.territory_name), ("Expected first installations", e, rng, "model", about_expected()),
               ("Campaigns running", str(len(running)), fmt_n(sum(len(k.get('recipients', [])) for k in running), "recipient")),
-              ("Reached", f"{100 * reached / sent:.0f} %" if sent else "–", f"{fmt_int(reached)} of {fmt_n(sent, 'recipient')}" if sent else "no campaign launched yet", "", ABOUT_REACHED)])
+              ("Reached by campaigns", f"{100 * reached / sent:.0f} %" if sent else "–", f"{fmt_int(reached)} of {fmt_n(sent, 'recipient')}" if sent else "no campaign launched yet", "", ABOUT_REACHED)])
     for i in range(0, len(tiles), 2):   # two tiles per row, so that the rows line up
         # Each tile in a bordered card of the row's height; drawn[tile]() calls the tile function.
         for column, tile in zip(st.columns(2, gap="medium"), tiles[i:i + 2]):
@@ -3528,8 +3523,11 @@ def page_building() -> None:
     # Title: the label; subtitle: place, grid operator and building number; the pills on the right.
     head(esc(row["label"]), f"{esc(row['municipality'])}{' · ' + esc(row['district']) if row['district'] else ''} · grid operator {esc(row['grid_area'])} · building no. {row['egid']}", [lead_pills(row)])
     # Five sections. "Make the trip worth it" uses the full width; the others leave a column on the right for deal and customer.
-    # The section switch, kept for the session (sticky).
-    tab = st.segmented_control("Section", ["Overview", "Activity", "Make the trip worth it", "Calculator", "Facts"], key=sticky("b_tab", "Overview"), required=True, label_visibility="collapsed")
+    # A building opened from anywhere starts on Overview (open_building sets b_overview); preset() runs before the switch is drawn.
+    if st.session_state.pop("b_overview", False):
+        preset(b_tab="Overview")
+    # The section switch, kept while the user stays on this building (sticky).
+    tab = st.segmented_control("Section", ["Overview", "Activity", "Calculator", "Facts", "Make the trip worth it"], key=sticky("b_tab", "Overview"), required=True, label_visibility="collapsed")
     # The trip section takes the whole width; the other sections share the page with the deal column on the right.
     if tab == "Make the trip worth it":
         with st.container(border=True):
@@ -3810,7 +3808,7 @@ def page_customer() -> None:
                 # Plain text, not Markdown: as Markdown, a note could load an image from another server.
                 st.html(f"<div style='white-space:pre-wrap'>{esc(cu['note'])}</div>")
     with right, st.container(border=True):
-        section("Timeline", "incl. its buildings")
+        section("Timeline")
         timeline([a for a in activities(customer=cid) if not a["auto"]], limit=20)
 
 
