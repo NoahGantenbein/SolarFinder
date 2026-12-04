@@ -183,8 +183,8 @@ Campaigns.
 
 The app and its data file are public, without address text. The file holds each building's official number and, for buildings
 without PV, the estimated probability, rank and reasons. Since the number can be looked up in the public register, the app is
-in effect a public map of estimates per building. We chose this openness for the course and say on every page that the app
-knows buildings, not owners.
+in effect a public map of estimates per building. We chose this openness for the course. On every page, the box "About the
+data" under the menu says that the app knows buildings, not owners, and names the sources of the data.
 
 ## Limits, improvement potential and why the model performs as it does
 

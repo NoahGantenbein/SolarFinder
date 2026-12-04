@@ -220,6 +220,9 @@ Version
                        and campaigns name what their buildings are likely to bring, and the sum for an area comes within a few
                        percent of its area forecast. The building page names its own rate next to its class rate. A campaign
                        says how many of the buildings added by hand already have solar panels.
+    5.1.1  2026-12-04  The footer of the sidebar is one (i) "About the data" (decision E-061): the note that the app shows
+                       estimates and knows nothing about owners, the date of the data, the version and the sources with their
+                       licences, one click away instead of four lines of small print.
 """
 # Type hints such as `str | None` stay text and are not evaluated when the file runs.
 from __future__ import annotations
@@ -252,7 +255,7 @@ import streamlit as st
 # choices, defaults and assumptions that pages and the workspace checks use. Nothing here depends on the user.
 #
 # Version shown in the sidebar footer; the version history is in the docstring above.
-APP_VERSION = "5.1.0"
+APP_VERSION = "5.1.1"
 # The folder of this file; paths to the data file and the workspace file are built from it.
 HERE = Path(__file__).resolve().parent
 # The data file the app reads unless `--data` names another one. Streamlit Community Cloud always starts the app from the root
@@ -5635,13 +5638,17 @@ with st.sidebar:
                 # Errors of JSON or text encoding (both are ValueErrors) say little to a user; a problem found by clean_workspace() names what is wrong.
                 readable = isinstance(problem, ValueError) and not isinstance(problem, (UnicodeDecodeError, json.JSONDecodeError))
                 st.error(f"This file cannot be imported: {problem if readable else 'it is not a readable JSON file'}.")
-    # Footer: the stock that was ranked (date of the building register), date of the PV register, version, and the publishers of
-    # the data. The open licences ask for attribution (Energie Reporter: CC BY 4.0, which names its authors, geoimpact AG and
-    # EnergieSchweiz; swisstopo: "© swisstopo"). The line names the publishers; its (i) box carries the full attribution of the README
-    # (section "Data sources", paragraph "Attribution"), so that the app itself carries it: visitors of the public app may never see the
-    # README (eighth app test). The addresses stand as text, not as links.
-    mode_note = f"Buildings as of {fmt_date(meta['reference_date'])}" + (f" · PV register {fmt_date(meta['pv_register_as_of'])}" if meta.get("pv_register_as_of") else "")
-    sources = "Data: FSO, SFOE, Canton of Zurich, ElCom, © swisstopo, Energie Reporter (geoimpact AG, EnergieSchweiz), CC BY 4.0 · sources and terms in the README"
+    # Footer: one (i) "About the data" (decision E-061, owner's wish of 4.12.2026: no small print under the menu). Its box holds, in
+    # this order, the note that decision E-048 asks of the public app (estimates, nothing about owners), the stock that was ranked
+    # (date of the building register), the date of the PV register and the version, and the full attribution of the README (section
+    # "Data sources", paragraph "Attribution"). The open licences ask for attribution where the data are published (Energie Reporter:
+    # CC BY 4.0, which names its authors, geoimpact AG and EnergieSchweiz; swisstopo: "© swisstopo"; opendata.swiss "terms_by"), so the
+    # app itself carries it: visitors of the public app may never see the README (eighth app test). The addresses stand as text, not as
+    # links. Four paragraphs and the one list a box may hold (tooltip rule of the smoke test).
+    stock = f"Buildings as of {fmt_date(meta['reference_date'])}" + (f", PV register of {fmt_date(meta['pv_register_as_of'])}" if meta.get("pv_register_as_of") else "")
+    about_data = ("<p><b>Estimates.</b> The app shows estimates from open data on buildings. It knows nothing about the plans or wishes of "
+                  "individual owners.</p>"
+                  f"<p><b>Data.</b> {stock}. App v{APP_VERSION}, open data" + ("" if "address" in df.columns else ", no addresses") + ".</p>")
     attribution = ("<p><b>Sources.</b> The app uses open data of these publishers.</p><ul style='margin:0 0 8px;padding-left:1.1em'>"
                    "<li>Federal Statistical Office (FSO): Federal Register of Buildings and Dwellings, STATPOP and GWS from GEOSTAT, register of "
                    "municipalities, federal elections.</li><li>Swiss Federal Office of Energy (SFOE): electricity production plants, Sonnendach, "
@@ -5649,10 +5656,8 @@ with st.sidebar:
                    "geodienste.ch.</li><li>ElCom: electricity tariffs.</li><li>© swisstopo: swissBOUNDARIES3D.</li><li>Energie Reporter "
                    "(energiereporter.ch), with geoimpact AG and EnergieSchweiz, licensed under CC BY 4.0.</li></ul>"
                    "<p><b>Terms.</b> The terms of opendata.swiss apply: opendata.swiss/en/terms-of-use.</p>")
-    st.html(f"<div class='sf-note' style='margin-top:10px'>{mode_note}<br>v{APP_VERSION} · open data" + ("" if "address" in df.columns else ", no addresses")
-            + f"<br>{sources} {info('Data sources', attribution)}</div>")
-    # Shown on every page (decision E-048): the app is public, and it must not read as knowledge about a person.
-    st.html("<div class='sf-note' style='margin-top:6px'>Estimates from open data on buildings. The app knows nothing about the plans or wishes of individual owners.</div>")
+    # On every page, because the sidebar is (decision E-048: the app is public and must not read as knowledge about a person).
+    st.html(f"<div class='sf-note' style='margin-top:10px'>About the data {info('the data', about_data + attribution)}</div>")
 
 # ---- shell: ranks, pool, demo workspace and the chosen page
 # Scope of the ranks: the territory if one is chosen and the user compares with it (setting "scope"), else the canton.
