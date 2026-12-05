@@ -2,9 +2,10 @@
 
 Group 2, Business Analytics & Data Science Applications, University of St. Gallen, autumn 2026.
 
-This document explains what we built, how, what we found and where the limits are. The [README](../README.md) covers running
-and updating the app. Every number here comes from a file our code wrote: the notebook outputs, the tables in
-`notebooks/reference/` and `notebooks/results/`, and the chart data in `docs/figures/`.
+This document explains what we built, how, what we found and where the limits are. The [README](../README.md) covers running the
+app and the notebooks, updating them for a new year, the data sources and privacy. Every number here comes from a file our code
+wrote: the notebook outputs, the tables in `notebooks/reference/` and `notebooks/results/`, and the chart data in
+`docs/figures/`.
 
 ## What we built and for whom
 
@@ -12,8 +13,8 @@ Solarfinder is a Streamlit app for the sales and marketing teams of solar instal
 Zurich. It ranks every residential building without solar panels by how likely it is to get a first photovoltaic (PV) system in
 the next twelve months. Today these are 190'490 buildings. Sales gets lead lists with a map, a page per building with the
 reasons behind its rank and a first calculation for the owner, a customer list, a deal pipeline with the value of each deal, and a
-calendar. Marketing gets a table of areas with expected first installations, audiences, and campaigns on eight channels, their
-spend by month and their cost against the value of the deals they brought in.
+calendar. Marketing gets a table of areas with expected first installations, audiences, and campaigns on eight channels with
+the potential customers a budget reaches, their spend by month and their cost against the value of the deals they brought in.
 
 Practitioners we interviewed before our proposal screen buildings by hand, with rules of thumb such as "single-family houses
 first, then the largest footprint". Our professor asked us to design the interface for the most value and to show which model
@@ -110,9 +111,13 @@ only as a signal.
 ### How the app uses the results
 
 The app runs no model. It reads the data file once, keeps it in memory for all visitors and then only filters, sums and draws,
-which keeps it fast. Expected numbers add up each building's adoption rate: the rate of its class, weighted by the
-building's probability within the class, so that every class keeps its measured total. Only Areas uses the area forecast,
-and for one area of 300 buildings or more the two differ by less than 4%.
+which keeps it fast. Expected numbers add up each building's adoption rate: the rate of its class, weighted by the building's
+probability within the class, so that every class keeps its measured total. Whole areas use the area forecast instead, on Areas
+and in the area tiles of the marketing home, and for one area of 300 buildings or more the two differ by less than 4%. In the
+lists, lead strength ranks a building within its type in the territory the user chooses, or in the whole canton if none is
+chosen, because a team works in its territory and needs a top group there. The adoption rates stay those of the canton's
+classes. On a campaign plan the expected number is called potential customers reached: the likely buyers among the contacts,
+from any installer, not the ones the campaign wins over.
 
 The four charts for our slides are in `docs/figures/`, each PNG next to a CSV of its numbers, drawn by notebook 04.
 
@@ -179,17 +184,26 @@ Versions 0.1 to 3.8 were built in our project folder between 21 November and 3 D
 every function, version 3 added separate home pages for sales and marketing, and version 3.6 switched from the test year to
 today's stock. Version 4 moved into this repository, dropped the page about the model and starts with demo data. Version 5
 followed a full review: the same number reads the same on every page, the map moved into Leads, and Audiences works like
-Campaigns. Version 5.2 added money to the CRM: each deal is worth the system price at its size by the price study, without
-VAT, until the user enters a figure of their own. We chose what the installer takes in, not the owner's price: the VAT goes to
-the tax office, and the federal one-off payment and the tax saving go to the owner. The calculator keeps the owner's view. The sales home now shows revenue by month and the sales velocity
-(open deals × win rate × average won deal ÷ days to win), the marketing home the spend by month and each campaign's cost against
-the value of the deals its recipients opened. Version 5.3 made the campaign page simpler: it shows the potential contacts of
-the chosen target next to the contacts the budget buys, offers eight channels with a starting cost each (five of them from public prices, three our own assumptions),
-and drops the control group. Flyers, ads and bill inserts cannot be aimed at single buildings, so for them the plan marks its
-expected number as an upper limit. After launch the app still follows the planned recipients as if they were the buildings reached,
-which for these channels is a simplification. Every tooltip now says only what a figure means or where it comes from.
-Version 5.4 followed a further review by the project owner: no ranges around expected numbers, a calendar as the first view
-of the agenda, 25 leads per page, and three larger tiles in the campaign plan, among them the cost per potential customer.
+Campaigns. Version 5.2 added money to the CRM: each deal is worth the system price at its size by the price study, without VAT,
+until the user enters a figure of their own. We chose what the installer takes in, not the owner's price: the VAT goes to the
+tax office, and the federal one-off payment and the tax saving go to the owner. The calculator keeps the owner's view. The sales
+home now shows revenue by month and the sales velocity (open deals × win rate × average won deal ÷ days to win), the marketing
+home the spend by month and each campaign's cost against the value of the deals its recipients opened. Version 5.3 made the
+campaign page simpler: it shows the potential contacts of the chosen target next to the contacts the budget buys, offers eight
+channels with a starting cost each (five of them from public prices, three our own assumptions), and drops the control group.
+Flyers, ads and bill inserts cannot be aimed at single buildings, so for them the plan marks its expected number as an upper
+limit. After launch the app still follows the planned recipients as if they were the buildings reached, which for these channels
+is a simplification. Every tooltip now says only what a figure means or where it comes from. Version 5.4 followed a further
+review by the project owner: no ranges around expected numbers, a calendar as the first view of the agenda, 25 leads per page,
+and three larger tiles in the campaign plan, among them the cost per potential customer. Version 5.5 dropped the choice to
+compare a territory's leads with the whole canton and renamed the campaign plan's expected number to potential customers
+reached, with a tooltip that names the classes behind the adoption rates. It no longer computes the ranges it had stopped
+showing.
+
+Before each version we tested the app in two ways: an automated test that opens every page in about 200 situations with
+Streamlit's own test runner and checks, among other things, that the same figure reads the same on every page, and a separate
+AI agent without our session history that probed edge cases. These test scripts belong to our working files, not to the app,
+so this repository keeps only the check of the data file (`tests/check_data.py`), which notebook 03 runs.
 
 ### Publishing
 
@@ -243,4 +257,5 @@ must come from code run in the same session. Separate AI agents without our sess
 
 The decisions are ours. For every entry in the decision log, one of us chose between options the AI laid out with their pros
 and cons, and where we left the details to the AI, the log says so. We checked the results and tested the app ourselves. A log
-records the tool, what the AI produced and what we decided or checked for every working session. The mini proposal and the earlier prototype were also prepared with AI help.
+records the tool, what the AI produced and what we decided or checked for every working session. The mini proposal and the
+earlier prototype were also prepared with AI help.

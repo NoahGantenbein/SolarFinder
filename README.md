@@ -9,6 +9,7 @@ into lead lists, maps, a sales pipeline and campaign plans. It uses open governm
 
 Group project of group 2 in *Business Analytics & Data Science Applications* (University of St. Gallen, autumn 2026). How we
 built it, how good the model is and where its limits are: [docs/project_documentation.md](docs/project_documentation.md).
+This README covers running the app and the notebooks, updating them for a new year, the data sources and privacy.
 
 ## What the app does
 
@@ -17,7 +18,7 @@ built it, how good the model is and where its limits are: [docs/project_document
 | Sales | Home, Leads | which buildings to contact next, as a list or on a map, with the reasons behind each rank; pipeline value, revenue by month and sales velocity |
 | Sales | Building, Customers, Pipeline, Calendar | how to work a lead: owner, deal stage and value, activities, a first calculation for the owner |
 | Marketing | Home, Areas | which municipalities or city districts to target, with the expected first PV systems; spend by month and cost against deal value per campaign |
-| Marketing | Audiences, Campaigns | whom to address, what a campaign costs and whether it is likely to pay off |
+| Marketing | Audiences, Campaigns | whom to address, how many potential customers a budget reaches and whether it is likely to pay off |
 
 The app shows estimates from open data on buildings. It knows nothing about the plans of individual owners, and it measures
 who is likely to install, not whether contacting them changes anything.
@@ -27,29 +28,30 @@ who is likely to install, not whether contacting them changes anything.
 The notebooks retrieve the data (01), build the features (02), test the model and measure the adoption rate of each
 lead-strength class (04), then fit the final model, rank today's buildings and write `data/solarfinder.parquet` (03). The app
 runs no model: it reads that one file, checks it against the columns and metadata it needs (`REQUIRED_COLUMNS`,
-`REQUIRED_META` in `app.py`), and then only filters, sums and draws. What users enter (customers, deals, activities, audiences,
-campaigns) stays in the browser session. The sidebar menu *Workspace* exports and imports it as a JSON file and removes or
-loads the demo data a new session starts with.
+`REQUIRED_META` in `app.py`), and then only filters, sums and draws. Lead strength (Top 1% to Other) compares a building with
+the buildings of its type in the territory chosen in the sidebar, or in the whole canton if none is chosen. What users enter
+(customers, deals, activities, audiences, campaigns) stays in the browser session. The sidebar menu *Workspace* exports and
+imports it as a JSON file and removes or loads the demo data a new session starts with.
 
 ## Repository map
 
 ```
 ├── app.py                        the Streamlit app
 ├── requirements.txt              packages of the app (what Streamlit Community Cloud installs)
+├── .streamlit/config.toml        theme and settings for a public app
 ├── data/solarfinder.parquet      precomputed results the app reads, no address text
-├── notebooks/                    the pipeline, with its own README and requirements.txt
+├── notebooks/                    the pipeline: notebooks 01 to 04 and their own requirements.txt
 │   ├── reference/                fingerprints and frozen results the notebooks check against
 │   └── results/                  adoption rates per class, from notebook 04 for notebook 03
-├── docs/project_documentation.md what we built, how, what we learned, decisions, limits, use of AI
-├── docs/figures/                 the four charts for the slides, each PNG with a CSV of its numbers (notebook 04)
-├── tests/                        checks of the data file, of every page and of the app's texts
-├── .streamlit/config.toml        theme and settings for a public app
-└── .github/                      the check on every push, and Dependabot
+├── tests/check_data.py           the data contract: checks the data file, notebook 03 runs it when writing the file
+└── docs/
+    ├── project_documentation.md  what we built, how, what we learned, decisions, limits, use of AI
+    └── figures/                  the four charts for the slides, each PNG with a CSV of its numbers (notebook 04)
 ```
 
-## Run locally
+## Run the app locally
 
-With Python 3.12, the version the checks and the deployment use:
+With Python 3.12, the version the app was tested with and the deployment uses:
 
 ```bash
 python3.12 -m venv .venv
@@ -60,22 +62,64 @@ streamlit run app.py -- --workspace data/workspace_local.json   # optional: keep
 streamlit run app.py -- --data path/to/other.parquet            # optional: read another data file
 ```
 
-## Checks
-
 `python tests/check_data.py` checks the data file: the columns and metadata the app reads, no column that could hold addresses,
-one row per building, under GitHub's 100 MB limit. `python tests/smoke_test.py` opens every page without a browser and checks,
-among other things, that the same number reads the same on every page. `.github/workflows/check_app.yml` runs both on every
-push. We work on `main` only; a ruleset on GitHub that blocks force pushes and deletion of `main` keeps its history safe.
+one row per building, under GitHub's 100 MB limit. Notebook 03 runs the same check when it writes the file.
 
-## Deploy on Streamlit Community Cloud
+## Run the notebooks
 
-1. Push the repository to GitHub, branch `main`. The data file (17 MB) needs no Git LFS.
-2. On [share.streamlit.io](https://share.streamlit.io), choose *Create app* with this repository, branch `main` and main file
-   `app.py`.
-3. Under *Advanced settings*, choose Python 3.12. The app needs no secrets.
+Four notebooks rebuild `data/solarfinder.parquet` from open data. They are stored with every output, so they can be read
+without the data.
 
-Community Cloud installs `requirements.txt` from the root and redeploys on every push to `main`, whether or not the check has
-passed. Logs and *Reboot app* are under *Manage app*. An app without visitors falls asleep, so open it before a demo.
+1. Make a separate environment with Python 3.12 and `notebooks/requirements.txt` (its first lines show how).
+2. Notebook 01 needs the program `unzip` for the Sonnendach archive (Deflate64, which Python's `zipfile` cannot read). macOS
+   and Linux include it. On Windows, use WSL.
+3. Start Jupyter in the folder `notebooks/`, because every path is relative to it. Run each notebook from top to bottom, in
+   this order:
+
+| Step | Notebook | What it does | Writes |
+|---|---|---|---|
+| 1 | `01_raw_data_retrieval.ipynb` | lists the 21 open data sources, checks the 76 raw files against their recorded fingerprints (or downloads them again), unpacks the archives | `data/unpacked/`, and `data/raw/` only when downloading |
+| 2 | `02_feature_engineering.ipynb` | cleans and links the sources over the building, builds the target and the 55 features at each reference date (31 Dec 2019 to 2024) and for today's stock | `data/work/`, `data/model/feature_table.parquet` |
+| 3 | `04_evaluation.ipynb` | fits the app's model again on the years before each test year, measures the adoption rates per class, recomputes the final test against five benchmarks, draws the charts for the slides | `results/hit_rates_by_class.csv`, `../docs/figures/` |
+| 4 | `03_final_model.ipynb` | fits the final model on the reference dates 2019 to 2024, ranks today's buildings, adds the adoption rates and the reasons per building, writes and checks the app's data file | `../data/solarfinder.parquet` |
+
+**Why 04 runs before 03.** Notebook 03 reads the adoption rates that notebook 04 measures. The numbers of the notebooks follow
+the story (the model, then its evaluation), the order of running follows the files.
+
+**Data folders.** Everything under `notebooks/data/` stays out of git (`.gitignore`): 3.4 GB of downloads, 8.2 GB unpacked and
+0.8 GB of intermediate tables, several of them with one row per building. A reader gets the data with a new download.
+
+| Folder | Content | Other folder with |
+|---|---|---|
+| `data/raw/<source>/<date>/` | the files as published, one folder per source (q01 to q24) and retrieval date | `SOLARFINDER_RAW` |
+| `data/unpacked/<source>/<date>/` | the archives, unpacked unchanged; it must hold exactly the archives in `data/raw/`, else notebook 01 stops and names the archive | `SOLARFINDER_UNPACKED` |
+| `data/work/` | the intermediate tables of notebook 02 | `SOLARFINDER_WORK` |
+| `data/model/` | the feature table and feature list (02), the inputs of notebook 03 prepared from the project run, and `reasons_cache/` (03) | `SOLARFINDER_MODEL` (02 only) |
+| `data/evaluation/` | the predictions recorded in the final test and the area estimates, prepared from the project run (04) | |
+
+The environment variables point the notebooks to other folders without changing the code. `SOLARFINDER_APP_FILE` sets the
+data file notebook 03 writes, `SOLARFINDER_FIG_DIR` the folder of the charts of notebook 04. In git are `reference/` (the size
+and sha256 of each raw file, a fingerprint of each feature column, the project's adoption rates and the frozen results of the
+final test, and `column_names.csv` with each column's English and German name) and `results/hit_rates_by_class.csv` (the
+adoption rates per class: counts per outcome year, building type and class, no single building).
+
+**Run time** on a Mac with Apple M4 Pro (14 cores, 24 GB memory), 4 Dec 2026: notebook 01 a few seconds when the files are
+unpacked (unpacking all 8.2 GB about half a minute, a new download about five minutes more); 02 about three minutes with up to
+8 GB of memory; 04 about five minutes; 03 about two minutes with the reasons in the cache, about two hours without (SHAP values
+in 12 processes; the cache keeps one file per block of 1'000 leads and computes a block again only when its inputs change).
+
+**Reproducing our results.** With the files of our retrieval (18 November 2026) in `data/raw/`, every notebook ends with its
+own checks: 01 reports all 76 raw files identical to the recorded fingerprints, 02 rebuilds the feature table exactly, 04 gets
+exactly the predictions recorded in the final test, and 03 checks its inputs, the reasons of every lead and the data contract.
+Each prints `ALL CHECKS PASSED`. On 4 Dec 2026 the file notebook 03 wrote matched the repository's data file in columns, types,
+values and metadata, apart from the time of writing. A new download gives a newer state of the data, because the publishers
+update most sources, some daily; notebook 02 then reports the differences.
+
+**What comes from the project run.** Notebook 03 computes the model, the ranking, the classes, the expected numbers and the
+reasons itself. It takes over the facts per building the app shows (register, roof, heating, tariff, flags), the area ranges
+and some further facts, which the project run's scripts prepared for the buildings built up to 2025. Those scripts are not in
+this repository. Notebook 03 checks their fingerprints and builds the facts of the buildings built in 2026 itself, with the same
+rules. Notebook 04 reads the recorded predictions of the five benchmarks and the area estimates from `data/evaluation/`.
 
 ## Update for a new year
 
@@ -94,8 +138,19 @@ dates 2019 to 2025 and ranks the stock of November 2027. Run the notebooks in th
 4. Facts per building. Notebook 03 takes the facts the app shows per building (register, roof, heating, tariff, flags) and
    some area figures from our project run, prepared for the buildings of November 2026. They must be rebuilt with the
    project's scripts, which are not in this repository. With the old facts notebook 03 stops at its own checks.
-5. Notebook 03. Set `LEARN_YEARS`, `TODAY`, `AS_OF` and `DATA_VERSION` and run it. It writes a new data file.
-6. Publish. Run both checks and commit the data file and the new rates to `main`.
+5. Notebook 03. Set `LEARN_YEARS`, `TODAY`, `AS_OF` and `DATA_VERSION` and run it. It writes a new data file and checks it.
+6. Publish. Commit the data file and the new rates to `main`.
+
+## Deploy on Streamlit Community Cloud
+
+1. Push the repository to GitHub, branch `main`. The data file (17 MB) needs no Git LFS.
+2. On [share.streamlit.io](https://share.streamlit.io), choose *Create app* with this repository, branch `main` and main file
+   `app.py`.
+3. Under *Advanced settings*, choose Python 3.12. The app needs no secrets.
+
+Community Cloud installs `requirements.txt` from the root and redeploys on every push to `main`. Logs and *Reboot app* are
+under *Manage app*. An app without visitors falls asleep, so open it before a demo. We work on `main` only; a ruleset on GitHub
+that blocks force pushes and deletion of `main` keeps its history safe.
 
 ## Data sources
 
@@ -133,4 +188,5 @@ registers, and for buildings without PV the model's estimate: probability, rank,
 nine themes. It holds no address text. Since the building number can be looked up in the public register, the app is in
 effect a public map of estimated likelihoods to install. We chose to publish it this way for the course, and the app says on
 every page what the estimates are and are not. `.gitignore` keeps files with "address", "adress", "_local" or "_lokal" in their
-name and saved workspaces out of git, and the check on every push refuses a data file with a column that could hold addresses.
+name and saved workspaces out of git, and the data check (`tests/check_data.py`) refuses a data file with a column that could
+hold addresses.

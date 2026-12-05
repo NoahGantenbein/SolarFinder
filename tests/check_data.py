@@ -1,5 +1,5 @@
-"""Checks the app's data file before it goes live. Runs on every push (.github/workflows/check_app.yml) and locally, from the
-repository root:
+"""Checks the app's data file before it goes live. Notebook 03 loads this file as a module and calls check() on the data file it
+has just written (its section 6). It also runs on its own, from the repository root:
 
     python -B tests/check_data.py                       # checks data/solarfinder.parquet
     python -B tests/check_data.py path/to/file.parquet  # checks another file, e.g. a new export of notebook 03
@@ -18,8 +18,9 @@ What it checks (each failure is printed; the script exits with code 1 if there i
     6. dates, years and adoption rates in the metadata are what the app computes with (the app's own function meta_problems);
     7. the signal "Neighbour got PV" (column pv_new_in_hectare: other buildings in the same 100 m square with a first PV system
        this year, decision E-054) is a whole number from 0 for every building, as the app's filter and talking points expect.
-It does not judge whether the numbers are good; notebook 04 does that. The exit code makes the workflow fail, which shows in
-GitHub; it does not stop Streamlit Cloud from deploying (see the comment at the top of the workflow).
+It does not judge whether the numbers are good; notebook 04 does that. Run as a script, it exits with code 1 on any problem;
+notebook 03 reads the list of problems that check() returns instead. The exit code does not stop Streamlit Cloud from deploying a
+pushed file.
 """
 from __future__ import annotations
 
@@ -41,8 +42,8 @@ ADDRESS_WORDS = ("address", "adresse", "street", "strasse", "house_number", "hau
 
 def contract() -> tuple[int, tuple[str, ...], tuple[str, ...], object]:
     """Reads MIN_SCHEMA, REQUIRED_COLUMNS, REQUIRED_META and the function meta_problems from app.py without running the app (no
-    Streamlit needed). meta_problems is compiled on its own, with every constant of app.py that is a plain literal (CLASSES,
-    RATE_YEAR_COLUMNS, …) and the module dt, so it is the app's own check."""
+    Streamlit needed). meta_problems is compiled on its own, with every constant of app.py that is a plain literal (it uses
+    CLASSES) and the module dt, so it is the app's own check."""
     tree = ast.parse((ROOT / "app.py").read_text(encoding="utf-8"))
     found, function = {}, None
     for node in tree.body:
@@ -133,7 +134,8 @@ def check(path: Path) -> list[str]:
 
 
 if __name__ == "__main__":
-    # The file named on the command line, or the app's data file. Exit code 1 if there is any problem, so the workflow fails.
+    # The file named on the command line, or the app's data file. Exit code 1 if there is any problem, so that a shell or script
+    # that runs this file sees the failure.
     target = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "data" / "solarfinder.parquet"
     found = check(target)
     for p in found:

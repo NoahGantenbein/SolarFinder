@@ -1,6 +1,6 @@
 # --- Never in the repository: data with addresses (decision E-048) -------------------------------------------------------
 # The public data file data/solarfinder.parquet carries no address text. A local file with addresses may exist on a team
-# member's computer; it must never be committed. The check on every push also rejects address columns.
+# member's computer; it must never be committed. The data check (tests/check_data.py) also rejects address columns.
 *_local*
 *_lokal*
 *[Aa]ddress*
