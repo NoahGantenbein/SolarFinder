@@ -184,7 +184,9 @@ the tax office, and the federal one-off payment and the tax saving go to the own
 (open deals × win rate × average won deal ÷ days to win), the marketing home the spend by month and each campaign's cost against
 the value of the deals its recipients opened. Version 5.3 made the campaign page simpler: it shows the potential contacts of
 the chosen target next to the contacts the budget buys, offers eight channels with a starting cost each (five of them from public prices, three our own assumptions),
-and drops the control group. Every tooltip now says only what a figure means or where it comes from.
+and drops the control group. Flyers, ads and bill inserts cannot be aimed at single buildings, so for them the plan marks its
+expected number as an upper limit. After launch the app still follows the planned recipients as if they were the buildings reached,
+which for these channels is a simplification. Every tooltip now says only what a figure means or where it comes from.
 
 ### Publishing
 

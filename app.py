@@ -248,6 +248,8 @@ Version
                        whole Rappen for contacts and spending alike, small amounts show Rappen, the channel is locked after launch,
                        an empty target says when its buildings are all in the pipeline, and a launched campaign that starts later no
                        longer reads "not launched" among the alerts.
+    5.3.1  2026-12-05  Flyers, ads and bill inserts cannot be aimed at single buildings: for these channels the expected first
+                       installations of a campaign plan read "upper limit for this channel", and the (i) says why.
 """
 # Type hints such as `str | None` stay text and are not evaluated when the file runs.
 from __future__ import annotations
@@ -280,7 +282,7 @@ import streamlit as st
 # choices, defaults and assumptions that pages and the workspace checks use. Nothing here depends on the user.
 #
 # Version shown in the sidebar footer; the version history is in the docstring above.
-APP_VERSION = "5.3.0"
+APP_VERSION = "5.3.1"
 # The folder of this file; paths to the data file and the workspace file are built from it.
 HERE = Path(__file__).resolve().parent
 # The data file the app reads unless `--data` names another one. Streamlit Community Cloud always starts the app from the root
@@ -555,6 +557,11 @@ CHANNEL_COST = {"Letter": 2.5, "Flyer": 0.2, "Door to door": 12.0, "Event": 20.0
 CHANNEL_UNIT = {"Letter": "per letter", "Flyer": "per flyer", "Door to door": "per visit", "Event": "per guest", "Social media ads": "per ad view",
                 "Search ads": "per click", "Newspaper ad": "per reader", "Bill insert": "per insert", "Phone": "per call"}
 CHANNEL_PRICED = {"Flyer", "Social media ads", "Search ads", "Newspaper ad", "Bill insert"}
+# Channels that cannot be aimed at single buildings: PromoPost flyers go to every letterbox of an area, ads to whoever sees or clicks
+# them, bill inserts to every customer of the utility. The plan still takes the best-ranked buildings first, so for these channels its
+# expected number is an upper limit, and the result lies nearer the random pick (owner's choice of 5.12.2026 on N2 of the independent
+# test of App 5.3.0: 185'042 contacts for CHF 3'701 on social media looked more exact than they are).
+CHANNEL_UNTARGETED = {"Flyer", "Social media ads", "Search ads", "Newspaper ad", "Bill insert"}
 NEW_BUILD_YEARS = 3    # a building counts as a new build if it was built in the last three years before the reference date
 ROOF_FACTOR = 2.0      # roof data above this multiple of the footprint probably include neighbouring roofs (assumption)
 MAX_DOTS = 20_000      # clickable dots on one map
@@ -5564,7 +5571,10 @@ def page_campaigns() -> None:
                        # The page title carried this (i) until the independent test of App 5.3.0 (K4).
                        "<p><b>Contacts in budget:</b> budget ÷ cost per contact, best-ranked potential contacts first.</p>"
                        "<p><b>Added by hand:</b> buildings you add from the lead list come on top of the budget.</p>"),
-                      ("Expected first installations", fmt_count(e), f"12 months · {fmt_count(s['low'], e)}–{fmt_count(s['high'], e)}" + (f" · plus {fmt_count(by_hand)} from those added by hand" if extra else ""), "model", about_expected()),
+                      ("Expected first installations", fmt_count(e), f"12 months · {fmt_count(s['low'], e)}–{fmt_count(s['high'], e)}" + (f" · plus {fmt_count(by_hand)} from those added by hand" if extra else "")
+                       + (" · upper limit for this channel" if k["channel"] in CHANNEL_UNTARGETED else ""), "model",
+                       about_expected() + ("<p><b>Untargeted:</b> flyers, ads and bill inserts reach everyone in the area, not the best-ranked buildings "
+                                           "first, so the result lies nearer the random pick.</p>" if k["channel"] in CHANNEL_UNTARGETED else "")),
                       ("Cost per likely installer", f"CHF {fmt_amount(s['spent'] / e)}" if e > 0 else "–", f"random pick: CHF {fmt_amount(s['spent'] / s['random'])}" if s["random"] > 0 else "", "model",
                        "<p><b>Formula:</b> campaign cost ÷ expected first installations among the contacts.</p>"),
                       kpi_random(e, s["reach"])])

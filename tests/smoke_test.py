@@ -721,6 +721,13 @@ if figure(at, "Contacts in budget")[:1] != [str(min(pool_n, 100))] or not row_ o
     fail("v5 campaign cost", f"CHF 1 at CHF 0.011 per contact buys {figure(at, 'Contacts in budget')} contacts for CHF {row_.group(1) if row_ else None}")
 if not per_ or (float(per_.group(1).replace("'", "")) < 100 and "." not in per_.group(1)):
     fail("v5 campaign cost", f"the cost per likely installer reads CHF {per_.group(1) if per_ else None}, without Rappen")
+# A channel that cannot be aimed at single buildings marks the expected number as an upper limit (App 5.3.1, N2 of the independent
+# test of App 5.3.0); a letter does not.
+for ch_, says_ in (("Social media ads", True), ("Letter", False)):
+    at.selectbox(key=f"k_channel_{kid}").set_value(ch_)
+    run(at, f"v5 campaign channel/{ch_}")
+    if ("upper limit for this channel" in " ".join(note_of(at, "Expected first installations"))) != says_:
+        fail("v5 campaign channel", f"on {ch_} the expected number reads {note_of(at, 'Expected first installations')}")
 at.number_input(key=f"k_cost_{kid}").set_value(8.0)
 at.number_input(key=f"k_budget_{kid}").set_value(1000)
 run(at, "v5 campaign cost/back")
