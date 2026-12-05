@@ -129,8 +129,9 @@ More was not better. New features, a search over settings, mixtures of models an
 two tree ensembles by a margin we could trust. With a rare event and features about buildings rather than owners, the signal
 has a ceiling.
 
-Markets move. The ranking still worked in 2025, but the share of buildings that installed fell by about a fifth, which is why
-the app shows totals with a range.
+Markets move. The ranking still worked in 2025, but the share of buildings that installed fell by about a fifth. Up to
+version 5.3 the app showed totals with a range for that reason. Since version 5.4 it shows the expected number alone, because
+the range was narrower than the true uncertainty (see the limits below) and did not change a sales or marketing decision.
 
 Some features should stay out even when they work. The share of foreign residents in a hectare separated installations more
 strongly than almost any other feature. Using it would nudge sales teams to avoid neighbourhoods by the origin of the people
@@ -187,6 +188,8 @@ the chosen target next to the contacts the budget buys, offers eight channels wi
 and drops the control group. Flyers, ads and bill inserts cannot be aimed at single buildings, so for them the plan marks its
 expected number as an upper limit. After launch the app still follows the planned recipients as if they were the buildings reached,
 which for these channels is a simplification. Every tooltip now says only what a figure means or where it comes from.
+Version 5.4 followed a further review by the project owner: no ranges around expected numbers, a calendar as the first view
+of the agenda, 25 leads per page, and three larger tiles in the campaign plan, among them the cost per potential customer.
 
 ### Publishing
 
@@ -216,12 +219,12 @@ uncertain: 41% of the areas under 300 buildings landed between 30% below and 50%
 81% of those with 1'000 to 2'999 buildings.
 
 Expected numbers rest on the adoption rates of the classes, weighted within each class by the model's probabilities. Where two
-classes meet, a lead listed lower can show a slightly higher rate than one above it, by up to 8% without new builds. The range
-is narrower than the true uncertainty: in 2025 it held the actual number for 89% of random lists of 500 buildings but for only
-69% of the areas with 300 or more buildings, because the market fell below the years the range spans. Heating, a recently added
-heat pump and solar panels on the same plot are not in the model. A filter on them changes which buildings count, not their
-rates, although in the final test buildings with a recent heat pump got a first system at 5.4 per 100 against 1.99 on average.
-The app says so where it shows these numbers.
+classes meet, a lead listed lower can show a slightly higher rate than one above it, by up to 8% without new builds. The app
+shows no range. The one we computed was narrower than the true uncertainty: in 2025 it held the actual number for 89% of random
+lists of 500 buildings but for only 69% of the areas with 300 or more buildings, because the market fell below the years the
+range spans. Heating, a recently added heat pump and solar panels on the same plot are not in the model. A filter on them
+changes which buildings count, not their rates, although in the final test buildings with a recent heat pump got a first system
+at 5.4 per 100 against 1.99 on average. The app says so where it shows these numbers.
 
 Where we see potential: measuring the model on real predictions over the coming year, dated yearly copies of the sources,
 municipal heritage inventories, roofs assigned to single buildings, and a stacking set up for the time structure of the data.

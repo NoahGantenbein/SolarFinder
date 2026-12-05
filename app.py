@@ -87,11 +87,13 @@ How the numbers are made, in plain words
                         at 2 in 100 expect 20 first systems in the next 12 months, from any installer.
     Range               The same sum with the adoption rates of each earlier year (a market as weak or as strong as then), and
                         widened to the 90 % range of random scatter where a short list varies more by chance (poisson_range()).
+                        Computed, not shown since App 5.4.0 (decision E-064).
     Against a random pick  The expected number of a selection divided by what as many buildings drawn at random from the
                         territory's buildings without PV expect (kpi_random(), random_rate()): 2.0× means twice as many.
     Area forecast       Only for whole areas (page Areas, home tiles on areas): the canton's expected number shared out by each
-                        area's share of the model's probabilities (area_table()). Its range comes from how far areas of the same
-                        size were off in the validation years (area_span()). Areas under 300 buildings without PV get none.
+                        area's share of the model's probabilities (area_table()). Its range (area_span(), not shown since App
+                        5.4.0) comes from how far areas of the same size were off in the validation years. Areas under 300
+                        buildings without PV get none.
     Potential contacts  The buildings without PV a campaign's target holds, without those already in the pipeline: the most
                         contacts its budget can buy. Until App 5.2 a campaign held back a control group (removed, decision E-063).
 
@@ -250,6 +252,12 @@ Version
                        longer reads "not launched" among the alerts.
     5.3.1  2026-12-05  Flyers, ads and bill inserts cannot be aimed at single buildings: for these channels the expected first
                        installations of a campaign plan read "upper limit for this channel", and the (i) says why.
+    5.4.0  2026-12-05  Owner's review (decision E-064): expected numbers show no range any more, on every page and in the (i) boxes.
+                       The agenda opens as a calendar. The sales home loses (i) paragraphs and notes that said little; the strong
+                       leads not yet in the pipeline sit in a light blue box. The lead list always shows 25 rows per page. A
+                       campaign plan shows three larger tiles without notes: contacts in budget, expected first installations in
+                       the next 12 months and cost per potential customer; a running campaign drops its expected number. The (i)
+                       of roof potential says exactly which buildings lack roof data.
 """
 # Type hints such as `str | None` stay text and are not evaluated when the file runs.
 from __future__ import annotations
@@ -282,7 +290,7 @@ import streamlit as st
 # choices, defaults and assumptions that pages and the workspace checks use. Nothing here depends on the user.
 #
 # Version shown in the sidebar footer; the version history is in the docstring above.
-APP_VERSION = "5.3.1"
+APP_VERSION = "5.4.0"
 # The folder of this file; paths to the data file and the workspace file are built from it.
 HERE = Path(__file__).resolve().parent
 # The data file the app reads unless `--data` names another one. Streamlit Community Cloud always starts the app from the root
@@ -352,26 +360,22 @@ def about_expected() -> str:
     """The (i) box of every "Expected first installations" figure (decision E-058, D-3): what the number counts, how it is summed,
     and where the range comes from (function expected()), in plain words."""
     m = CTX.meta
-    years = [int(y) for y in m["rates_range_years"]]
-    # The years of the range as words, e.g. [2023, 2024, 2025] -> "2023, 2024 and 2025"; a single year stays as it is.
-    named = ", ".join(str(y) for y in years[:-1]) + f" and {years[-1]}" if len(years) > 1 else str(years[0])
-    # Four paragraphs, each with a bold lead-in. "How" is the sum of adoption rates (function expected()), "Range" the years of
-    # level_span(), "Short lists" the Poisson range that expected() takes where it is wider: the example of 10 expected installations
-    # is poisson_range(10) = (5, 15), see there.
+    # One paragraph: the sum of adoption rates (function expected()). The range (the same sum with the rates of other years) is no
+    # longer shown anywhere (owner's wish of 5.12.2026, decision E-064); expected() still computes it for the tests and the notebooks.
     return (f"<p><b>Basis:</b> each building's adoption rate, that is, of 100 buildings of its class, how many got a first solar system "
-            f"in {m['rates_expected_year']}, from any installer. The number adds them up.</p>"
-            f"<p><b>Range:</b> the same sum with the rates of {named}.</p>")
+            f"in {m['rates_expected_year']}, from any installer. The number adds them up.</p>")
 
 
 def about_roof() -> str:
     """The (i) box of a roof potential figure: what kWp means, that it is an upper limit, the yield per kWp in the canton, and that
     recent buildings mostly have no roof data yet."""
     # The yield per kWp is the canton's median (load(): roof yield ÷ roof potential), rounded to tens of kWh.
-    # The last paragraph: the solar roof cadastre has no roof data for most buildings built since 2020 (data version 10, tenth app test:
-    # 794 of 1'257 built in 2020, all built from 2021 on, and 570 older buildings without PV), so a total leaves them out; with "Include
-    # new builds" on, a total can therefore fall while the number of buildings rises (eighth app test).
+    # The last paragraph: the solar roof cadastre has no roof data for any building built from 2021 on and for 794 of the 1'257 built in
+    # 2020 (63 %); of the buildings built before 2020, 659 of 213'065 lack it (data file of 3.12.2026, counted on 5.12.2026 after the
+    # owner asked whether the text held). A total leaves them out; with "Include new builds" on, a total can therefore fall while the
+    # number of buildings rises (eighth app test).
     return ("<p><b>Roof potential:</b> solar capacity the roof can carry, from the solar roof cadastre. An upper limit.</p>"
-            "<p><b>Missing:</b> most buildings built since 2020 have no roof data yet.</p>")
+            "<p><b>Missing:</b> no roof data yet for buildings built since 2021, nor for most built in 2020.</p>")
 
 
 def about_area(row: pd.Series | None = None, by_class: float | None = None, small: int = 0) -> str:
@@ -393,16 +397,8 @@ def about_area(row: pd.Series | None = None, by_class: float | None = None, smal
     # areas), and the minimum size of an area.
     out = (f"<p><b>Basis:</b> the canton's expected first installations, shared out by the model's probabilities of each area's "
            f"buildings. Areas under {fmt_int(ar['too_small_below'])} buildings get none.{here}</p>")
-    # One area with a forecast: its size class (as in area_span) and how areas of that size scattered in the validation years.
-    if row is not None and not row["small"]:
-        band = next(b for b in ar["classes"] if row["buildings"] >= b["from"] and (b["to"] is None or row["buildings"] <= b["to"]))
-        # ar['years'] are reference years; the outcome year is the one after, so 2021 is shown as 2022.
-        years = m["rates_range_years"]
-        # The outcome years as words, e.g. "2022, 2023 and 2024" (tenth app test: "2022, 2023, 2024").
-        seen = [str(y + 1) for y in ar["years"]]
-        seen = ", ".join(seen[:-1]) + f" and {seen[-1]}" if len(seen) > 1 else seen[0]
-        out += (f"<p><b>Range:</b> in {seen}, 8 in 10 areas of this size got {band['low']:.2f} to {band['high']:.2f} times their "
-                f"forecast.</p>")
+    # The range of an area forecast (how areas of its size scattered in the validation years) is no longer shown, nor exported (owner's
+    # wish of 5.12.2026, decision E-064); area_table() still computes it. `row` and `by_class` stay in the signature for the callers.
     return out
 
 
@@ -524,6 +520,7 @@ CAMPAIGN_STATES = ["Draft", "Planned", "Running", "Done"]
 # Sort orders of the lead list; the first one is the default.
 ORDERS = ["Rank in building type", "Rank overall", "Likelihood × roof"]
 RADII = [1, 2, 5, 10, 20]                 # km, straight line
+LEAD_PAGE = 25                            # rows per page of the lead list; older workspaces may hold a "per_page" setting, no longer read
 # Optional parts of each row in the lead list; the user picks them under "Columns", and the choice is kept in the workspace.
 LEAD_COLUMNS = ["Type and year", "Roof", "Signals", "Status", "Next step"]
 # On the sales home unless the user changes it: two per row, so the agenda sits above the alerts and the pipeline above the leads, and
@@ -593,6 +590,9 @@ CLASS_COLOURS = {"light": {"Top 1%": "#0d366b", "Top 5%": "#1c5cab", "Top 10%": 
 RAMP = {"light": ["#86b6ef", "#5598e7", "#2a78d6", "#1c5cab", "#0d366b"], "dark": ["#1c5cab", "#3987e5", "#6da7ec", "#9ec5f4", "#cde2fb"]}
 # ACCENT: the blue of single-series charts, links and highlights. SUN: yellow for PV and for the chosen building. GREY: context.
 ACCENT = {"light": "#2a78d6", "dark": "#3987e5"}
+# Blue for small text on a blue tint, where ACCENT falls below 4.5:1 (WCAG AA): on the 10 % tint of the strong leads box 5.3:1 in light
+# and 6.5:1 in dark, against 3.9:1 and 4.5:1 for ACCENT (independent test of App 5.4.0, N2; computed on 5.12.2026).
+ACCENT_INK = {"light": "#1f63b8", "dark": "#6aa6f2"}
 SUN = "#f2b632"
 GREY = "#898781"
 # Small grey dots on maps: buildings shown for orientation, not as leads.
@@ -642,7 +642,7 @@ def style(theme: str) -> None:
     #     where it ran 318 px past the bottom of a phone screen (measured 4.12.2026, 375 px).
     st.html(f"""<style>
     :root {{ --sf-card:color-mix(in srgb, currentColor 2.5%, transparent); --sf-line:color-mix(in srgb, currentColor 15%, transparent); --sf-muted:color-mix(in srgb, currentColor 62%, transparent);
-             --sf-soft:color-mix(in srgb, currentColor 6%, transparent); --sf-accent:{ACCENT[theme]}; --sf-bad:{SIGNAL_PALETTE[theme]['bad']}; --sf-warn:{SIGNAL_PALETTE[theme]['warn']}; --sf-good:{SIGNAL_PALETTE[theme]['good']}; }}
+             --sf-soft:color-mix(in srgb, currentColor 6%, transparent); --sf-accent:{ACCENT[theme]}; --sf-accent-ink:{ACCENT_INK[theme]}; --sf-bad:{SIGNAL_PALETTE[theme]['bad']}; --sf-warn:{SIGNAL_PALETTE[theme]['warn']}; --sf-good:{SIGNAL_PALETTE[theme]['good']}; }}
     .block-container {{ padding-top: 4rem; padding-bottom: 3rem; max-width: 1500px; }}
     [data-testid="stSidebar"] .block-container {{ padding-top: 1.2rem; }}
     .sf-brand {{ display:flex; align-items:center; gap:10px; font-size:1.25rem; font-weight:700; letter-spacing:-.01em; margin-bottom:2px; }}
@@ -1007,11 +1007,14 @@ def expected(frame: pd.DataFrame) -> tuple[float, float, float]:
 
 
 def exp_text(frame: pd.DataFrame) -> tuple[str, str]:
-    """The expected number of a selection and its note for a tile: the number, and "12 months · <low>–<high>". What the number and
-    the range mean is in the tile's (i) box (about_expected)."""
-    e, low, high = expected(frame)
-    # e.g. (12.4, 8.0, 17.9) -> ("12", "12 months · 8–18"); fmt_count writes both ends in the style of the centre.
-    return fmt_count(e), f"12 months · {fmt_count(low, e)}–{fmt_count(high, e)}"
+    """The expected number of a selection and its note for a tile: the number, and "next 12 months". What the number means is in the
+    tile's (i) box (about_expected). The range below and above is not shown (owner's wish of 5.12.2026, decision E-064)."""
+    # e.g. 12.4 -> ("12", "next 12 months").
+    return fmt_count(expected(frame)[0]), EXP_NOTE
+
+
+# The note of every expected number outside the campaign plan, which names the 12 months in its label instead.
+EXP_NOTE = "next 12 months"
 
 
 def random_rate() -> float:
@@ -2255,14 +2258,15 @@ CAL_JS = """export default function(component) {
 # Component "sf_pipeline" (C_PIPE, tile "Sales pipeline" on the sales home): the pool of strong leads not yet in the pipeline on top,
 # a chain of arrow-shaped steps for the open stages, and boxes for won and lost below. Steps and boxes carry a value, a label, a sub
 # line, a colour and a note shown as tooltip. It sends back "pick": "pool", or the id of a clicked step or box.
-# PIPE_CSS: the pool as a dashed box; the steps as arrows cut with clip-path (the first without a notch on the left); won and lost
+# PIPE_CSS: the pool as a light blue box with a dotted edge, number and label in the same blue (owner's wish of 5.12.2026); the steps as arrows cut with clip-path (the first without a notch on the left); won and lost
 # as boxes with a coloured left edge. Below 470 px the sub lines go and the two boxes stack.
 PIPE_CSS = _BASE_CSS + """
-.pool{display:flex;align-items:center;gap:14px;padding:10px 14px;border:1px dashed var(--sf-line);border-radius:12px;cursor:pointer;margin-bottom:12px}
-.pool:hover,.step:hover{filter:brightness(1.08)} .pool:hover{border-color:var(--sf-accent)}
+.pool{display:flex;align-items:center;gap:14px;padding:10px 14px;border:1.5px dotted var(--sf-accent);border-radius:12px;cursor:pointer;margin-bottom:12px;
+  background:color-mix(in srgb,var(--sf-accent) 10%,transparent)}
+.pool:hover,.step:hover{filter:brightness(1.08)}
 .pv{font-size:1.5rem;font-weight:680;font-variant-numeric:tabular-nums;color:var(--sf-accent);letter-spacing:-.01em}
-.pl{flex:1;font-weight:600} .pl span{display:block;font-weight:400;font-size:.76rem;color:var(--sf-muted)}
-.go{font-size:.78rem;color:var(--sf-accent);white-space:nowrap}
+.pl{flex:1;font-weight:650;font-size:1.05rem;color:var(--sf-accent-ink);text-wrap:balance}
+.go{font-size:.78rem;color:var(--sf-accent-ink);white-space:nowrap}
 .chain{display:grid;grid-template-columns:repeat(var(--n,5),minmax(0,1fr));gap:3px}
 .step{position:relative;padding:10px 3px 11px 15px;cursor:pointer;background:color-mix(in srgb,var(--c) 24%,transparent);box-shadow:inset 0 -4px 0 var(--c);min-width:0;
   clip-path:polygon(0 0,calc(100% - 10px) 0,100% 50%,calc(100% - 10px) 100%,0 100%,10px 50%)}
@@ -2283,7 +2287,7 @@ PIPE_JS = """export default function(component) {
   const { data, setTriggerValue, parentElement } = component;
   """ + _ESC + """
   const root = parentElement.querySelector('.root'); const d = data || {}; const steps = d.steps || [];
-  root.innerHTML = (d.pool ? `<div class="pool" data-id="pool"><div class="pv">${E(d.pool.value)}</div><div class="pl">${E(d.pool.label)}<span>${E(d.pool.note)}</span></div><div class="go">${E(d.pool.go)}</div></div>` : '') +
+  root.innerHTML = (d.pool ? `<div class="pool" data-id="pool"><div class="pv">${E(d.pool.value)}</div><div class="pl">${E(d.pool.label)}</div><div class="go">${E(d.pool.go)}</div></div>` : '') +
     `<div class="chain" style="--n:${steps.length}">` + steps.map(s => `<div class="step" data-id="${E(s.id)}" style="--c:${E(s.color)}" title="${E(s.note)}"><div class="n">${E(s.value)}</div><div class="l">${E(s.label)}</div><div class="s">${E(s.sub)}</div></div>`).join('') + `</div>` +
     ((d.closed || []).length ? `<div class="cap">${E(d.closedTitle)}</div><div class="closed">` + d.closed.map(b => `<div class="box" data-id="${E(b.id)}" style="--c:${E(b.color)}" title="${E(b.note)}"><div class="bn">${E(b.value)}</div>` +
       `<div class="bt"><div class="bl">${E(b.label)}</div><div class="bs" title="${E(b.sub)}">${E(b.sub)}</div></div></div>`).join('') + `</div>` : '');
@@ -3062,9 +3066,8 @@ def tile_pipeline() -> None:
 
     # Data for the component (see PIPE_CSS): the pool, one step per open stage with its deals and their value (deal_value, decision
     # E-062; short, e.g. "CHF 84k", because six steps share the tile's width), and the boxes for won and lost.
-    # The pool's value is blue like every figure from the model, so its note need not say so.
-    data = {"pool": {"value": fmt_int(len(free)), "label": "strong leads, not in your pipeline yet", "go": "Open leads →",
-                     "note": f"top 5 % of {'your territory' if c.scope == 'territory' else 'the canton'} · {fmt_mwp(free['roof_potential_kwp'].sum())} roof potential"},
+    # The pool in blue, without a note (owner's wish of 5.12.2026, decision E-064).
+    data = {"pool": {"value": fmt_int(len(free)), "label": "strong leads, not in your pipeline yet", "go": "Open leads →"},
             "steps": [{"id": s, "label": s, "note": STAGE_NOTES[s], "value": fmt_int(len(by_stage[s])), "sub": fmt_chf(sum(deal_value(e) for e in by_stage[s]), short=True), "color": STAGE_COLOURS[s]} for s in OPEN_STAGES],
             "closedTitle": "Closed deals", "closed": [closed_box(s) for s in CLOSED_STAGES]}
     # Draw the component; `picked` is what the user clicked in this run, if anything.
@@ -3083,16 +3086,17 @@ def tile_agenda() -> None:
     # Today and the six days after it; t and end as ISO text for comparing with the activities' dates.
     days = [dt.date.today() + dt.timedelta(days=i) for i in range(7)]
     t, end = days[0].isoformat(), days[-1].isoformat()
-    # The view starts from the choice saved in the workspace ("List" if the saved value is unknown).
-    st.session_state.setdefault("h_agenda_view", setting("agenda_view", "List") if setting("agenda_view", "List") in ("List", "Calendar") else "List")
-    # Heading on the left, the switch List / Calendar on the right.
+    # The view starts from the choice saved in the workspace ("Calendar" if none or unknown).
+    # Calendar first and by default (owner's wish of 5.12.2026, decision E-064); a saved "List" stays.
+    st.session_state.setdefault("h_agenda_view", setting("agenda_view", "Calendar") if setting("agenda_view", "Calendar") in ("List", "Calendar") else "Calendar")
+    # Heading on the left, the switch Calendar / List on the right.
     left, right = st.columns([3, 2], vertical_alignment="center")
     with left:
         # Title only: the seven days show in the list and the strip themselves (decision E-058).
         section("Agenda")
     with right:
         # on_change=keep stores the choice in the workspace setting "agenda_view".
-        view = st.segmented_control("Agenda as", ["List", "Calendar"], key="h_agenda_view", required=True, label_visibility="collapsed", on_change=keep, args=("agenda_view", "h_agenda_view"))
+        view = st.segmented_control("Agenda as", ["Calendar", "List"], key="h_agenda_view", required=True, label_visibility="collapsed", on_change=keep, args=("agenda_view", "h_agenda_view"))
     # Open, dated activities of the next seven days, notes left out, only on buildings in the data file (or on no building); the
     # entries of today are the ones the key figure "Appointments today" counts.
     items = planned(t, end)
@@ -3200,10 +3204,11 @@ def campaign_row(k: dict, compact: bool = False) -> dict:
     # e.g. "01.12.2026 to 31.12.2026" (no dash between words, a writing rule of version 5 that tests/check_texts.py checks); only the
     # dates that are set.
     period = " to ".join(fmt_date(k[x]) for x in ("start", "end") if k.get(x))
-    # Row: name; channel, recipients and period; status chip; once launched also the bar of reached recipients and won against
-    # expected. fmt_n writes "1 recipient" for a single one.
+    # Row: name; channel, recipients and period; status chip; once launched also the bar of reached recipients and the number won. The
+    # expected number is not shown after launch (owner's wish of 5.12.2026, decision E-064; independent test of App 5.4.0, K2). fmt_n
+    # writes "1 recipient" for a single one.
     return {"id": k["id"], "title": k["name"], "sub": " · ".join([k["channel"]] + ([fmt_n(s["recipients"], "recipient")] if s["recipients"] else ["no recipients yet"]) + ([period] if period else [])),
-            "chips": [[k["status"], state_colour(k["status"]), ""]], **({"bar": [s["contacted"] / s["recipients"], f"{s['contacted']} of {fmt_int(s['recipients'])} reached"], "right": f"{s['won']} won · {fmt_count(s['expected'])} expected anyway"} if s["recipients"] and not compact else {})}
+            "chips": [[k["status"], state_colour(k["status"]), ""]], **({"bar": [s["contacted"] / s["recipients"], f"{s['contacted']} of {fmt_int(s['recipients'])} reached"], "right": f"{s['won']} won"} if s["recipients"] and not compact else {})}
 
 
 def tile_campaigns() -> None:
@@ -3308,7 +3313,7 @@ def installation_years() -> str:
 def tile_market() -> None:
     """Tile "Installations per year": first installations in the territory per year, the ten years up to the latest complete year
     of the PV register. The subtitle names the territory, the whole canton included."""
-    section("Installations per year", about=f"<p><b>Counted:</b> first solar systems only. {CTX.complete_year + 1} is still being reported.</p>")
+    section("Installations per year")
     # One bar per year.
     bars_with_labels(installations_per_year(CTX.territory), "year", "installations")
 
@@ -3343,7 +3348,7 @@ def tile_activity() -> None:
 def tile_value() -> None:
     """Tile "Pipeline value by stage": the value in CHF of the open deals in each stage (deal_value, decision E-062; up to App 5.1.3 in kWp)."""
     deals = my_deals()
-    section("Pipeline value by stage", about=ABOUT_VALUE)
+    section("Pipeline value by stage")
     # Value, kWp and number of the open deals per stage; the bars show the value, the tooltip all three.
     stage_bars(pd.DataFrame({"stage": OPEN_STAGES, "CHF": [sum(deal_value(e) for e, d in deals.items() if d["stage"] == s) for s in OPEN_STAGES],
                              "kWp": [sum(deal_kwp(e) for e, d in deals.items() if d["stage"] == s) for s in OPEN_STAGES], "deals": [sum(d["stage"] == s for d in deals.values()) for s in OPEN_STAGES]}), "CHF", OPEN_STAGES)
@@ -3376,12 +3381,9 @@ def tile_closed() -> None:
 
 def tile_revenue() -> None:
     """Tile "Revenue by month": the value of the deals won in each of the last six months, by the month they were marked won (owner's
-    wish of 4.12.2026, decision E-062). The note names this year's total, which equals the value under the key figure "Won in …"."""
-    deals, year = my_deals(), today()[:4]
-    won = {e: d for e, d in deals.items() if d["stage"] == "Won"}
-    # The year's total: won deals marked won this year, as the key figure "Won in …" counts them.
-    total = sum(deal_value(e) for e, d in won.items() if str(d.get("stage_since", ""))[:4] == year)
-    section("Revenue by month", f"won deals · {fmt_chf(total, short=True)} in {year}", about=ABOUT_VALUE)
+    wish of 4.12.2026, decision E-062). Title only: the year's total stands under the key figure "Won in …" (decision E-064)."""
+    won = {e: d for e, d in my_deals().items() if d["stage"] == "Won"}
+    section("Revenue by month")
     # Value of the deals won per month, by the month of stage_since; a month without a win shows 0.
     data = pd.DataFrame({"month": [month_label(ym) for ym in months_around(5)], "CHF": [sum(deal_value(e) for e, d in won.items() if str(d.get("stage_since", ""))[:7] == ym) for ym in months_around(5)]})
     bars_with_labels(data, "month", "CHF", colour=STAGE_COLOURS["Won"])
@@ -3416,8 +3418,7 @@ def tile_velocity() -> None:
     """Tile "Sales velocity": the expected revenue a month from the open deals (sales_velocity), with the four figures it is made of, so
     that the lever is visible: more deals, a higher win rate, larger deals or a shorter cycle."""
     v = sales_velocity(my_deals())
-    section("Sales velocity", about="<p><b>Formula:</b> open deals × win rate × average won deal ÷ days to win, for 30 days.</p>"
-                                    "<p><b>Basis:</b> deals won or lost in the last 12 months. Days to win run from adding a deal to winning it.</p>")
+    section("Sales velocity", about="<p><b>Formula:</b> open deals × win rate × average won deal (last 12 months) ÷ days to win, for 30 days.</p>")
     if v is None:
         st.html("<div class='sf-note'>Shows once a deal added in this app has been won in the last 12 months.</div>")
         return
@@ -3659,10 +3660,9 @@ def home(sales: bool) -> None:
         stall = int(setting("stall_days", 14))
         kpis([("Appointments today", fmt_int(len(now)), f"next: {now[0]['time'] or 'all day'} · {esc(now[0]['title'] or now[0]['kind'])}" if now else "nothing planned"),
               ("Alerts", fmt_int(len(alerts_)), alert_note, "alert" if alerts_ else "",
-               f"<p><b>Counted:</b> overdue activities, open deals without a next step and open deals over {stall} days in one stage.</p>" + ABOUT_NEXT),
-              ("Deals in progress", fmt_int(len(working)), money(working), "",
-               "<p><b>Counted:</b> deals from Contacted to Negotiation.</p>" + ABOUT_VALUE),
-              (f"Won in {t_[:4]}", fmt_int(len(won)), money(won), "good", ABOUT_VALUE)])
+               f"<p><b>Counted:</b> overdue activities, open deals without a next step and open deals over {stall} days in one stage.</p>"),
+              ("Deals in progress", fmt_int(len(working)), money(working), "", "<p><b>Counted:</b> deals from Contacted to Negotiation.</p>"),
+              (f"Won in {t_[:4]}", fmt_int(len(won)), money(won), "good")])
     else:
         # Marketing figures: buildings without PV, expected first installations (adoption rates), running campaigns, and the share of the
         # recipients of launched campaigns that are in the pipeline beyond "New".
@@ -3804,11 +3804,11 @@ def page_leads() -> None:
         preset(l_area=WHOLE)
     # Filter bar, in two rows of columns.
     with st.container(border=True):
-        # Row 1: strength, scope, layout. Row 2: type, status, order, More, Columns, Save, rows per page. Widths are relative. Row 2 gives
-        # the three popover buttons the width of icon, label and arrow plus about 10 px (measured at 1440 px with the sidebar open); "More"
-        # gets room for a count, e.g. "More (2)". The other columns still fit their longest value ("Rank in building type", "Negotiation", "50").
+        # Row 1: strength, scope, layout. Row 2: type, status, order, More, Columns, Save. Widths are relative; row 2 fills the width
+        # of row 1 since the choice of rows per page went (owner's wish of 5.12.2026, decision E-064: always LEAD_PAGE rows). "More"
+        # keeps room for a count, e.g. "More (2)"; the other columns fit their longest value ("Rank in building type", "Negotiation").
         f1, f2, g2 = st.columns([3.4, 2.4, 1.8], vertical_alignment="bottom")
-        f3, f4, g1, g5, g3, g6, g4 = st.columns([1.6, 1.35, 2.05, 1.45, 1.5, 1.2, 0.9], vertical_alignment="bottom")
+        f3, f4, g1, g5, g3, g6 = st.columns([1.9, 1.5, 2.2, 1.5, 1.5, 1.3], vertical_alignment="bottom")
         # Status "In pipeline" or a stage lists every building in the pipeline, whatever its lead strength and also if heritage-protected
         # (lead_filters with ranked=False); the strength filter is then greyed out and says why.
         # sticky() runs first, so that st.session_state["l_status"] exists before the status box is drawn.
@@ -3878,15 +3878,14 @@ def page_leads() -> None:
                 save()
                 preset_view(DEFAULT_VIEW)
                 st.rerun()
-        # Order, layout, columns and rows per page; columns and rows per page are workspace settings (keep).
+        # Order, layout and columns; the columns are a workspace setting (keep).
         g1.selectbox("Order by", ORDERS, key=sticky("l_order", ORDERS[0]), disabled=with_pv, help="**Not used now:** this list shows the most room first." if with_pv else ORDER_HELP)
         mode = g2.segmented_control("Show as", ["Split", "List", "Map"], key=sticky("l_mode", "Split"), required=True)
         with g3.popover("Columns", icon=":material/view_column:", width="stretch"):
             st.pills("Shown in each row", LEAD_COLUMNS, selection_mode="multi", default=setting("lead_cols", LEAD_COLUMNS), key="l_cols", on_change=keep, args=("lead_cols", "l_cols"))
-        g4.selectbox("Per page", [10, 25, 50], index=[10, 25, 50].index(setting("per_page", 25)), key="l_per", on_change=keep, args=("per_page", "l_per"))
-    # The current filter values, and the user's choice of columns and rows per page.
+    # The current filter values, the user's choice of columns, and the rows per page.
     f = {k: st.session_state.get(k, v) for k, v in LEAD_DEFAULTS.items()}
-    cols, per_page = setting("lead_cols", LEAD_COLUMNS), int(setting("per_page", 25))
+    cols, per_page = setting("lead_cols", LEAD_COLUMNS), LEAD_PAGE
     # Buildings that are in the pipeline already (they have a deal).
     touched = [int(e) for e in w["deals"]]
     # Best leads for PV expansion: buildings with PV and room to expand (room_pool(), the most room first within each building type), the
@@ -3923,7 +3922,8 @@ def page_leads() -> None:
         # Tenth app test: in a small municipality the Top 1% of the default view holds no building, and the page said only that nothing
         # matches. It now offers the next lead strength. It does not blame the territory, because narrow filters empty the list in
         # Zurich too (independent app test of 4.12.2026, A-08).
-        wider = list(STRENGTHS)[list(STRENGTHS).index(f["l_strength"]) + 1] if f["l_strength"] in STRENGTHS and f["l_strength"] != "All" else None
+        # Not with a stage filter, where the strength control is greyed out (independent test of App 5.4.0, N4).
+        wider = list(STRENGTHS)[list(STRENGTHS).index(f["l_strength"]) + 1] if f["l_strength"] in STRENGTHS and f["l_strength"] != "All" and not by_stage else None
         st.warning("No building matches these filters." + (f" A wider lead strength than the {f['l_strength']} may find some." if wider else ""))
         if wider and st.button(f"Show {wider}", key="l_wider"):
             preset(l_strength=wider)
@@ -3939,9 +3939,9 @@ def page_leads() -> None:
         # of as many buildings without PV in the territory (kpi_random), and the roof potential.
         # Only buildings with an adoption rate count (all ranked leads have one; buildings with PV from a stage filter do not).
         ranked = cand[cand["rate"].notna()]
-        e, low, high = expected(ranked)
+        e = expected(ranked)[0]
         kpis([("Matching buildings", fmt_int(len(cand)), f"of {fmt_int(len(within(c.pool)))} without PV{where}"),
-              ("Expected first installations", fmt_count(e), f"12 months · {fmt_count(low, e)}–{fmt_count(high, e)}", "model", about_expected()),
+              ("Expected first installations", fmt_count(e), EXP_NOTE, "model", about_expected()),
               kpi_random(e, len(ranked)), ("Roof potential", fmt_mwp(cand['roof_potential_kwp'].sum()), "", "", about_roof())])
     # Paging: `pages` of `per_page` rows each, at least one; `top` is the slice of the current page.
     pages = max(1, math.ceil(len(cand) / per_page))
@@ -4964,19 +4964,18 @@ def page_areas() -> None:
     # Areas with a forecast.
     big = t[~t["small"]]
     by_class = expected(c.pool[c.pool["area"].isin(t.index)])[0]   # the same buildings with their adoption rates, as in the lead list
-    # Expected number of the areas: none if no area gets a forecast; one area with its own range; several areas as a sum, with a range
-    # from the level span and random scatter. The sum takes every area, the small ones too, so that the canton's total is the
+    # Expected number of the areas: none if no area gets a forecast; one area with its own forecast; several areas as a sum, without
+    # range since App 5.4.0 (decision E-064). The sum takes every area, the small ones too, so that the canton's total is the
     # canton's expected number, as on every other page (decision E-058). Tenth app test: the (i) box said that small areas get no
     # forecast but not that the total counts them (Winterthur 281, of which 90 from 26 small areas); it now says so (about_area).
     if len(big) == 0:
         e, rng = "–", f"under {fmt_int(c.meta['area_ranges']['too_small_below'])} buildings per area: no forecast"
-    elif len(t) == 1:   # one area: its own range, as in its profile
+    elif len(t) == 1:   # one area: its own forecast, as in its profile
         x = t.iloc[0]
-        e, rng = fmt_count(x["expected"]), f"12 months · {fmt_count(x['low'], x['expected'])}–{fmt_count(x['high'], x['expected'])}"
+        e, rng = fmt_count(x["expected"]), EXP_NOTE
     else:
         total = float(t["expected"].sum())
-        lo_, hi_ = level_span()
-        e, rng = fmt_count(total), f"12 months · {fmt_count(min(lo_ * total, poisson_range(total)[0]), total)}–{fmt_count(max(hi_ * total, poisson_range(total)[1]), total)}"
+        e, rng = fmt_count(total), EXP_NOTE
     # Key figures as numbers, the area's name below (D-8): the best rate and the most installations among the areas with a forecast.
     # The (i) box of the forecast says how areas are counted and names the other count, the one lists use, for the same buildings
     # (decisions E-046, E-058 D-2). fmt_n writes "1 building" for a single one.
@@ -5033,8 +5032,8 @@ def page_areas() -> None:
         # The (i) box of that fact: which count it is, and why Leads and Audiences can show another "per 100" (decision E-046).
         about_per_100 = "<p><b>Basis:</b> the area forecast per 100 buildings without solar panels.</p>"
         section(str(chosen))
-        # Planned residential buildings come from the building register of today; they are not part of the model. Where the range of the
-        # expected number comes from is in its (i) box (about_area).
+        # Planned residential buildings come from the building register of today; they are not part of the model. How the area forecast
+        # is made is in its (i) box (about_area).
         # ar: size classes and the minimum size; planned: planned buildings of the area by state (None if there are none).
         ar, planned = c.meta["area_ranges"], c.meta["planned_by_area"].get(str(chosen))
         # small: no forecast for this area.
@@ -5045,7 +5044,7 @@ def page_areas() -> None:
         # figure above does: in a city district the two can differ several times (eighth app test). The territory's figure is left out
         # where no area of the territory gets a forecast.
         facts([("Buildings", fmt_int(x["buildings"]), f"without PV · {x['share_pv']:.1f} % have PV"),
-               ("Area forecast", "–" if small else fmt_count(x["expected"]), f"too small for a forecast (under {fmt_int(ar['too_small_below'])} buildings)" if small else f"12 months · {fmt_count(x['low'], x['expected'])}–{fmt_count(x['high'], x['expected'])}",
+               ("Area forecast", "–" if small else fmt_count(x["expected"]), f"too small for a forecast (under {fmt_int(ar['too_small_below'])} buildings)" if small else EXP_NOTE,
                 about_area(x, expected(part)[0])),
                ("Per 100 buildings", "–" if small else f"{x['per_100']:.1f}", f"territory: {base:.1f}" if base is not None else "", about_per_100),
                ("Strong leads", fmt_int(x["strong"]), f"top 5 % of the {'territory' if c.scope == 'territory' else 'canton'}"),
@@ -5125,10 +5124,11 @@ def page_areas() -> None:
     store["a_page"] = page
     part = t.iloc[(page - 1) * per: page * per]
     # One row per area: rank, name, size and PV share; a bar of the ranking measure (or "no forecast"); the expected number with
-    # its range on the right. fmt_n writes "1 building" and "1 strong lead" for a single one.
+    # the forecast on the right, without range since App 5.4.0 (decision E-064; independent test of App 5.4.0, U1). fmt_n writes "1
+    # building" and "1 strong lead" for a single one.
     r = rows("a_rows", [{"id": a, "n": (page - 1) * per + i + 1, "title": a, "sub": f"{fmt_n(x.buildings, 'building')} without PV · {x.share_pv:.0f} % already have PV · {fmt_n(x.strong, 'strong lead')}",
                          "bar": [0.0, "no forecast"] if x.small else [float(getattr(x, column)) / max(top, 0.01), f"{getattr(x, column):.1f} per 100" if column == "per_100" else fmt_count(float(getattr(x, column)))],
-                         "right": "too small for a forecast" if x.small else f"{fmt_count(x.expected)} forecast ({fmt_count(x.low, x.expected)} to {fmt_count(x.high, x.expected)})"} for i, (a, x) in enumerate(zip(part.index, part.itertuples()))], selected=chosen, dense=True)
+                         "right": "too small for a forecast" if x.small else f"{fmt_count(x.expected)} forecast"} for i, (a, x) in enumerate(zip(part.index, part.itertuples()))], selected=chosen, dense=True)
     # A click chooses the area of the profile.
     if r.pick is not None and r.pick != chosen:
         st.session_state["a_area"] = r.pick
@@ -5138,8 +5138,8 @@ def page_areas() -> None:
     with p1:
         if pages > 1:
             st.pagination(pages, default=page, key="a_page")
-    # CSV export of the areas shown; expected numbers stay empty for areas without a forecast.
-    table = pd.DataFrame({"area": t.index, "buildings_without_pv": t["buildings"].to_numpy(), "expected": t["expected"].round(1).where(~t["small"]).to_numpy(), "range_low": t["low"].round(1).to_numpy(), "range_high": t["high"].round(1).to_numpy(),
+    # CSV export of the areas shown; expected numbers stay empty for areas without a forecast. No range since App 5.4.0 (decision E-064).
+    table = pd.DataFrame({"area": t.index, "buildings_without_pv": t["buildings"].to_numpy(), "expected": t["expected"].round(1).where(~t["small"]).to_numpy(),
                           "per_100": t["per_100"].round(2).where(~t["small"]).to_numpy(), "already_with_pv_percent": t["share_pv"].round(1).to_numpy(), "strong_leads": t["strong"].astype(int).to_numpy()})
     p2.download_button("Export areas (CSV)", table.pipe(csv_bytes), file_name="solarfinder_areas.csv", mime="text/csv", width="stretch", icon=":material/download:")
     # How areas are counted is in the (i) box of "Area forecast" (about_area); how well the area estimate does against
@@ -5511,11 +5511,10 @@ def page_campaigns() -> None:
             # The recipients' rows, those still in the data file.
             got_ = c.df.loc[[e for e in k["recipients"] if e in c.df.index]]
             s = campaign_stats(k)
-            # Key figures: recipients, reached (beyond New), won, and the expected number at launch.
+            # Key figures: recipients, reached (beyond New) and won. The expected number at launch is no longer shown (owner's wish of
+            # 5.12.2026, decision E-064); the campaign still stores it ("expected"). Three tiles fill the row.
             kpis([("Recipients", fmt_int(s["recipients"]), f"launched {fmt_date(k.get('launched', ''))}"), ("Reached", fmt_int(s["contacted"]), f"{100 * s['contacted'] / max(1, s['recipients']):.0f} % of recipients", "", ABOUT_REACHED),
-                  ("Won", str(s["won"]), f"{s['qualified']} qualified or further"),
-                  ("Expected first installations", fmt_count(s["expected"]), "12 months, with or without the campaign", "model",
-                   "<p><b>Basis:</b> the adoption rates of the recipients at launch, added up.</p>")])
+                  ("Won", str(s["won"]), f"{s['qualified']} qualified or further")])
             with st.container(border=True):
                 section("What became of the recipients", "read from your pipeline")
                 top = max(s["recipients"], 1)
@@ -5559,25 +5558,28 @@ def page_campaigns() -> None:
                 dropped, by_hand = protected_left_out(k), float(c.df.loc[extra, "rate"].sum()) if extra else 0.0
                 # pv_hand: how many of them already have solar panels.
                 pv_hand = int((c.df.loc[extra, "stage"] == "has_pv").sum()) if extra else 0
-                # Contacts in budget (owner's wish of 4.12.2026, decision E-063: the difference to "Potential contacts" above must be
-                # clear), expected first installations, cost per likely installer (cost ÷ expected) and the lift against a random pick.
-                # The note says only what the field above does not: that the budget covers the whole target, and the buildings added
-                # by hand on top.
-                kpis([("Contacts in budget", fmt_int(s["reach"]), " · ".join(x_ for x_ in (
-                           "all potential contacts" if s["reach"] == s["pool"] else "",
-                           # Buildings with solar panels added by hand (from "Best leads for PV expansion") have no adoption rate for a
-                           # first system, so the note says that they are outside the expected number (decision E-060, N-4).
-                           (f"plus {len(extra)} added by hand" + (f", {pv_hand} with solar panels and not expected" if pv_hand else "")) if extra else "") if x_), "",
-                       # The page title carried this (i) until the independent test of App 5.3.0 (K4).
-                       "<p><b>Contacts in budget:</b> budget ÷ cost per contact, best-ranked potential contacts first.</p>"
-                       "<p><b>Added by hand:</b> buildings you add from the lead list come on top of the budget.</p>"),
-                      ("Expected first installations", fmt_count(e), f"12 months · {fmt_count(s['low'], e)}–{fmt_count(s['high'], e)}" + (f" · plus {fmt_count(by_hand)} from those added by hand" if extra else "")
-                       + (" · upper limit for this channel" if k["channel"] in CHANNEL_UNTARGETED else ""), "model",
-                       about_expected() + ("<p><b>Untargeted:</b> flyers, ads and bill inserts reach everyone in the area, not the best-ranked buildings "
-                                           "first, so the result lies nearer the random pick.</p>" if k["channel"] in CHANNEL_UNTARGETED else "")),
-                      ("Cost per likely installer", f"CHF {fmt_amount(s['spent'] / e)}" if e > 0 else "–", f"random pick: CHF {fmt_amount(s['spent'] / s['random'])}" if s["random"] > 0 else "", "model",
-                       "<p><b>Formula:</b> campaign cost ÷ expected first installations among the contacts.</p>"),
-                      kpi_random(e, s["reach"])])
+                # Three key figures without notes (owner's wish of 5.12.2026, decision E-064): contacts in budget, expected first installations
+                # in the next 12 months and the cost per potential customer (cost ÷ expected). What a note said stands in the (i) box: the
+                # buildings added by hand and, for a channel that cannot be aimed at buildings, why its number is an upper limit (E-063, N2).
+                # The lift against a random pick is gone from the tiles; the table "Compare budgets" still shows it.
+                # Grammar for one building and a plain sentence where the hand-picked buildings add (almost) nothing (independent test of
+                # App 5.4.0, K4); "best-ranked first" only where the channel can be aimed at buildings (K5).
+                hand_ = ((f"<p><b>Added by hand:</b> {fmt_n(len(extra), 'building')} from the lead list {'comes' if len(extra) == 1 else 'come'} on top of the budget"
+                          + (f", {pv_hand} with solar panels" if pv_hand else "") + ".</p>") if extra
+                         else "<p><b>Added by hand:</b> buildings you add from the lead list come on top of the budget.</p>")
+                adds_ = ("" if not extra else "<p><b>Added by hand:</b> " + (
+                    ("it has" if len(extra) == 1 else "they have") + " solar panels, so no first installation is expected there.</p>" if pv_hand == len(extra)
+                    else (f"they add about {fmt_count(by_hand)}" if by_hand >= 0.05 else "they add less than 0.1") + (", those with solar panels nothing" if pv_hand else "") + ".</p>"))
+                kpis([("Contacts in budget", fmt_int(s["reach"]), "", "",
+                       "<p><b>Contacts in budget:</b> budget ÷ cost per contact" + ("" if k["channel"] in CHANNEL_UNTARGETED else ", best-ranked potential contacts first") + ".</p>" + hand_),
+                      ("Expected first installations in the next 12 months", fmt_count(e), "", "model",
+                       about_expected()
+                       # Buildings with solar panels added by hand have no adoption rate for a first system (decision E-060, N-4).
+                       + adds_
+                       + ("<p><b>Untargeted:</b> flyers, ads and bill inserts reach everyone in the area, not the best-ranked buildings first, so this is "
+                          "an upper limit and the result lies nearer the random pick.</p>" if k["channel"] in CHANNEL_UNTARGETED else "")),
+                      ("Cost per potential customer", f"CHF {fmt_amount(s['spent'] / e)}" if e > 0 else "–", "", "model",
+                       "<p><b>Formula:</b> campaign cost ÷ expected first installations among the contacts.</p>")])
                 g1, g2 = st.columns([1.3, 1], gap="medium")
                 with g1, st.container(border=True):
                     section("Expected installations by number of contacts")
@@ -5610,7 +5612,7 @@ def page_campaigns() -> None:
                     # One table row per scenario; rows without a random pick to compare with are left out. The first number is what the
                     # contacts cost (contacts × cost per contact), not the budget: a budget larger than the pool spends less, so the column
                     # is headed "Cost" (eighth app test: three budgets in a small municipality all read 768).
-                    st.html("<table class='sf-table'><tr><th></th><th>Cost (CHF)</th><th>Contacts</th><th>Expected first installations</th><th>CHF per likely installer</th><th>Against a random pick</th></tr>" +
+                    st.html("<table class='sf-table'><tr><th></th><th>Cost (CHF)</th><th>Contacts</th><th>Expected first installations</th><th>CHF per potential customer</th><th>Against a random pick</th></tr>" +
                             "".join(f"<tr><td>{name_}</td><td>{fmt_amount(o_['spent'])}</td><td>{fmt_int(o_['reach'])}</td><td>{fmt_count(o_['expected'])}</td><td>{fmt_amount(o_['spent'] / o_['expected']) if o_['expected'] > 0 else '–'}</td>"
                                     f"<td>{o_['expected'] / o_['random']:.1f}×</td></tr>" for name_, o_ in options_ if o_ is not None and o_["random"] > 0) + "</table>")
                 # Break-even: deals needed = campaign cost ÷ value of one won deal (kept with the campaign), compared with the contacts, the likely
@@ -5630,8 +5632,8 @@ def page_campaigns() -> None:
                         # The expander's title cannot carry an (i) box, so the explanations sit at the two facts they belong to.
                         facts([("Deals to break even", fmt_int(math.ceil(need)), f"CHF {fmt_amount(s['spent'])} for the campaign ÷ CHF {fmt_int(worth)} per deal"),
                                ("Close rate needed", f"{100 * need / s['reach']:.2f} %", f"of the {fmt_n(s['reach'], 'contact')}"),
-                               ("Share of the likely installers", of_likely, f"of about {fmt_count(e)} expected installers",
-                                "<p><b>Not won:</b> a likely installer may still buy from a competitor.</p>"),
+                               ("Share of the potential customers", of_likely, f"of about {fmt_count(e)} potential customers",
+                                "<p><b>Not won:</b> a potential customer may still buy from a competitor.</p>"),
                                ("With a random pick", f"{100 * need / s['random']:.0f} %" if 0 < need <= s["random"] else "more than all", f"of about {fmt_count(s['random'])} with random contacts")])
                     else:
                         st.html("<div class='sf-note'>Enter the value of one won deal to see the break-even.</div>")

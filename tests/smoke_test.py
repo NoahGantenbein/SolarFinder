@@ -172,6 +172,12 @@ def run(at: AppTest, label: str) -> None:
     for message in tooltip_findings(at):
         failures.append((label, message))
         print("FAIL", label, "|", message)
+    # No range around an expected number on any page, neither in a note nor in an (i) box (owner's wish of 5.12.2026, decision E-064).
+    # The lists and boards (components) count too: the areas list showed "17 forecast (8 to 34)" (independent test of App 5.4.0, U1).
+    shown = " ".join(str(h.value) for h in at.get("html")) + " ".join(e.proto.json for e in at.get("bidi_component"))
+    if re.search(r"12 months · [0-9.']+–", shown) or "<b>Range:</b>" in shown or re.search(r"forecast \\?\(\d", shown):
+        failures.append((label, "an expected number still shows a range"))
+        print("FAIL", label, "| an expected number still shows a range")
     print(f"{label:55} {time.time() - started:5.1f} s")
 
 
@@ -702,8 +708,12 @@ run(at, "v5 campaign areas/budget for all")
 curve_ = [f_ for f_ in chart_frames(at, "contacts") if "pick" in f_.columns]
 if not curve_ or int(curve_[0]["contacts"].max()) != pool_n:
     fail("v5 campaign curve", f"with a budget for all, the curve ends at {int(curve_[0]['contacts'].max()) if curve_ else None} contacts, the target holds {pool_n}")
-if figure(at, "Contacts in budget")[:1] != [wanted] or "all potential contacts" not in " ".join(note_of(at, "Contacts in budget")):
-    fail("v5 campaign potential", f"a budget for all buys {figure(at, 'Contacts in budget')} ({note_of(at, 'Contacts in budget')}), the target holds {wanted}")
+if figure(at, "Contacts in budget")[:1] != [wanted]:
+    fail("v5 campaign potential", f"a budget for all buys {figure(at, 'Contacts in budget')}, the target holds {wanted}")
+# The plan's three tiles (App 5.4.0, decision E-064): no notes, no lift against a random pick among them.
+if [x for x in (note_of(at, "Contacts in budget") + note_of(at, "Expected first installations in the next 12 months") + note_of(at, "Cost per potential customer")) if x] \
+        or figure(at, "Against a random pick"):
+    fail("v5 campaign tiles", f"the plan's tiles carry notes or a random pick: {note_of(at, 'Contacts in budget')}, {figure(at, 'Against a random pick')}")
 at.number_input(key=f"k_budget_{kid}").set_value(1000)
 run(at, "v5 campaign areas/small budget")
 curve_ = [f_ for f_ in chart_frames(at, "contacts") if "pick" in f_.columns]
@@ -716,21 +726,22 @@ at.number_input(key=f"k_budget_{kid}").set_value(1)
 run(at, "v5 campaign cost/third decimal")
 html_ = page_text(at)
 row_ = re.search(r"<tr><td>This budget</td><td>([^<]+)</td>", html_)
-per_ = re.search(r"<div class='l'>Cost per likely installer</div>(?:<button.*?</div>)?</div><div class='v'[^>]*>CHF ([0-9'.]+)<", html_)
+per_ = re.search(r"<div class='l'>Cost per potential customer</div>(?:<button.*?</div>)?</div><div class='v'[^>]*>CHF ([0-9'.]+)<", html_)
 if figure(at, "Contacts in budget")[:1] != [str(min(pool_n, 100))] or not row_ or float(row_.group(1).replace("'", "")) > 1:
     fail("v5 campaign cost", f"CHF 1 at CHF 0.011 per contact buys {figure(at, 'Contacts in budget')} contacts for CHF {row_.group(1) if row_ else None}")
 if not per_ or (float(per_.group(1).replace("'", "")) < 100 and "." not in per_.group(1)):
-    fail("v5 campaign cost", f"the cost per likely installer reads CHF {per_.group(1) if per_ else None}, without Rappen")
-# A channel that cannot be aimed at single buildings marks the expected number as an upper limit (App 5.3.1, N2 of the independent
-# test of App 5.3.0); a letter does not.
-for ch_, says_ in (("Social media ads", True), ("Letter", False)):
-    at.selectbox(key=f"k_channel_{kid}").set_value(ch_)
-    run(at, f"v5 campaign channel/{ch_}")
-    if ("upper limit for this channel" in " ".join(note_of(at, "Expected first installations"))) != says_:
-        fail("v5 campaign channel", f"on {ch_} the expected number reads {note_of(at, 'Expected first installations')}")
+    fail("v5 campaign cost", f"the cost per potential customer reads CHF {per_.group(1) if per_ else None}, without Rappen")
 at.number_input(key=f"k_cost_{kid}").set_value(8.0)
 at.number_input(key=f"k_budget_{kid}").set_value(1000)
 run(at, "v5 campaign cost/back")
+# With a budget that buys contacts again: a channel that cannot be aimed at single buildings says in the (i) of the expected number that it is an upper limit (App 5.3.1, N2
+# of the independent test of App 5.3.0; since App 5.4.0 in the (i) box, not in a note); a letter does not.
+for ch_, says_ in (("Social media ads", True), ("Letter", False)):
+    at.selectbox(key=f"k_channel_{kid}").set_value(ch_)
+    run(at, f"v5 campaign channel/{ch_}")
+    tile_ = [c_ for h in at.get("html") for c_ in str(h.value).split("<div class='sf-kpi")[1:] if "<div class='l'>Expected first installations in the next 12 months</div>" in c_]
+    if not tile_ or ("<b>Untargeted:</b>" in tile_[0]) != says_:
+        fail("v5 campaign channel", f"on {ch_} the (i) of the expected number {'lacks' if says_ else 'has'} the note on untargeted channels")
 if any(f_.label == "Control group (%)" for f_ in at.number_input) or "control group" in page_text(at).lower():
     fail("v5 campaign potential", "the campaign page still shows a control group")
 at.session_state["ws"]["campaigns"][kid]["manual"] = picked
@@ -882,6 +893,8 @@ def number(text) -> int:
 def figures_match(at_: AppTest, label: str) -> None:
     """Sales home, Pipeline and Customers of the session `at_`: each key figure against the entries of its list."""
     at_.session_state["goto"] = "home"
+    # The agenda opens as a calendar since App 5.4.0; the count of today's entries is read from its list view.
+    at_.session_state["h_agenda_view"] = "List"
     run(at_, f"{label} sales home")
     html_ = page_text(at_)
     alert_rows = (component_data(at_, "h_alerts") or {}).get("rows", [])
@@ -984,12 +997,32 @@ at.session_state["goto"] = "home"
 run(at, "money/sales home")
 if tile_titles(at) != ["Agenda", "Sales pipeline", "Alerts", "Next best leads", "Revenue by month", "Sales velocity"]:
     fail("money/sales home", f"the default tiles are {tile_titles(at)}")
-# The year's revenue: the tile's note against the value under the key figure "Won in <year>".
-won_note = note_of(at, f"Won in {dt.date.today().year}")
-aside = re.search(r"won deals · (CHF [0-9'.]+[kM]?) in", page_text(at))
-won_chf = re.match(r"CHF ([0-9']+)", won_note[0]) if won_note and won_note[0] else None
-if not (aside and won_chf and chf_short(number(won_chf.group(1))) == aside.group(1)):
-    fail("money/revenue", f"the key figure says {won_note}, the tile Revenue by month {aside.group(1) if aside else None}")
+# The sales home after the owner's review of 5.12.2026 (App 5.4.0, decision E-064): the agenda opens as a calendar, with Calendar
+# first; Revenue by month has a bare title; the (i) of Alerts says nothing about the next step, Deals in progress nothing about the
+# deal value, and "Won in <year>" has none; the pool of strong leads has no note.
+html_ = page_text(at)
+if at.session_state["h_agenda_view"] != "Calendar":
+    fail("v540/agenda", f"the agenda opens as {at.session_state['h_agenda_view']}")
+if not re.search(r"<div class='sf-h'><div class='lh'>Revenue by month</div><span></span></div>", html_):
+    fail("v540/revenue", "Revenue by month still has a note or an (i) box")
+kpi_chunks = {re.search(r"<div class='l'>([^<]+)</div>", c_).group(1): c_ for h in at.get("html") for c_ in str(h.value).split("<div class='sf-kpi")[1:] if re.search(r"<div class='l'>([^<]+)</div>", c_)}
+if "Next step:" in kpi_chunks.get("Alerts", "") or "Deal value:" in kpi_chunks.get("Deals in progress", "") or "sf-infobox" in kpi_chunks.get(f"Won in {dt.date.today().year}", "x sf-infobox"):
+    fail("v540/sales figures", "an (i) box of the sales figures still has the removed paragraphs")
+# The year's revenue by month against the won deals: with CHF 10'000 on every won deal, each month's bar is CHF 10'000 per deal
+# marked won in that month, over the current month and the five before it.
+for d in at.session_state["ws"]["deals"].values():
+    if d["stage"] == "Won":
+        d["value"] = 10_000
+run(at, "money/sales home, won deals at CHF 10'000")
+first_ = dt.date.today().replace(day=1)
+months_ = set()
+for i_ in range(6):
+    months_.add(first_.isoformat()[:7])
+    first_ = (first_ - dt.timedelta(days=1)).replace(day=1)
+want_ = 10_000 * sum(d["stage"] == "Won" and str(d.get("stage_since", ""))[:7] in months_ for d in at.session_state["ws"]["deals"].values())
+rev_ = [f_ for f_ in chart_frames(at, "CHF") if "month" in f_.columns]
+if not rev_ or round(float(rev_[0]["CHF"].sum())) != want_:
+    fail("money/revenue", f"Revenue by month adds up to {float(rev_[0]['CHF'].sum()) if rev_ else None}, the won deals of six months to {want_}")
 # Sales velocity: open deals, and won of closed in the last 365 days, as the workspace holds them.
 deals_ = at.session_state["ws"]["deals"]
 year_ago = (dt.date.today() - dt.timedelta(days=365)).isoformat()
