@@ -15,7 +15,7 @@ This README covers running the app and the notebooks, updating them for a new ye
 
 | Who | Pages | What it helps decide |
 |---|---|---|
-| Sales | Home, Leads | which buildings to contact next, as a list or on a map, with the reasons behind each rank; pipeline value, revenue by month and sales velocity |
+| Sales | Home, Leads | which buildings to contact next, as a list or on a map, with the reasons behind each rank; pipeline value, won value by month and sales velocity |
 | Sales | Building, Customers, Pipeline, Calendar | how to work a lead: owner, deal stage and value, activities, a first calculation for the owner |
 | Marketing | Home, Areas | which municipalities or city districts to target, with the expected first PV systems; spend by month and cost against deal value per campaign |
 | Marketing | Audiences, Campaigns | whom to address, how many potential customers a budget reaches and whether it is likely to pay off |
@@ -111,12 +111,12 @@ unpacked (unpacking all 8.2 GB about half a minute, a new download about five mi
 8 GB of memory; 04 about five minutes; 03 about two minutes with the reasons in the cache, about two hours without (SHAP values
 in 12 processes; the cache keeps one file per block of 1'000 leads and computes a block again only when its inputs change).
 
-**Reproducing our results.** With the files of our retrieval (18 November 2026) in `data/raw/`, every notebook ends with its
-own checks: 01 reports all 76 raw files identical to the recorded fingerprints, 02 rebuilds the feature table exactly, 04 gets
+**Reproducing our results.** With the files of our retrieval (18 November 2026) in `data/raw/`, every notebook ends with its own
+checks: 01 reports all 76 raw files identical to the recorded fingerprints, 02 rebuilds the feature table exactly, 04 gets
 exactly the predictions recorded in the final test, and 03 checks its inputs, the reasons of every lead and the data contract.
-Notebooks 02, 03 and 04 print `ALL CHECKS PASSED`. On 4 Dec 2026 the file notebook 03 wrote matched the repository's data
-file in columns, types, values and metadata, apart from the time of writing. A new download gives a newer state of the data, because the publishers
-update most sources, some daily; notebook 02 then reports the differences.
+Notebooks 02, 03 and 04 print `ALL CHECKS PASSED`. On 4 Dec 2026 the file notebook 03 wrote matched the repository's data file
+in columns, types, values and metadata, apart from the time of writing. A new download gives a newer state of the data, because
+the publishers update most sources, some daily; notebook 02 then reports the differences.
 
 **What comes from the project run.** Notebook 03 computes the model, the ranking, the classes, the expected numbers and the
 reasons itself. It takes over the facts per building the app shows (register, roof, heating, tariff, flags), the area ranges

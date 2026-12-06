@@ -274,18 +274,19 @@ Version
                        potential customers, the break-even counts whole deals and shows shares under 1 % with a decimal, the (i) of
                        the contacts tells what Launch does with buildings added by hand, and the first filter row of Leads no longer
                        clips.
-    5.6.0  2026-12-06  Second review round (decision E-066). Fixes: "Sales velocity" counts the deals from Contacted to Negotiation,
-                       as its tooltip says. A campaign leaves out the recipients of other running or planned campaigns, and flyers,
-                       ads and bill inserts expect what a random pick of the target brings instead of reading "upper limit". Marking
-                       a call, visit, meeting or letter done moves a new deal to Contacted; notes no longer count as next steps or
-                       as overdue. The calculator uses the price study's second line for large systems, lowers the default
-                       self-consumption for larger systems and marks a payback beyond a system's life. Searching a number lists the
-                       shortest match first; editing an activity keeps its building; "+ more" in the calendar shows the rest; the
-                       pool box of the sales home opens the strong untouched leads; "next" under "Appointments today" counts from
-                       now; a lost reason goes when the stage changes; deleting a customer clears its links; "Back to customer"
-                       works; importing a workspace resets the controls and reads files with a byte order mark. "Today" is Zurich
-                       time on any server. Texts: the heat-pump signal says that the model does not count it, "Revenue by month"
-                       is "Won value by month", the value tooltips say turnover without VAT, and demo deals say they are invented.
+    5.6.0  2026-12-06  Second review round. Fixes: "Sales velocity" counts the deals from Contacted to Negotiation, as its tooltip
+                       says. A campaign leaves out the recipients of other running or planned campaigns, and flyers, ads and bill
+                       inserts expect what a random pick of the target brings instead of reading "upper limit". Marking a call, visit,
+                       meeting or letter done moves a new deal to Contacted; notes no longer count as next steps or as overdue. The
+                       calculator uses the price study's second line for large systems, lowers the default self-consumption for larger
+                       systems, counts the federal payment at CHF 250 per kW above 100 kW and marks a payback beyond a system's life.
+                       Searching a number lists the shortest match first; editing an activity keeps its building; "+ more" in the
+                       calendar shows the rest; the pool box of the sales home opens the strong untouched leads; "next" under
+                       "Appointments today" counts from now; a lost reason goes when the stage changes; deleting a customer clears its
+                       links; "Back to customer" works; importing a workspace resets the controls and reads files with a byte order
+                       mark. "Today" is Zurich time on any server. Texts: the heat-pump signal says that the model does not count it,
+                       "Revenue by month" is "Won value by month", the value tooltips say turnover without VAT, and demo deals say they
+                       are invented.
 """
 # Type hints such as `str | None` stay text and are not evaluated when the file runs.
 from __future__ import annotations
@@ -315,7 +316,7 @@ import pydeck as pdk
 import streamlit as st
 
 # "Today" and "now" are Zurich time, also on a server that runs in UTC (Streamlit Community Cloud), so that the agenda, the alerts and
-# the calendar change day at midnight in Zurich (review round 2, A+). time.tzset exists on Linux and macOS; on Windows the computer's
+# the calendar change day at midnight in Zurich. time.tzset exists on Linux and macOS; on Windows the computer's
 # own time zone stays, because there the TZ variable would need another format.
 if hasattr(time, "tzset"):
     os.environ["TZ"] = "Europe/Zurich"
@@ -472,7 +473,7 @@ def recent_text() -> list[tuple[str, str]]:
     and that the model does not know the signal. Used by the filter help, the tiles and the area profile.
 
     The third paragraph explains why the expected numbers next to the help stay near the random pick (e.g. 1.1×) while the help says
-    5.4 against 2.0 in 100 (review round 2, B1: the two numbers stood side by side without a word)."""
+    5.4 against 2.0 in 100."""
     # hp_recent: a heat pump entered in the register in the reference year or the year before, on a building older than 25 years.
     y = CTX.ref_year
     # Older than 25 years: in newer buildings the heat pump usually came with the building. Bulk updates of the register (A-030) are
@@ -483,7 +484,7 @@ def recent_text() -> list[tuple[str, str]]:
     # The final test (notebook 04): of 100 buildings with the signal at the start of the outcome year, how many got a first system.
     result = (f"{q['signal_per_100']:.1f} in 100 such buildings got a first solar system, against "
               f"{test['base_rate_per_100']:.1f} on average.") if {"outcome_year", "base_rate_per_100"} <= set(test) and "signal_per_100" in q else ""
-    # The keyword names the year and that the figure comes from the project run (it was "Final test", review round 2, B1).
+    # The keyword names the year and that the figure comes from the project run, not from a notebook of this repository.
     checked = f"Check on {test.get('outcome_year', '')} (project run)"
     # Each paragraph with its bold keyword, the form of every tooltip (see CLASS_HELP); the result only if the data file has the final test.
     not_counted = "the model does not know this signal, so the expected numbers and the comparison with a random pick leave it out."
@@ -606,8 +607,7 @@ CHANNEL_UNIT = {"Letter": "per letter", "Flyer": "per flyer", "Door to door": "p
 CHANNEL_PRICED = {"Flyer", "Social media ads", "Search ads", "Newspaper ad", "Bill insert"}
 # Channels that cannot be aimed at single buildings: PromoPost flyers go to every letterbox of an area, ads to whoever sees or clicks
 # them, bill inserts to every customer of the utility. For these channels a campaign plan counts the potential customers of a random
-# pick of as many buildings (review round 2, A3). Until App 5.5.0 it counted the best-ranked buildings and called that an upper limit
-# (owner's choice of 5.12.2026 on N2 of the independent test of App 5.3.0), which gave e.g. CHF 1.00 per potential customer for ads.
+# pick of as many buildings. Counting the best-ranked buildings would credit these channels with an aim they do not have.
 CHANNEL_UNTARGETED = {"Flyer", "Social media ads", "Search ads", "Newspaper ad", "Bill insert"}
 NEW_BUILD_YEARS = 3    # a building counts as a new build if it was built in the last three years before the reference date
 ROOF_FACTOR = 2.0      # roof data above this multiple of the footprint probably include neighbouring roofs (assumption)
@@ -616,7 +616,10 @@ ROOM_MIN = 10          # kWp of unused roof from which a building with PV counts
 # Swiss VAT of 8.1 %, as a factor on prices without VAT (used for the cost of a system in calculation()).
 VAT = 1.081
 # Defaults of the calculation for the owner, each with its source (read on 1 Dec 2026).
-SOURCES = {"subsidy": "**Default:** the federal one-off payment in force today, CHF 360 per kW up to 30 kW and CHF 300 above. For systems that start operating from 1 April 2027 it is CHF 400 and 340: enter these if the system starts later.\n\n**Source:** Energy Promotion Ordinance, Annex 2.1, 25 Nov 2026.",
+SOURCES = {"subsidy": "**Default:** the federal one-off payment in force today, by power share: CHF 360 per kW up to 30 kW, CHF 300 from 30 to 100 kW and CHF 250 above. "
+                       "For systems that start operating from 1 April 2027 the first two shares get CHF 400 and 340, the share above 100 kW stays at 250: "
+                       "enter the higher figure if the system starts later, e.g. CHF 400 for a system up to 30 kW.\n\n"
+                       "**Source:** Energy Promotion Ordinance, Annex 2.1; Federal Council decision of 25 Nov 2026 with the SFOE's explanatory report; Pronovo.",
            "own": "**Default:** 35 % for a 15 kW system on a house, 47 % for 60 kW in a multi-family building, which assumes that the tenants buy the solar power (a self-consumption community, ZEV or LEG). "
                   "A larger system than suggested lowers the default, because the building uses about the same electricity. Higher with a heat pump, a battery or an electric car.\n\n"
                   "**Source:** Swiss Federal Office of Energy, report on the Energy Ordinance, 19 Feb 2025.",
@@ -804,7 +807,7 @@ def fmt_count(x: float, like: float | None = None) -> str:
     """Expected counts: whole numbers from 10 upwards, one decimal below. `like` sets the style by another number: the centre of a
     range, or in kpi_random() the larger of the two numbers set side by side."""
     # e.g. 12.6 -> "13", 3.44 -> "3.4"; with like=12.0 the low end 8.2 of a range shows as "8", in the style of its centre. Under 1 two
-    # decimals, e.g. 0.049 -> "0.05": a tiny area showed "0.0 vs 0.0 at random · 2.7×" (review round 2, A16).
+    # decimals, e.g. 0.049 -> "0.05", so that a tiny area does not show "0.0 vs 0.0 at random · 2.7×".
     ref = x if like is None else like
     return fmt_int(x) if ref >= 10 else (f"{x:.1f}" if ref >= 1 else f"{x:.2f}")
 
@@ -814,7 +817,7 @@ def fmt_mwp(kwp: float) -> str:
     # e.g. 46.2 kWp -> "46 kWp", 1'250 kWp -> "1.3 MWp", 2'400'000 kWp -> "2.40 GWp". Below 1'000 kWp in kWp, because one decimal of
     # MWp wrote the 46 kWp of four leads as "0.0 MWp" (eighth app test). The limit is checked on the rounded value, so 999.6 kWp
     # becomes "1.0 MWp" and never "1'000 kWp".
-    # The GWp limit on the rounded MWp as well: 999'960 kWp showed as "1000.0 MWp" (review round 2, A16).
+    # The GWp limit on the rounded MWp as well, so that 999'960 kWp shows as "1.00 GWp" and not as "1000.0 MWp".
     if kwp >= 1e6 or round(kwp / 1000, 1) >= 1000:
         return f"{kwp / 1e6:.2f} GWp"
     return f"{kwp / 1000:.1f} MWp" if round(kwp) >= 1000 else f"{fmt_int(kwp)} kWp"
@@ -1387,8 +1390,8 @@ def find_buildings(text: str, limit: int = 8) -> list[int]:
     # Digits: building numbers that start with them; other text: a plain part of the label (regex=False: "(" or "." match as typed).
     if text.isdigit():
         hits = df[df["egid"].astype(str).str.startswith(text)]
-        # The building with exactly this number first, then the shorter numbers: in file order "201" showed eight longer numbers and
-        # never building 201, and 7'629 buildings could not be found by their number (review round 2, A8).
+        # The building with exactly this number first, then the shorter numbers: in file order "201" would show eight longer numbers
+        # and never building 201.
         hits = hits.assign(_n=hits["egid"].astype(str).str.len()).sort_values("_n", kind="stable")
     else:
         hits = df[df["search"].str.contains(text, regex=False)]
@@ -1399,7 +1402,7 @@ def find_buildings(text: str, limit: int = 8) -> list[int]:
 def pv_power(row: pd.Series) -> tuple[str, str]:
     """The registered power of a building with PV as (value, note) for the facts, e.g. ("12.0 kWp", ""). The register shows 0 kWp for two
     buildings ("not reported"), and for 422 more than 0.4 kWp per m² of footprint, which one roof cannot carry: such a plant probably
-    covers several buildings (review round 2, A+; e.g. 558 kWp on a house of 162 m²)."""
+    covers several buildings (e.g. 558 kWp on a house of 162 m²)."""
     kwp = float(row["pv_kwp"]) if known(row["pv_kwp"]) else 0.0
     if kwp < 0.1:
         return "not reported", ""
@@ -1419,8 +1422,8 @@ def default_size(row: pd.Series) -> float:
 
 def study_total(size: float) -> float:
     """The price study's total for a system of `size` kWp without VAT (SOURCES["cost"]): the smaller of 1'628 × size + 5'278 and
-    681 × size + 76'265, as in the study's formula MIN(...; ...). The second line is lower from about 75 kWp on. Until App 5.5.0 the app
-    took only the first, so 100 kWp cost CHF 168'100 instead of 144'400 (review round 2, A13)."""
+    681 × size + 76'265, as in the study's formula MIN(...; ...). The second line is lower from about 75 kWp on, e.g. 100 kWp cost
+    CHF 144'400 and not 168'100."""
     return min(1628 * size + 5278, 681 * size + 76265)
 
 
@@ -1620,7 +1623,7 @@ def ws() -> dict:
         # overwrite it; the sidebar shows a message, and the workspace starts empty.
         if path is not None and path.exists():
             try:
-                # utf-8-sig also reads a file saved with a byte order mark (BOM), which some editors on Windows add (review round 2, A+).
+                # utf-8-sig also reads a file saved with a byte order mark (BOM), which some editors on Windows add.
                 stored = clean_workspace(json.loads(path.read_text(encoding="utf-8-sig")), CTX.meta["heating_groups"])
             except (OSError, ValueError, RecursionError, OverflowError) as problem:
                 # Keep the unusable file under a new name with the time, e.g. x.json -> x.unreadable-20261204-093000.json; if even the rename
@@ -1744,8 +1747,8 @@ CONTACT_KINDS = ("Call", "Visit", "Meeting", "Letter")
 
 def complete_activity(aid: str) -> None:
     """Marks an activity as done, as "Done" in a list or among the alerts does, with the rule of the activity dialog: a done contact moves
-    the building's deal from New to Contacted (review round 2, A4: the Done buttons only set the mark, so the deal stayed in New and the
-    alert "first contact not planned" came up). A done activity without a date gets today, as in add_activity(). Saves."""
+    the building's deal from New to Contacted, so that it does not stay in New with the alert "first contact not planned". A done
+    activity without a date gets today, as in add_activity(). Saves."""
     a = ws()["activities"][aid]
     a["done"] = True
     a["date"] = a.get("date") or today()
@@ -1775,7 +1778,7 @@ def next_activity(egid) -> dict | None:
     (owner's report of 4.12.2026, App 5.1.3): until something new is planned, its deal counts as without a next step, so the alerts
     show both from the start, and marking the overdue activity done lowers their number instead of bringing up a new alert."""
     # activities() is sorted, so the first open entry dated today or later is the earliest; None if there is none. A note is no step:
-    # the calendar does not show notes, and a dated note hid the alert "first contact not planned" (review round 2, A9).
+    # the calendar does not show notes, and a dated note would hide the alert "first contact not planned".
     t = today()
     return next((a for a in activities(egid=egid) if not a["done"] and a["kind"] != "Note" and a["date"] and a["date"] >= t), None)
 
@@ -1825,7 +1828,7 @@ def alerts() -> list[dict]:
     """What needs attention: overdue activities, open deals without a next step, deals that sit too long in one stage."""
     # t: today as ISO text; stall: the days after which an open deal counts as stalled.
     t, out, stall = today(), [], int(setting("stall_days", 14))
-    # Overdue: open and dated before today, notes left out (an open note with a past date gave "Overdue: note"; review round 2, A9).
+    # Overdue: open and dated before today, notes left out (a note is no task, so an old note is not overdue).
     # Activities on buildings that are no longer in the data file are skipped.
     for a in activities():
         if not a["done"] and a["kind"] != "Note" and a["date"] and a["date"] < t and (a["egid"] is None or a["egid"] in CTX.df.index):
@@ -1956,7 +1959,7 @@ def load_demo() -> bool:
     cids = [customer(i) for i in range(min(12, len(picks)))]
     # Why a deal was lost (the tile "Won and lost by month" and the deal form show it), and a note on some deals.
     # Reasons and notes say nothing about a real building or its owner (roof, money): the demo hangs invented cases on real building
-    # numbers, and the repository is public (review round 2, B8).
+    # numbers, and the repository is public.
     lost_reasons = iter(["Demo: chose another offer", "Demo: not now"])
     notes = {"Negotiation": "Demo: discuss battery storage.", "Offer": "Demo: explain the federal one-off payment.", "Site visit": "Demo: check roof and meter cabinet."}
     # One deal per building. Each deal gets the history its stage implies: added; a first call unless it is still new; for offer,
@@ -2258,7 +2261,7 @@ CAL_CSS = _BASE_CSS + """
 """
 # CAL_JS: the weekday names as a header row, then one cell per day with its number and at most `max` entries ("+ n more" for the
 # rest); the mode adds the class week or strip. A click on an entry reports "item" (its id), a click on "+ n more" shows the day's other
-# entries in place (it opened a new activity, as a click on the day does; review round 2, A+), a click elsewhere in a day "day" (its date).
+# entries in place, a click elsewhere in a day "day" (its date).
 CAL_JS = """export default function(component) {
   const { data, setTriggerValue, parentElement } = component;
   """ + _ESC + """
@@ -2527,8 +2530,7 @@ def activity_dialog(aid: str | None = None, egid: int | None = None, customer: s
     if b1.button("Save", type="primary", width="stretch"):
         fields = {"kind": kind, "title": title.strip(), "date": day.isoformat() if day else "", "time": time.strftime("%H:%M") if time else "", "customer": who, "note": note.strip(), "done": is_done}
         if aid:
-            # An activity saved without a building takes the one chosen now; until App 5.5.0 the deal was created but the activity kept
-            # no building (review round 2, A5).
+            # An activity saved without a building takes the one chosen now, the building whose deal the dialog creates.
             w["activities"][aid].update({**fields, **({"egid": int(egid)} if egid is not None else {})})
         else:
             add_activity(egid=egid, store=False, **fields)
@@ -2816,7 +2818,7 @@ def talking_points(row: pd.Series) -> list[str]:
         ql, ft = (c.meta.get("final_test") or {}).get("qualified_leads"), c.meta.get("final_test") or {}
         # e.g. 3.0 against 1.0 in 100 -> "about 3.0 times as often"; without those figures: "more often than others".
         # Worded as an association, not as a sequence: the register date is the date of the entry, and heat pump and solar panels are
-        # often one renovation project (review round 2, B1; it said that owners "who had just replaced their heating installed").
+        # often one renovation project.
         often = f"about {ql['signal_per_100'] / ft['base_rate_per_100']:.1f} times as often as the average building, {ql['signal_per_100']:.1f} against {ft['base_rate_per_100']:.1f} in 100 in {ft['outcome_year']} (often one renovation project). The register sometimes enters the date late" if ql and ft.get("base_rate_per_100") else "more often than others"
         out.append(f"Heat pump entered in the register in {int(row['heating_year'])}: older buildings with a recently registered heat pump got solar panels {often}." if known(row["heating_year"]) else "Heat pump entered in the register recently.")
     # Roof: suitable area, potential and the orientation of the best face.
@@ -3101,7 +3103,7 @@ def tile_pipeline() -> None:
     # Draw the component; `picked` is what the user clicked in this run, if anything.
     picked = got(C_PIPE(key="h_pipe", data=data, on_pick_change=_noop), "pick")
     # The pool opens the lead list on untouched Top 5 % leads of the whole territory, the leads the tile counts (an area chosen before
-    # stayed, so the list showed fewer; review round 2, A6); a stage or a box opens the pipeline.
+    # is reset, so that the list shows as many); a stage or a box opens the pipeline.
     if picked == "pool":
         preset_view(DEFAULT_VIEW, l_strength="Top 5%", l_status="Untouched", l_area=WHOLE)
         go("leads")
@@ -3253,8 +3255,8 @@ def tile_upcoming() -> None:
     """Tile "Coming up": starts and ends of campaigns in the next 30 days."""
     t, end = today(), (dt.date.today() + dt.timedelta(days=30)).isoformat()
     section("Coming up", "next 30 days")
-    # (date, text, campaign) for every start and end within the next 30 days, by date. A campaign of one day shows once, as "On"
-    # (it showed as "Starts" and "Ends" on the same day; review round 2, A11).
+    # (date, text, campaign) for every start and end within the next 30 days, by date. A campaign of one day shows once, as "On",
+    # instead of "Starts" and "Ends" on the same day.
     def label(k: dict, x: str) -> str:
         return "On" if k.get("start") == k.get("end") else ("Starts" if x == "start" else "Ends")
     events = sorted([(k[x], f"{label(k, x)}: {k['name']}", k) for k in ws()["campaigns"].values() for x in ("start", "end")
@@ -3414,8 +3416,8 @@ def tile_closed() -> None:
 def tile_revenue() -> None:
     """Tile "Won value by month": the value of the deals won in each of the last six months, by the month they were marked won (owner's
     wish of 4.12.2026, decision E-062). Title only: the year's total stands under the key figure "Won in …" (decision E-064).
-    Called "Revenue by month" until 5.5.0; it is the value of orders taken, without VAT, not revenue booked (review round 2, B4).
-    TILE_NAMES maps the old name, so that a saved tile choice keeps the tile."""
+    It shows the value of orders taken, without VAT, not revenue booked. TILE_NAMES maps the old name "Revenue by month", so that a
+    saved tile choice keeps the tile."""
     won = {e: d for e, d in my_deals().items() if d["stage"] == "Won"}
     section("Won value by month", about=ABOUT_VALUE)
     # Value of the deals won per month, by the month of stage_since; a month without a win shows 0.
@@ -3442,8 +3444,8 @@ def sales_velocity(deals: dict[int, dict]) -> dict | None:
             if closed[e].get("created") and closed[e]["created"] <= closed[e]["stage_since"]]
     if not days:
         return None
-    # Open deals count from Contacted on: a deal in New is only a lead put on the list, so a click on "Add to pipeline" for 200 leads made
-    # the figure ten times larger (review round 2, A1). Same stages as the KPI "Deals in progress".
+    # Open deals count from Contacted on: a deal in New is only a lead put on the list, and a click on "Add to pipeline" for 200 leads
+    # would make the figure ten times larger. Same stages as the KPI "Deals in progress".
     out = {"open": sum(d["stage"] in OPEN_STAGES[1:] for d in deals.values()), "won": len(won), "closed": len(closed), "rate": len(won) / len(closed),
            "average": float(np.mean([deal_value(e) for e in won])), "days": float(np.mean(days))}
     out["month"] = out["open"] * out["rate"] * out["average"] / out["days"] * 30
@@ -3586,7 +3588,7 @@ def tile_spend() -> None:
     spend: dict[tuple[str, str], float] = {}
     undated = 0
     for k in ws()["campaigns"].values():
-        # A launched campaign without a start date counts from its launch day (it was left out; review round 2, A+).
+        # A launched campaign without a start date counts from its launch day.
         first = k.get("start") or k.get("launched")
         if not first:
             undated += 1
@@ -3696,8 +3698,8 @@ def home(sales: bool) -> None:
         won = [e for e, d in deals.items() if d["stage"] == "Won" and str(d.get("stage_since", ""))[:4] == t_[:4]]
         # "Deals in progress" leaves out New, while Pipeline counts New as open; its (i) box says which stages count.
         stall = int(setting("stall_days", 14))
-        # "next": the first appointment from now on, else one for all day; in the afternoon the morning's first showed as next (review
-        # round 2, A10).
+        # "next": the first appointment from now on, else one for all day, so that in the afternoon the morning's appointments do not
+        # show as next.
         clock = dt.datetime.now().strftime("%H:%M")
         ahead = [x for x in now if not x["time"] or x["time"] >= clock]
         nxt = next((x for x in ahead if x["time"]), ahead[0] if ahead else None)
@@ -4012,7 +4014,7 @@ def page_leads() -> None:
         """The list of this page. Ticked rows get actions above the list: add to the pipeline, add to a campaign, export as CSV."""
         bar = st.container()   # the actions for ticked rows sit above the list
         # The column "Signals" is shown only in the layout "List", where the rows have room. A click on a row shows it in the quick view.
-        # The page is part of the key: a tick on another page stayed selected without showing (review round 2, A7).
+        # The page is part of the key, so that a tick on another page does not stay selected without showing.
         r = rows(f"l_rows_{nonce}_{page}", lead_rows(top, (page - 1) * per_page + 1, [x for x in cols if mode == "List" or x != "Signals"]), selected=current(), checks=True)
         if r.pick is not None:
             st.session_state["peek"] = int(r.pick)
@@ -4183,7 +4185,7 @@ def trip(row: pd.Series) -> None:
     with left:
         nonce, bar = st.session_state.get("t_nonce", 0), st.container()   # the actions for ticked rows sit above the list
         # Rows with the distance on the right; the key carries building, nonce, radius, strength and the untouched switch, so that a new
-        # nonce clears the ticks and a tick of a row no longer listed does not stay selected (review round 2, A7).
+        # nonce clears the ticks and a tick of a row no longer listed does not stay selected.
         r = rows(f"t_rows_{egid}_{nonce}_{radius}_{strength}_{untouched}", lead_rows(shown, cols=("Type and year", "Roof", "Status"), distances=dict(zip(shown["egid"].astype(int), shown["km"]))), checks=True, dense=True)
         # The cap of the map is named only where it cuts something off.
         if len(near) > len(shown):
@@ -4269,21 +4271,21 @@ def calculation(row: pd.Series, title: str) -> None:
         return float(round(price_study(z), -1))
 
     def subsidy_default(z: float) -> float:
-        """The federal one-off payment per kWp for a system of `z` kWp (SOURCES["subsidy"]): CHF 360 per kW for the first 30 kW and
-        CHF 300 per kW for the part above, averaged over the whole size and rounded to whole francs.
+        """The federal one-off payment per kWp for a system of `z` kWp (SOURCES["subsidy"]): CHF 360 per kW for the first 30 kW, CHF 300
+        per kW from 30 to 100 kW and CHF 250 per kW for the part above 100 kW, averaged over the whole size and rounded to whole francs.
 
         The rates apply per power share, as published payment calculators and installers count them (web search of 4.12.2026 after the
-        independent review, R-09; Pronovo's decision is binding): 40 kWp get 30 × 360 + 10 × 300 = CHF 13'800, i.e. CHF 345 per kWp.
-        A single rate for the whole system made the payment drop from 29 to 30 kWp."""
+        independent review, R-09; Pronovo's decision is binding): 40 kWp get 30 × 360 + 10 × 300 = CHF 13'800, i.e. CHF 345 per kWp;
+        150 kWp get 30 × 360 + 70 × 300 + 50 × 250 = CHF 44'300, i.e. CHF 295 per kWp. A single rate for the whole system made the
+        payment drop from 29 to 30 kWp."""
         if z <= 0:
             return 360.0
-        return float(round((360.0 * min(z, 30.0) + 300.0 * max(z - 30.0, 0.0)) / z))
+        return float(round((360.0 * min(z, 30.0) + 300.0 * min(max(z - 30.0, 0.0), 70.0) + 250.0 * max(z - 100.0, 0.0)) / z))
 
     def own_default(z: float) -> int:
         """The default self-consumption in % for size `z`: 35 % (1–2 dwellings) or 47 % (SOURCES["own"]) up to the starting size, and above
-        it lower in proportion, because the building uses about the same electricity while the system produces more. Until App 5.5.0 it
-        stayed at 35 % for any size, so twice the system paid back sooner (EGID 98718: 14–19 years at 13.3 kWp, 12–16 at 29.8 kWp;
-        review round 2, A12)."""
+        it lower in proportion, because the building uses about the same electricity while the system produces more. With a fixed share
+        a larger system would pay back sooner than a smaller one."""
         return int(round((35 if small else 47) * min(1.0, start / z))) if z > 0 else (35 if small else 47)
 
     def size_changed() -> None:
@@ -4334,8 +4336,8 @@ def calculation(row: pd.Series, title: str) -> None:
     else:
         text = (f"{years[0]:.0f} year{'' if f'{years[0]:.0f}' == '1' else 's'}" if f"{years[0]:.0f}" == f"{years[-1]:.0f}"
                 else f"{years[0]:.0f}–{years[-1]:.0f} years")
-    # A payback beyond the usual life of a system (25 to 30 years, an assumption) means it does not pay back; it showed without a note,
-    # e.g. "155–346 years" (review round 2, B5).
+    # A payback beyond the usual life of a system (25 to 30 years, an assumption) means it does not pay back; a note says so, e.g. under
+    # "155–346 years".
     beyond = years[0] != float("inf") and years[0] >= 25
     # The saving per year uses the chosen self-consumption, the same formula as payback().
     facts([("Payback", text, "longer than a system's life of 25 to 30 years" if beyond else "self-consumption ±10 points"), ("Production", f"{fmt_int(production)} kWh", "per year"), ("Net investment", f"CHF {fmt_int(invest)}", "after subsidy" + (" and tax saving" if tax else "")),
@@ -4504,7 +4506,7 @@ def page_building() -> None:
             if d is None:
                 st.button("Add to pipeline", on_click=set_deal, args=(egid,), type="primary", width="stretch", icon=":material/add:")
             else:
-                # A demo deal hangs an invented case on a real building number: say so (review round 2, B8).
+                # A demo deal hangs an invented case on a real building number: say so.
                 if d.get("demo"):
                     st.html("<div class='sf-note'>Demo: invented case, not about the owner.</div>")
                 # Deal form: stage, owner, size, reason if lost, and note. The reason field always shows: a form only reruns on "Save", so a field
@@ -4649,7 +4651,7 @@ def page_customer() -> None:
     with a4.popover("Delete", icon=":material/delete:", width="stretch"):
         st.write("The customer is removed. Buildings, deals and activities stay.")
         if st.button("Delete this customer", type="primary"):
-            # Deals and activities keep no reference to the deleted customer (activities kept it; review round 2, A+).
+            # Deals and activities keep no reference to the deleted customer.
             for d in list(w["deals"].values()) + list(w["activities"].values()):
                 if d.get("customer") == cid:
                     d["customer"] = ""
@@ -4683,7 +4685,7 @@ def page_customer() -> None:
             if found:
                 l1, l2 = st.columns([3, 1], vertical_alignment="bottom")
                 pick = l1.selectbox("Match", found, format_func=lambda e: f"{c.df.at[e, 'label']} · {c.df.at[e, 'municipality']}", label_visibility="collapsed", key=f"cu_m_{cid}")
-                # A building whose deal belongs to another customer is not taken over without a word (review round 2, A+).
+                # A building whose deal belongs to another customer is not taken over without a word.
                 other = (deal(pick) or {}).get("customer", "")
                 if other and other != cid and other in w["customers"]:
                     st.html(f"<div class='sf-note'>This building belongs to {esc(w['customers'][other]['name'])}. Link moves it to this customer.</div>")
@@ -4994,8 +4996,8 @@ def opportunity_matrix(t: pd.DataFrame, chosen: str) -> None:
     names = alt.Chart(pd.DataFrame({"x": [lo, lo], "y": [top, bottom], "label": ["Untapped: little PV, high expectation", "Slow: little PV, low expectation"]})).mark_text(align="left", fontSize=11, opacity=0.8, dy=-2).encode(x="x:Q", y="y:Q", text="label:N") + \
         alt.Chart(pd.DataFrame({"x": [hi, hi], "y": [top, bottom], "label": ["Proven: much PV, high expectation", "Much PV, low expectation"]})).mark_text(align="right", fontSize=11, opacity=0.8, dy=-2).encode(x="x:Q", y="y:Q", text="label:N")
     chart(rules + points + names, 440)
-    # The PV share of an area is itself an input of the model, so most areas lie near a diagonal; the label of the lower right field no
-    # longer says "Saturating", which read as a finding (review round 2, B7).
+    # The PV share of an area is itself an input of the model, so most areas lie near a diagonal; the labels only describe the fields
+    # and draw no conclusion.
     st.html("<div class='sf-note'>Circle size: buildings without PV · yellow: chosen area · dashed: medians · the PV share is itself a model input, "
             "so the two axes go together</div>")
 
@@ -5421,8 +5423,7 @@ def launch(k: dict, sent: list[int]) -> None:
 
 
 def launch_by_hand(k: dict) -> None:
-    """Where the budget buys no contact or the target is empty, a campaign can still go to the buildings added by hand from the lead list
-    (review round 2, A+: such a campaign could not be launched at all)."""
+    """Where the budget buys no contact or the target is empty, a campaign can still go to the buildings added by hand from the lead list."""
     hand = [int(x) for x in k.get("manual", []) if x in CTX.df.index]
     if hand and st.button(f"Launch to the {fmt_n(len(hand), 'building')} added by hand", type="primary", icon=":material/rocket_launch:", key=f"k_launch_hand_{k.get('id', '')}"):
         launch(k, hand)
@@ -5437,8 +5438,8 @@ def campaign_pool(k: dict, with_deals: bool = False, with_campaigns: bool = Fals
     them, so they could not count as something the campaign brought in. The user can still add
     them by hand. `with_deals=True` keeps them, to count how many the target lost.
 
-    Buildings that another launched campaign has sent to and that is not done yet are left out too (review round 2, A2): a deal on such
-    a building counted as a success of both campaigns, and a second campaign with the same target drew the same buildings again.
+    Buildings that another launched campaign has sent to and that is not done yet are left out too: otherwise a deal on such a building
+    would count as a success of both campaigns, and a second campaign with the same target would draw the same buildings again.
     `with_campaigns=True` keeps them, to count how many the target lost."""
     # A stable sort keeps the rank order within both parts.
     pool = CTX.pool.sort_values("set_back", kind="stable")
@@ -5620,7 +5621,7 @@ def page_campaigns() -> None:
             b1, b2, _ = st.columns(3)   # the third column keeps the two buttons as wide as the three of the plan
             b1.download_button("Export recipients (CSV)", pd.DataFrame({"egid": got_["egid"].to_numpy(), "building": got_["label"].to_numpy(), "municipality": got_["municipality"].to_numpy(), "area": got_["area"].to_numpy(), "stage": [stage_of(e) or "" for e in got_["egid"]]}).pipe(csv_bytes),
                                file_name="solarfinder_campaign.csv", mime="text/csv", width="stretch", icon=":material/download:")
-            # Reopen asks first, as Delete does: one click dropped the recipients and their results (review round 2, A+).
+            # Reopen asks first, as Delete does, because it drops the recipients and their results.
             with b2.popover("Reopen planning", width="stretch", icon=":material/undo:"):
                 st.write("Drops the frozen recipients, so that budget and target can change again. The campaign no longer shows what became of them.")
                 if st.button("Reopen planning", type="primary", key=f"k_reopen_{kid}"):
@@ -5654,8 +5655,7 @@ def page_campaigns() -> None:
                 # of them are among those buildings anyway.
                 in_top = set(s["top"]["egid"])
                 # Flyers, ads and bill inserts reach everyone in the area, not the best-ranked buildings first: their potential customers
-                # are those of a random pick of as many buildings (review round 2, A3; until App 5.5.0 they counted the best-ranked
-                # buildings, e.g. CHF 1.00 per potential customer for social media ads).
+                # are those of a random pick of as many buildings (see CHANNEL_UNTARGETED).
                 untargeted = k["channel"] in CHANNEL_UNTARGETED
                 e, extra = (s["random"] if untargeted else s["expected"]), [x for x in k.get("manual", []) if x in c.df.index and x not in in_top]
                 absorbed = sum(1 for x in k.get("manual", []) if x in c.df.index and x in in_top)
@@ -5668,8 +5668,8 @@ def page_campaigns() -> None:
                 # customers reached (the expected first installations among the contacts, from any installer: the likely buyers the campaign
                 # reaches, not the ones it wins over) and the cost per potential customer (cost ÷ potential customers). What a note said stands
                 # in the (i) box: the buildings added by hand in that of the contacts, and for a channel that cannot be aimed at buildings,
-                # why its number counts a random pick (E-063, N2; review round 2, A3). The lift against a random pick is gone from the tiles; "Compare budgets" and
-                # the curve still show it. At most three paragraphs per box (tooltip rule, E-063), so the hand-picked buildings, which add
+                # why its number counts a random pick (E-063, N2). The lift against a random pick is gone from the tiles; "Compare budgets"
+                # and the curve still show it. At most three paragraphs per box (tooltip rule, E-063), so the hand-picked buildings, which add
                 # to neither tile, are told with the contacts.
                 # Grammar for one building and a plain sentence where the hand-picked buildings add (almost) nothing (independent test of
                 # App 5.4.0, K4); "best-ranked first" only where the channel can be aimed at buildings (K5). The box says that the three
@@ -5870,8 +5870,7 @@ goto = st.session_state.pop("goto", None)
 if goto:
     st.switch_page(PAGES[goto])
 # The key of the current page (two pages share the title "Home", so the page object is compared first). The building page is not
-# stored as "here", so "Back to …" on it leads to the page the user came from, the customer page included (it led to the customer
-# list; review round 2, A+).
+# stored as "here", so "Back to …" on it leads to the page the user came from, the customer page included.
 here = next((k for k, p_ in PAGES.items() if p_ is current), next((k for k, p_ in PAGES.items() if p_.title == current.title), "home"))
 if here != "building":
     st.session_state["here"] = here
@@ -5939,7 +5938,7 @@ with st.sidebar:
         st.download_button("Export workspace (JSON)", json.dumps(w_, ensure_ascii=False, indent=1).encode("utf-8"), file_name="solarfinder_workspace.json", mime="application/json", width="stretch", icon=":material/download:")
         # Import: accepted only if it passes the checks of clean_workspace(); otherwise the current workspace stays as it is. The same upload
         # is not imported twice (file_id). RecursionError: a JSON file nested thousands of levels deep; OverflowError: a number too large
-        # for a float, e.g. 10**400 (review round 2, A+).
+        # for a float, e.g. 10**400.
         upload = st.file_uploader("Import a workspace", type="json")
         if upload is not None and st.session_state.get("imported") != upload.file_id:
             try:
@@ -5947,7 +5946,7 @@ with st.sidebar:
                 # Replace the workspace, remember the file id, write the file if one is named, draw again.
                 st.session_state["ws"], st.session_state["imported"] = incoming, upload.file_id
                 # Forms that show workspace values (campaigns, home tiles, lead columns) keep their old values under their widget keys and
-                # wrote them back over the imported ones, e.g. a budget of 9'000 became 3'000 again (review round 2, A14). Dropping these
+                # would write them back over the imported ones, e.g. turn an imported budget of 9'000 into the old 3'000. Dropping these
                 # keys makes them read the imported workspace.
                 for key in [x for x in st.session_state if isinstance(x, str) and x.startswith(("k_", "h_tiles", "h_stall", "l_cols"))]:
                     del st.session_state[key]
@@ -6002,7 +6001,7 @@ st.session_state["demo_checked"] = True
 # asked: the user pressed "Load demo data". load_demo() returns False in a territory with fewer than 6 buildings without PV, and then the
 # sidebar says so instead of doing nothing (independent app test of 4.12.2026, A-16).
 asked = st.session_state.pop("do_demo", False)
-# Not over a workspace file that could not be read: the demo was written into its place without a word (review round 2, A+).
+# Not over a workspace file that could not be read, which the demo would otherwise replace without a word.
 if asked or (first_run and not any(ws()[part] for part in ("customers", "deals", "activities", "campaigns")) and not st.session_state.get("ws_error")):
     if load_demo():
         st.rerun()

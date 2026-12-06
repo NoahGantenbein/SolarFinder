@@ -129,7 +129,9 @@ and in the area tiles of the marketing home, and for one area of 300 buildings o
 lists, lead strength ranks a building within its type in the territory the user chooses, or in the whole canton if none is
 chosen, because a team works in its territory and needs a top group there. The adoption rates stay those of the canton's
 classes. On a campaign plan the expected number is called potential customers reached: the likely buyers among the contacts,
-from any installer, not the ones the campaign wins over.
+from any installer, not the ones the campaign wins over. A campaign leaves out buildings that already have a deal and the
+recipients of other running or planned campaigns, so that a deal counts for one campaign only. Flyers, ads and bill inserts
+cannot be aimed at single buildings, so for them the plan counts what a random pick of as many buildings expects.
 
 The four charts for our slides are in `docs/figures/`, each PNG next to a CSV of its numbers, drawn by notebook 04.
 
@@ -203,19 +205,18 @@ followed a full review: the same number reads the same on every page, the map mo
 Campaigns. Version 5.2 added money to the CRM: each deal is worth the system price at its size by the price study, without VAT,
 until the user enters a figure of their own. We chose what the installer takes in, not the owner's price: the VAT goes to the
 tax office, and the federal one-off payment and the tax saving go to the owner. The calculator keeps the owner's view. The sales
-home now shows revenue by month and the sales velocity (open deals × win rate × average won deal ÷ days to win), the marketing
-home the spend by month and each campaign's cost against the value of the deals its recipients opened. Version 5.3 made the
-campaign page simpler: it shows the potential contacts of the chosen target next to the contacts the budget buys, offers eight
-channels with a starting cost each (five of them from public prices, three our own assumptions), and drops the control group.
-Flyers, ads and bill inserts cannot be aimed at single buildings; since version 5.6 the plan counts for them what a random pick
-of as many buildings expects (until then it counted the best-ranked buildings and called that an upper limit). After launch the
-app still follows the planned recipients as if they were the buildings reached, which for these channels is a simplification. Every tooltip now says only what a figure means or where it comes from. Version 5.4 followed a further
-review by the project owner: no ranges around expected numbers, a calendar as the first view of the agenda, 25 leads per page,
-and three larger tiles in the campaign plan, among them the cost per potential customer. Version 5.5 dropped the choice to
-compare a territory's leads with the whole canton and renamed the campaign plan's expected number to potential customers
-reached, with a tooltip that names the classes behind the adoption rates. It no longer computes the ranges it had stopped
-showing. Version 5.6.0 followed a second review round on 6 December 2026 (E-066): its fixes are listed at the top of
-`app.py`, and this document and the README were made consistent with the notebooks.
+home now shows the value won by month and the sales velocity (open deals from Contacted to Negotiation × win rate × average won
+deal ÷ days to win), the marketing home the spend by month and each campaign's cost against the value of the deals its
+recipients opened. Version 5.3 made the campaign page simpler: it shows the potential contacts of the chosen target next to the
+contacts the budget buys, offers eight channels with a starting cost each (five of them from public prices, three our own
+assumptions), and drops the control group. After launch the app follows the planned recipients as if they were the buildings
+reached, which for flyers, ads and bill inserts is a simplification. Every tooltip now says only what a figure means or where it
+comes from. Version 5.4 followed a further review by the project owner: no ranges around expected numbers, a calendar as the
+first view of the agenda, 25 leads per page, and three larger tiles in the campaign plan, among them the cost per potential
+customer. Version 5.5 dropped the choice to compare a territory's leads with the whole canton and renamed the campaign plan's
+expected number to potential customers reached, with a tooltip that names the classes behind the adoption rates. It no longer
+computes the ranges it had stopped showing. A second review round brought further fixes, listed at the top of `app.py`, and made
+this document and the README consistent with the notebooks.
 
 Before each version we tested the app in two ways: an automated test that opens every page in about 200 situations with
 Streamlit's own test runner and checks, among other things, that the same figure reads the same on every page, and a separate
@@ -264,22 +265,22 @@ and 50% above their expected number in 2025, against 81% of those with 1'000 to 
 
 Expected numbers rest on the adoption rates of the classes, weighted within each class by the model's probabilities. Where two
 classes meet, a lead listed lower can show a slightly higher rate than one above it, by up to about 9% without new builds. The
-app shows no range. The one we computed was narrower than the true uncertainty: in 2025 it held the actual number for 89% of random
-lists of 500 buildings but for only 69% of the areas with 300 or more buildings, because the market fell below the years the
-range spans. Heating, a recently added heat pump and solar panels on the same plot are not in the model. A filter on them
+app shows no range. The one we computed was narrower than the true uncertainty: in 2025 it held the actual number for 89% of
+random lists of 500 buildings but for only 69% of the areas with 300 or more buildings, because the market fell below the years
+the range spans. Heating, a recently added heat pump and solar panels on the same plot are not in the model. A filter on them
 changes which buildings count, not their rates, although in the final test buildings with a recent heat pump got a first system
-at 5.4 per 100 against 1.99 on average. The app says so where it shows these numbers. The heat-pump signal is the year the
-heat pump was entered in the building register, not the year it was installed, so a municipality's register update can show as
-a batch: in Wettswil am Albis about a fifth of the leads carry the signal, against 2.7% in the canton.
+at 5.4 per 100 against 1.99 on average. The app says so where it shows these numbers. The heat-pump signal is the year the heat
+pump was entered in the building register, not the year it was installed, so a municipality's register update can show as a
+batch: in Wettswil am Albis about a fifth of the leads carry the signal, against 2.7% in the canton.
 
 The calculator on the building page gives the owner a first estimate, not an offer. Its payback is simple: the net investment
-divided by the yearly saving, without discounting, degradation of the panels or a value over the system's lifetime. The user
-can change every default:
+divided by the yearly saving, without discounting, degradation of the panels or a value over the system's lifetime. A payback
+of 25 years or more is marked as longer than a system's life of 25 to 30 years. The user can change every default:
 
 | Input | Default | Source |
 |---|---|---|
 | Price | the lower of CHF 1'628 × kWp + 5'278 and CHF 681 × kWp + 76'265 (the second from about 75 kWp), plus 8.1% VAT | price monitoring study 2025, EnergieSchweiz |
-| Federal one-off payment | CHF 360 per kW up to 30 kW and CHF 300 per kW above; the help notes CHF 400 and 340 for systems commissioned from 1 April 2027 | Energy Promotion Ordinance |
+| Federal one-off payment | by power share: CHF 360 per kW up to 30 kW, CHF 300 from 30 to 100 kW and CHF 250 above; the help notes CHF 400 and 340 for the first two shares of systems commissioned from 1 April 2027 (above 100 kW unchanged) | Energy Promotion Ordinance, Annex 2.1; [Federal Council decision of 25 Nov 2026](https://www.admin.ch/de/newnsb/5aKhPwpNDa3M) and [SFOE explanatory report](https://pubdb.bfe.admin.ch/de/publication/download/12571); [Pronovo](https://pronovo.ch/de/foerderinstrumente/neuerungen-einmalverguetung-photovoltaik/) |
 | Self-consumption | 35% for one or two dwellings, 47% for larger buildings, which assumes a self-consumption community (ZEV or LEG); lower when the system is larger than the suggested size | Swiss Federal Office of Energy |
 | Tax deduction | 0, until the user enters the owner's marginal tax rate | Zurich tax manual |
 | Running cost | 1% of the gross investment a year | our assumption |
