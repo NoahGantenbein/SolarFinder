@@ -51,16 +51,21 @@ the building, so we removed them.
 
 ### Testing the model ([notebook 04](../notebooks/04_evaluation.ipynb))
 
-Before fitting any model we locked away all PV systems built from 1 January 2025. On 1 December 2026 we ran the final test
-once. The model had learned from the reference dates 2019 to 2023 and ranked the 195'939 buildings of 31 December 2024, and we
-recorded its predictions before looking at the 3'901 first installations of 2025. Notebook 04 refits the model, matches the
-recorded predictions exactly and adds five benchmarks.
+The model rounds that chose our model, V22, validated only on the reference dates 2021 to 2023, each predicted from earlier
+years: a walk-forward (time-series) validation over reference dates. The year 2025 served as the temporal final test on
+1 December 2026. The model had learned from the reference dates 2019 to 2023 and ranked the 195'939 buildings of 31 December
+2024, and we recorded its predictions before looking at the 3'901 first installations of 2025. After the test we used 2025
+again (see the decisions below), so it is no longer an untouched test year. Notebook 04 refits the model, matches the recorded
+predictions exactly and re-scores the recorded predictions of five benchmarks, which were fitted in the project's working
+scripts, not in this repository.
 
 Our main measure H is the lift in the top 5% within each building type (one or two dwellings, three or more dwellings and
 other), averaged over both. Lift says how many times as often the top-ranked buildings installed as an average building, so 1
-is a random pick. Ranges in brackets are 95% ranges from a cluster bootstrap over the canton's 234 areas.
+is a random pick. Ranges in brackets are 95% ranges from a cluster bootstrap over the canton's 234 areas. They cover the choice
+of areas, not the change between years: learned each time only from earlier reference dates, V22 reached H 2.75 on the
+installations of 2023, 2.49 on those of 2024 and 2.82 on those of 2025.
 
-| Model | H | Lift in the top 5%, all buildings |
+| Model | H (fresh) | Lift in the top 5%, all buildings (fresh) |
 |---|---|---|
 | Solarfinder model (V22) | 2.82 (2.49 to 3.14) | 2.89 (2.62 to 3.17) |
 | Logistic regression | 2.70 | 2.35 |
@@ -69,16 +74,23 @@ is a random pick. Ranges in brackets are 95% ranges from a cluster bootstrap ove
 | Decision tree | 1.42 | 1.89 |
 | Two-feature rule | 1.26 | 1.83 |
 
-What we learned: the model clearly beats every simple rule, our own included. The logistic regression, a simpler comparison
-from outside the course, comes close on H. The difference of 0.12 ranges from −0.27 to 0.39, so on H we cannot call our model
+*Fresh*: the models learned up to 2023, the year before the ranking. The AUC, the chance that a building that installed is
+ranked above one that did not, was 0.69 for our model and 0.68 for the logistic regression.
+
+What we learned: the model clearly beats every simple rule, our own included. The logistic regression of the course, our
+linear baseline, comes close on H. The difference of 0.12 ranges from −0.27 to 0.39, so on H we cannot call our model
 better. Over all buildings the lift difference is 0.53 (0.28 to 0.75) in our favour. The first 1'000 buildings of the canton's
-list held 71 first installations in 2025, 3.6 times a random pick. In the app's real situation the model is one year older,
-because the PV register reports late, and H drops to 2.54.
+list, without new builds, held 71 first installations in 2025, 3.6 times a random pick. In the app's real situation the model
+is one year older, because the PV register reports late, and H drops to 2.54 (2.18 to 2.89). The logistic regression then
+reaches 2.53, level with our model, and without new builds it is ahead, 2.56 against 2.46. Our model's clear advantage is the
+one list for the whole canton (the order "Rank overall" in the app), where its lift stays 0.33 higher one year old (0.02 to
+0.58).
 
 The expected numbers were weaker. Each lead-strength class gets the adoption rate it had in an earlier year: the share of its
 buildings that got a first PV system from any installer. In the app's situation, 85 first installations happened in 2025 for
-every 100 expected, 77 for buildings with one or two dwellings and 122 for the larger ones. The market had fallen from 2.52
-first installations per 100 buildings in 2024 to 2.01 in 2025.
+every 100 expected, 77 for buildings with one or two dwellings and 122 for the larger ones. Over all classes the gap is the
+market level: the rates of 2023 that this situation uses expected 2.36 first installations per 100 buildings, and 2.01
+happened. The market had fallen from 2.52 first installations per 100 buildings in 2024 to 2.01 in 2025.
 
 Within a class the model keeps separating. In the largest class, the bottom 80% of the houses with one or two dwellings, the
 fifth with the lowest probabilities got 0.50 first installations per 100 buildings in 2025 and the fifth with the highest
@@ -127,8 +139,9 @@ Start from the decision, not from the model. Thinking the interface through befo
 and measures per building type, observed adoption rates instead of raw probabilities, and new builds kept but marked.
 
 Fix the rules before you look. We froze a model plan with target, split, main measure, benchmarks and a budget before computing
-results. We broke this once, openly: after the final test the model was reopened and a challenger measured on 2025 again. Its
-rule was fixed in advance, it failed, and V22 stayed, but 2025 is no longer an untouched test year.
+results, and V22 was fixed before the final test. After the test we used 2025 again, openly: for a fourth round with a
+challenger whose rule was fixed in advance (it failed, and V22 stayed), for the repeated benchmarks, the level of the expected
+numbers, the rate per building and the decision to drop the range. So 2025 is no longer an untouched test year.
 
 More was not better. New features, a search over settings, mixtures of models and stacking did not beat the plain average of
 two tree ensembles by a margin we could trust. With a rare event and features about buildings rather than owners, the signal
@@ -140,8 +153,9 @@ the range was narrower than the true uncertainty (see the limits below) and did 
 
 Some features should stay out even when they work. The share of foreign residents in a hectare separated installations more
 strongly than almost any other feature. Using it would nudge sales teams to avoid neighbourhoods by the origin of the people
-living there, so we decided before seeing any result to keep it out of the app's model. Related features still carry part of
-that pattern.
+living there, so we decided before comparing models to keep it out of the app's model. Related features still carry part of
+that pattern. The app still shows the party shares of the National Council election per municipality, in a collapsed box on
+Areas: they describe a municipality's electorate, are no feature of the model and say nothing about an owner.
 
 ## Our decisions in brief
 
@@ -157,13 +171,15 @@ estimates it.
 
 ### Test lock, final test and model choices
 
-We locked 2025 before opening the PV register and chose models only on the validation years 2021 to 2023, each predicted from
-earlier years. The first round compared decision trees, random forests and gradient boosting within a fixed budget and chose
-V19, the average of the best forest and the best boosting model. A second plan, shaped by the interface, led to V22 with 55
-features. A third round tested new features under a stricter rule, and none was accepted. In the one final test V19 scored
-slightly higher on H than V22, but the plan's rule had fixed V22 before the test, so we kept it. Afterwards we lifted the lock
-for the final model and the app. Methods beyond the course, such as SHAP and the logistic regression, each got a written
-reason.
+We chose models only on the reference dates 2021 to 2023, each predicted from earlier years (walk-forward validation), and
+kept 2025 for the temporal final test. The first round compared decision trees, random forests and gradient boosting within a
+fixed budget and chose V19, the average of the best forest and the best boosting model. A second plan, shaped by the
+interface, led to V22 with 55 features. A third round tested new features under a stricter rule, and none was accepted. In the
+final test on 1 December 2026 V19 scored slightly higher on H than V22, but the plan's rule had fixed V22 before the test, so
+we kept it. Afterwards we lifted the lock for the final model and the app, and used 2025 again: for a fourth round in which no
+challenger qualified (E-045), the repeated benchmarks of 3 December 2026 (E-043), the level of the expected numbers (E-042),
+the rate per building (E-060) and dropping the range (E-064). Methods beyond the course, such as SHAP and the cluster
+bootstrap, each got a written reason.
 
 ### Sources tested but not used
 
@@ -191,14 +207,15 @@ home now shows revenue by month and the sales velocity (open deals × win rate �
 home the spend by month and each campaign's cost against the value of the deals its recipients opened. Version 5.3 made the
 campaign page simpler: it shows the potential contacts of the chosen target next to the contacts the budget buys, offers eight
 channels with a starting cost each (five of them from public prices, three our own assumptions), and drops the control group.
-Flyers, ads and bill inserts cannot be aimed at single buildings, so for them the plan marks its expected number as an upper
-limit. After launch the app still follows the planned recipients as if they were the buildings reached, which for these channels
-is a simplification. Every tooltip now says only what a figure means or where it comes from. Version 5.4 followed a further
+Flyers, ads and bill inserts cannot be aimed at single buildings; since version 5.6 the plan counts for them what a random pick
+of as many buildings expects (until then it counted the best-ranked buildings and called that an upper limit). After launch the
+app still follows the planned recipients as if they were the buildings reached, which for these channels is a simplification. Every tooltip now says only what a figure means or where it comes from. Version 5.4 followed a further
 review by the project owner: no ranges around expected numbers, a calendar as the first view of the agenda, 25 leads per page,
 and three larger tiles in the campaign plan, among them the cost per potential customer. Version 5.5 dropped the choice to
 compare a territory's leads with the whole canton and renamed the campaign plan's expected number to potential customers
 reached, with a tooltip that names the classes behind the adoption rates. It no longer computes the ranges it had stopped
-showing.
+showing. Version 5.6.0 followed a second review round on 6 December 2026 (E-066): its fixes are listed at the top of
+`app.py`, and this document and the README were made consistent with the notebooks.
 
 Before each version we tested the app in two ways: an automated test that opens every page in about 200 situations with
 Streamlit's own test runner and checks, among other things, that the same figure reads the same on every page, and a separate
@@ -207,16 +224,24 @@ so this repository keeps only the check of the data file (`tests/check_data.py`)
 
 ### Publishing
 
-The app and its data file are public, without address text. The file holds each building's official number and, for buildings
-without PV, the estimated probability, rank and reasons. Since the number can be looked up in the public register, the app is
-in effect a public map of estimates per building. We chose this openness for the course. On every page, the box "About the
-data" under the menu says that the app knows buildings, not owners, and names the sources of the data.
+The app and its data file are public, without names and without address text. The file holds each building's official number
+(EGID) and coordinates and, for buildings without PV, the estimated probability, rank, class and reasons. Number and
+coordinates are themselves public in the open building register (GWR), where an address can be looked up, so the app is in
+effect a public map of estimates per building. We chose this openness for the course and kept the building level, not the
+hectare, because a lead list needs the building. Use in production would need a login with access rights, a data-protection
+check under the Swiss Federal Act on Data Protection (FADP, in German DSG), and respect for "no advertising" stickers and for
+owners who opt out. On every page, the box "About the data" under the menu says that the app knows buildings, not owners, and
+names the sources of the data.
 
 ## Limits, improvement potential and why the model performs as it does
 
 The event is rare. In 2025 about two of every 100 buildings without PV got a first system, and even the best class reached only
-a few: in the final test, the top 1% of buildings with one or two dwellings installed at 7.6 per 100. Most contacts will not
-buy this year, whatever the model says.
+a few: in the final test, the top 1% of buildings with one or two dwellings installed at 7.6 per 100 fresh and at 6.4 per 100 in
+the app's situation. Most contacts will not buy this year, whatever the model says.
+
+The target includes first systems on new builds, where the law often requires solar panels. Of the first installations of 2020
+to 2025 on buildings that stood at the reference date and still stand, about 1.9% came on buildings at most one year old. The
+app leaves new builds out unless the user includes them.
 
 The data describe buildings, not owners. Money, plans to renovate or sell and convictions are in no open source, and neither is
 ownership. The model ranks well on average but cannot pick single buyers. Our reading is that this is also why a linear model
@@ -225,20 +250,39 @@ comes close: the features hold a limited signal, and both models find most of it
 Today's data stand in for the past. The building register, roofs, zoning and protection exist only in today's state, so for
 past reference dates the model sees facts the app would not have had, such as a plot feature that is missing almost only for
 buildings demolished later. We left the buildings demolished since out of learning and out of H, but part of the measured
-quality may still come from such facts.
+quality may still come from such facts. In all, 32 of the 55 features (from group C of notebook 02) and the flag for an
+approximate construction year (`flag_year_from_period`) carry the state of our retrieval in November 2026 at every reference
+date. The themes zoning and location and heritage protection alone make up about 8% of the reasons (mean absolute SHAP values
+over the leads). How much these features flatter the test was not measured.
 
-The PV register reports late and has no reporting date, so the app's model is always a year older than it could be. The roof
-data are older and miss new buildings. Buildings protected only by their municipality are missing. Totals for small areas are
-uncertain: 41% of the areas under 300 buildings landed between 30% below and 50% above their expected number in 2025, against
-81% of those with 1'000 to 2'999 buildings.
+The PV register reports late and has no reporting date, so the app's model is always a year older than it could be. By our
+estimate, 1'000 to 2'100 of today's leads already have PV that is not yet reported: the register holds 3'636 first systems on
+residential buildings for January to October 2025 but only 1'520 for the same months of 2026, and the range assumes a market
+between roughly flat and 30% smaller. The roof data are older and miss new buildings. Buildings protected only by their
+municipality are missing. Totals for small areas are uncertain: 41% of the areas under 300 buildings landed between 30% below
+and 50% above their expected number in 2025, against 81% of those with 1'000 to 2'999 buildings.
 
 Expected numbers rest on the adoption rates of the classes, weighted within each class by the model's probabilities. Where two
-classes meet, a lead listed lower can show a slightly higher rate than one above it, by up to 8% without new builds. The app
-shows no range. The one we computed was narrower than the true uncertainty: in 2025 it held the actual number for 89% of random
+classes meet, a lead listed lower can show a slightly higher rate than one above it, by up to about 9% without new builds. The
+app shows no range. The one we computed was narrower than the true uncertainty: in 2025 it held the actual number for 89% of random
 lists of 500 buildings but for only 69% of the areas with 300 or more buildings, because the market fell below the years the
 range spans. Heating, a recently added heat pump and solar panels on the same plot are not in the model. A filter on them
 changes which buildings count, not their rates, although in the final test buildings with a recent heat pump got a first system
-at 5.4 per 100 against 1.99 on average. The app says so where it shows these numbers.
+at 5.4 per 100 against 1.99 on average. The app says so where it shows these numbers. The heat-pump signal is the year the
+heat pump was entered in the building register, not the year it was installed, so a municipality's register update can show as
+a batch: in Wettswil am Albis about a fifth of the leads carry the signal, against 2.7% in the canton.
+
+The calculator on the building page gives the owner a first estimate, not an offer. Its payback is simple: the net investment
+divided by the yearly saving, without discounting, degradation of the panels or a value over the system's lifetime. The user
+can change every default:
+
+| Input | Default | Source |
+|---|---|---|
+| Price | the lower of CHF 1'628 × kWp + 5'278 and CHF 681 × kWp + 76'265 (the second from about 75 kWp), plus 8.1% VAT | price monitoring study 2025, EnergieSchweiz |
+| Federal one-off payment | CHF 360 per kW up to 30 kW and CHF 300 per kW above; the help notes CHF 400 and 340 for systems commissioned from 1 April 2027 | Energy Promotion Ordinance |
+| Self-consumption | 35% for one or two dwellings, 47% for larger buildings, which assumes a self-consumption community (ZEV or LEG); lower when the system is larger than the suggested size | Swiss Federal Office of Energy |
+| Tax deduction | 0, until the user enters the owner's marginal tax rate | Zurich tax manual |
+| Running cost | 1% of the gross investment a year | our assumption |
 
 Where we see potential: measuring the model on real predictions over the coming year, dated yearly copies of the sources,
 municipal heritage inventories, roofs assigned to single buildings, and a stacking set up for the time structure of the data.
@@ -246,7 +290,8 @@ Signals outside the model, such as a recently added heat pump, could enter the e
 filter on them changes the rates too. Such a factor needs more than the one test year we have, so we left it for a later
 version. The biggest gain, data on owners and their intentions, is beyond open data. And the model measures likelihood, not effect:
 whether contacting an owner changes anything needs a field test with a control group. We took the control group out of
-the campaign page in version 5.3, because it added little to planning a campaign.
+the campaign page in version 5.3, because it added little to planning a campaign. So the deals a campaign shows are the deals
+among its recipients: a correlation, not what the campaign caused.
 
 ## Use of AI
 

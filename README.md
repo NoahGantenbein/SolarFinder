@@ -30,8 +30,9 @@ lead-strength class (04), then fit the final model, rank today's buildings and w
 runs no model: it reads that one file, checks it against the columns and metadata it needs (`REQUIRED_COLUMNS`,
 `REQUIRED_META` in `app.py`), and then only filters, sums and draws. Lead strength (Top 1% to Other) compares a building with
 the buildings of its type in the territory chosen in the sidebar, or in the whole canton if none is chosen. What users enter
-(customers, deals, activities, audiences, campaigns) stays in the browser session. The sidebar menu *Workspace* exports and
-imports it as a JSON file and removes or loads the demo data a new session starts with.
+(customers, deals, activities, audiences, campaigns) stays in the server's memory for this browser session only; export it to
+keep it. The sidebar menu *Workspace* exports and imports it as a JSON file and removes or loads the demo data a new session
+starts with.
 
 ## Repository map
 
@@ -67,8 +68,9 @@ one row per building, under GitHub's 100 MB limit. Notebook 03 runs the same che
 
 ## Run the notebooks
 
-Four notebooks rebuild `data/solarfinder.parquet` from open data. They are stored with every output, so they can be read
-without the data.
+Four notebooks build `data/solarfinder.parquet`. Notebooks 01 and 02 run from open data. Notebooks 03 and 04 also read files
+prepared by the project run that are not in this repository (see *What comes from the project run* below). The notebooks are
+stored with every output, so they can be read without the data.
 
 1. Make a separate environment with Python 3.12 and `notebooks/requirements.txt` (its first lines show how).
 2. Notebook 01 needs the program `unzip` for the Sonnendach archive (Deflate64, which Python's `zipfile` cannot read). macOS
@@ -80,14 +82,15 @@ without the data.
 |---|---|---|---|
 | 1 | `01_raw_data_retrieval.ipynb` | lists the 21 open data sources, checks the 76 raw files against their recorded fingerprints (or downloads them again), unpacks the archives | `data/unpacked/`, and `data/raw/` only when downloading |
 | 2 | `02_feature_engineering.ipynb` | cleans and links the sources over the building, builds the target and the 55 features at each reference date (31 Dec 2019 to 2024) and for today's stock | `data/work/`, `data/model/feature_table.parquet` |
-| 3 | `04_evaluation.ipynb` | fits the app's model again on the years before each test year, measures the adoption rates per class, recomputes the final test against five benchmarks, draws the charts for the slides | `results/hit_rates_by_class.csv`, `../docs/figures/` |
+| 3 | `04_evaluation.ipynb` | fits the app's model again on the years before each test year, measures the adoption rates per class, re-scores the recorded predictions of five benchmarks in the final test (fitted in the project's working scripts, not in this repository), draws the charts for the slides | `results/hit_rates_by_class.csv`, `../docs/figures/` |
 | 4 | `03_final_model.ipynb` | fits the final model on the reference dates 2019 to 2024, ranks today's buildings, adds the adoption rates and the reasons per building, writes and checks the app's data file | `../data/solarfinder.parquet` |
 
 **Why 04 runs before 03.** Notebook 03 reads the adoption rates that notebook 04 measures. The numbers of the notebooks follow
 the story (the model, then its evaluation), the order of running follows the files.
 
 **Data folders.** Everything under `notebooks/data/` stays out of git (`.gitignore`): 3.4 GB of downloads, 8.2 GB unpacked and
-0.8 GB of intermediate tables, several of them with one row per building. A reader gets the data with a new download.
+0.8 GB of intermediate tables, several of them with one row per building. A new download gives a newer state of the data; the
+exact results need the files of our retrieval of 18 November 2026, which the team keeps.
 
 | Folder | Content | Other folder with |
 |---|---|---|
@@ -111,8 +114,8 @@ in 12 processes; the cache keeps one file per block of 1'000 leads and computes 
 **Reproducing our results.** With the files of our retrieval (18 November 2026) in `data/raw/`, every notebook ends with its
 own checks: 01 reports all 76 raw files identical to the recorded fingerprints, 02 rebuilds the feature table exactly, 04 gets
 exactly the predictions recorded in the final test, and 03 checks its inputs, the reasons of every lead and the data contract.
-Each prints `ALL CHECKS PASSED`. On 4 Dec 2026 the file notebook 03 wrote matched the repository's data file in columns, types,
-values and metadata, apart from the time of writing. A new download gives a newer state of the data, because the publishers
+Notebooks 02, 03 and 04 print `ALL CHECKS PASSED`. On 4 Dec 2026 the file notebook 03 wrote matched the repository's data
+file in columns, types, values and metadata, apart from the time of writing. A new download gives a newer state of the data, because the publishers
 update most sources, some daily; notebook 02 then reports the differences.
 
 **What comes from the project run.** Notebook 03 computes the model, the ranking, the classes, the expected numbers and the
@@ -185,8 +188,11 @@ fingerprint.
 
 The public data file holds every residential building's official building number, location and facts from the open
 registers, and for buildings without PV the model's estimate: probability, rank, lead-strength class and the contributions of
-nine themes. It holds no address text. Since the building number can be looked up in the public register, the app is in
-effect a public map of estimated likelihoods to install. We chose to publish it this way for the course, and the app says on
-every page what the estimates are and are not. `.gitignore` keeps files with "address", "adress", "_local" or "_lokal" in their
-name and saved workspaces out of git, and the data check (`tests/check_data.py`) refuses a data file with a column that could
-hold addresses.
+nine themes. It holds no names and no address text. The building number (EGID) and the coordinates are themselves public in
+the open building register (GWR), where an address can be looked up, so the app is in effect a public map of estimated
+likelihoods to install. We chose to publish it this way for the course, and the app says on every page what the estimates are
+and are not. We keep the building level, not the hectare, because a lead list needs the building. Use in production would need
+a login with access rights, a data-protection check under the Swiss Federal Act on Data Protection (FADP, in German DSG), and
+respect for "no advertising" stickers and for owners who opt out. `.gitignore` keeps files with "address", "adress", "_local"
+or "_lokal" in their name and saved workspaces out of git, and the data check (`tests/check_data.py`) refuses a data file with
+a column that could hold addresses.
