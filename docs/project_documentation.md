@@ -77,8 +77,8 @@ The model had learned from the reference dates 2019 to 2023 and ranked the 195'9
 recorded its predictions before looking at the 3'901 first installations of 2025. After the test we used 2025 again (see the
 decisions below), so it is no longer an untouched test year. Notebook 04 refits the model, matches the recorded predictions
 exactly and re-scores the recorded predictions of four benchmarks, which were fitted in the project's working scripts, not in
-this repository. A fifth benchmark, a rule of thumb from our mini proposal (H 1.59), was removed after the test, because the
-interviews it was attributed to do not support it.
+this repository. How the models and benchmarks were tuned and chosen, round by round, is described in
+[notebooks/modelling_process.md](../notebooks/modelling_process.md).
 
 Our main measure H is the lift in the top 5% within each of two building types, (a) one or two dwellings and (b) three or more
 dwellings and other, averaged over the two. Lift says how many times as often the top-ranked buildings installed as an average
@@ -201,7 +201,8 @@ new features under a stricter rule, and none was accepted. In the final test on 
 than V22, but the plan's rule had fixed V22 before the test, so we kept it. Afterwards we lifted the lock for the final model
 and the app, and used 2025 again: for a fourth round in which no challenger qualified (E-045), the repeated benchmarks of 3
 December 2026 (E-043), the level of the expected numbers (E-042), the rate per building (E-060) and dropping the range (E-064).
-Methods beyond the course, such as SHAP and the cluster bootstrap, each got a written reason.
+Methods beyond the course, such as SHAP and the cluster bootstrap, each got a written reason. Every round with its candidates,
+settings and results is listed in [notebooks/modelling_process.md](../notebooks/modelling_process.md).
 
 ### Sources tested but not used
 
@@ -319,9 +320,10 @@ among its recipients: a correlation, not what the campaign caused.
 ## Use of AI
 
 The course asks that AI help be cited correctly. We used Claude by Anthropic throughout, mostly in Claude Code on a local Mac:
-the model Fable 5.2 until 2 December 2026 and Opus 5.5 from then on. AI wrote most of the code of the notebooks, the app and
-its tests, and first drafts of many texts, this document included. It ran the computations under our rule that every number
-must come from code run in the same session. Separate AI agents without our session history reviewed code and tested the app.
+the model Fable 5.2 until 2 December 2026 and Opus 5.5 from then on. For developing, evaluating and improving the models we also
+used GPT-6.2 by OpenAI. AI wrote most of the code of the notebooks, the app and its tests, and first drafts of many texts, this
+document included. It ran the computations under our rule that every number must come from code run in the same session.
+Separate AI agents without our session history reviewed code and tested the app.
 
 The decisions are ours. For every entry in the decision log, one of us chose between options the AI laid out with their pros
 and cons, and where we left the details to the AI, the log says so. We checked the results and tested the app ourselves. A log

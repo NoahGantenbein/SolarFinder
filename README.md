@@ -42,6 +42,7 @@ starts with.
 ├── .streamlit/config.toml        theme and settings for a public app
 ├── data/solarfinder.parquet      precomputed results the app reads, no address text
 ├── notebooks/                    the pipeline: notebooks 01 to 04 and their own requirements.txt
+│   ├── modelling_process.md      how we chose the model: every model round with its candidates, settings and results
 │   ├── reference/                fingerprints and frozen results the notebooks check against
 │   └── results/                  adoption rates per class, from notebook 04 for notebook 03
 ├── tests/check_data.py           the data contract: checks the data file, notebook 03 runs it when writing the file
@@ -82,7 +83,7 @@ stored with every output, so they can be read without the data.
 |---|---|---|---|
 | 1 | `01_raw_data_retrieval.ipynb` | lists the 21 open data sources, checks the 76 raw files against their recorded fingerprints (or downloads them again), unpacks the archives | `data/unpacked/`, and `data/raw/` only when downloading |
 | 2 | `02_feature_engineering.ipynb` | cleans and links the sources over the building, builds the target and the 55 features at each reference date (31 Dec 2019 to 2024) and for today's stock | `data/work/`, `data/model/feature_table.parquet` |
-| 3 | `04_evaluation.ipynb` | fits the app's model again on the years before each test year, measures the adoption rates per class, re-scores the recorded predictions of four benchmarks in the final test (fitted in the project's working scripts, not in this repository), draws the charts for the slides | `results/hit_rates_by_class.csv`, `../docs/figures/` |
+| 3 | `04_evaluation.ipynb` | fits the app's model again on the years before each test year, measures the adoption rates per class, re-scores the recorded predictions of four benchmarks in the final test (fitted in the project's working scripts, not in this repository; the model rounds are described in [modelling_process.md](notebooks/modelling_process.md)), draws the charts for the slides | `results/hit_rates_by_class.csv`, `../docs/figures/` |
 | 4 | `03_final_model.ipynb` | fits the final model on the reference dates 2019 to 2024, ranks today's buildings, adds the adoption rates and the reasons per building, writes and checks the app's data file | `../data/solarfinder.parquet` |
 
 **Why 04 runs before 03.** Notebook 03 reads the adoption rates that notebook 04 measures. The numbers of the notebooks follow
