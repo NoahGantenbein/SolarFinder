@@ -5,7 +5,7 @@ Group 2, Business Analytics & Data Science Applications, University of St. Galle
 This document explains what we built, how, what we found and where the limits are. The [README](../README.md) covers running the
 app and the notebooks, updating them for a new year, the data sources and privacy. Every number here comes from a file our code
 wrote: the notebook outputs, the tables in `notebooks/reference/` and `notebooks/results/`, and the chart data in
-`docs/figures/`.
+`docs/figures/`. The few figures that come from our project run instead are marked as such.
 
 ## What we built and for whom
 
@@ -14,11 +14,30 @@ Zurich. It ranks every residential building without solar panels by how likely i
 the next twelve months. Today these are 190'490 buildings. Sales gets lead lists with a map, a page per building with the
 reasons behind its rank and a first calculation for the owner, a customer list, a deal pipeline with the value of each deal, and a
 calendar. Marketing gets a table of areas with expected first installations, audiences, and campaigns on eight channels with
-the potential customers a budget reaches, their spend by month and their cost against the value of the deals they brought in.
+the potential customers a budget reaches, their spend by month and their cost against the value of the deals their recipients
+opened.
 
 Our professor asked us to design the interface for the most value and to show which model serves which part of it. The app
 uses open government data only and knows buildings, not people: it measures who is likely to install, not whether a call
 changes that.
+
+## Why it matters
+
+Solar panels have become more and more important in Switzerland in recent years: because of the energy crisis, but also for
+climate protection and the climate targets the country has set itself, among them targets for the emissions of buildings. Many
+companies now offer solar systems in Switzerland and compete in the same market. Interviews from a capstone project showed that
+many installers follow rules of thumb, such as the largest roof first or single-family houses first, and that, by the
+interviewees' own account, these did hardly better than picking houses at random. In a market that is slowly becoming saturated,
+finding qualified leads quickly matters all the more.
+
+This is where Solarfinder comes in: it tells sales whom to contact first and marketing where a campaign is likely to reach
+buyers. For an installer the business case is simple. A contact pays off when what it is likely to bring is worth more than
+what the contact costs, and what it brings depends on how likely the owner is to install, how many of these owners the
+installer wins and the margin on a system. The app supplies the first part, the adoption rate of each lead-strength class, and
+the cost per potential customer of a campaign. The installer adds the rest: under "Does it pay off?" on the campaign page they
+enter what one won deal is worth to them, and the app shows how many deals the campaign must win to break even and what share
+of the potential customers that is. The model measures who is likely to install, not whether a contact changes that (see the
+limits below).
 
 ## How we went about it
 
@@ -51,19 +70,21 @@ the building, so we removed them.
 ### Testing the model ([notebook 04](../notebooks/04_evaluation.ipynb))
 
 The model rounds that chose our model, V22, validated only on the reference dates 2021 to 2023, each predicted from earlier
-years: a walk-forward (time-series) validation over reference dates. The year 2025 served as the temporal final test on
-1 December 2026. The model had learned from the reference dates 2019 to 2023 and ranked the 195'939 buildings of 31 December
-2024, and we recorded its predictions before looking at the 3'901 first installations of 2025. After the test we used 2025
-again (see the decisions below), so it is no longer an untouched test year. Notebook 04 refits the model, matches the recorded
-predictions exactly and re-scores the recorded predictions of four benchmarks, which were fitted in the project's working
-scripts, not in this repository. A fifth benchmark, a rule of thumb from our mini proposal (H 1.59), was removed after the
-test, because the interviews it was attributed to do not support it.
+years: a walk-forward (time-series) validation over reference dates. An early prototype in November 2026, outside this
+repository, had already been scored on 2025 in two rounds (four models); the idea to average a forest and a boosting model came
+from it. The model rounds that chose V22 did not use 2025. The year 2025 served as the temporal final test on 1 December 2026.
+The model had learned from the reference dates 2019 to 2023 and ranked the 195'939 buildings of 31 December 2024, and we
+recorded its predictions before looking at the 3'901 first installations of 2025. After the test we used 2025 again (see the
+decisions below), so it is no longer an untouched test year. Notebook 04 refits the model, matches the recorded predictions
+exactly and re-scores the recorded predictions of four benchmarks, which were fitted in the project's working scripts, not in
+this repository. A fifth benchmark, a rule of thumb from our mini proposal (H 1.59), was removed after the test, because the
+interviews it was attributed to do not support it.
 
-Our main measure H is the lift in the top 5% within each building type (one or two dwellings, three or more dwellings and
-other), averaged over both. Lift says how many times as often the top-ranked buildings installed as an average building, so 1
-is a random pick. Ranges in brackets are 95% ranges from a cluster bootstrap over the canton's 234 areas. They cover the choice
-of areas, not the change between years: learned each time only from earlier reference dates, V22 reached H 2.75 on the
-installations of 2023, 2.49 on those of 2024 and 2.82 on those of 2025.
+Our main measure H is the lift in the top 5% within each of two building types, (a) one or two dwellings and (b) three or more
+dwellings and other, averaged over the two. Lift says how many times as often the top-ranked buildings installed as an average
+building, so 1 is a random pick. Ranges in brackets are 95% ranges from a cluster bootstrap over the canton's 234 areas. They
+cover the choice of areas, not the change between years: learned each time only from earlier reference dates, V22 reached H 2.75
+on the installations of 2023, 2.49 on those of 2024 and 2.82 on those of 2025.
 
 | Model | H (fresh) | Lift in the top 5%, all buildings (fresh) |
 |---|---|---|
@@ -129,7 +150,8 @@ chosen, because a team works in its territory and needs a top group there. The a
 classes. On a campaign plan the expected number is called potential customers reached: the likely buyers among the contacts,
 from any installer, not the ones the campaign wins over. A campaign leaves out buildings that already have a deal and the
 recipients of other running or planned campaigns, so that a deal counts for one campaign only. Flyers, ads and bill inserts
-cannot be aimed at single buildings, so for them the plan counts what a random pick of as many buildings expects.
+cannot be aimed at single buildings, so for them the plan takes a random pick of the target as its contacts, in every figure,
+in the export and at launch.
 
 The four charts for our slides are in `docs/figures/`, each PNG next to a CSV of its numbers, drawn by notebook 04.
 
@@ -171,15 +193,15 @@ estimates it.
 
 ### Test lock, final test and model choices
 
-We chose models only on the reference dates 2021 to 2023, each predicted from earlier years (walk-forward validation), and
-kept 2025 for the temporal final test. The first round compared decision trees, random forests and gradient boosting within a
-fixed budget and chose V19, the average of the best forest and the best boosting model. A second plan, shaped by the
-interface, led to V22 with 55 features. A third round tested new features under a stricter rule, and none was accepted. In the
-final test on 1 December 2026 V19 scored slightly higher on H than V22, but the plan's rule had fixed V22 before the test, so
-we kept it. Afterwards we lifted the lock for the final model and the app, and used 2025 again: for a fourth round in which no
-challenger qualified (E-045), the repeated benchmarks of 3 December 2026 (E-043), the level of the expected numbers (E-042),
-the rate per building (E-060) and dropping the range (E-064). Methods beyond the course, such as SHAP and the cluster
-bootstrap, each got a written reason.
+We chose models only on the reference dates 2021 to 2023, each predicted from earlier years (walk-forward validation), and kept
+2025 for the temporal final test. Only the early prototype had been scored on 2025 before (see Testing the model). The first
+round compared decision trees, random forests and gradient boosting within a fixed budget and chose V19, the average of the best
+forest and the best boosting model. A second plan, shaped by the interface, led to V22 with 55 features. A third round tested
+new features under a stricter rule, and none was accepted. In the final test on 1 December 2026 V19 scored slightly higher on H
+than V22, but the plan's rule had fixed V22 before the test, so we kept it. Afterwards we lifted the lock for the final model
+and the app, and used 2025 again: for a fourth round in which no challenger qualified (E-045), the repeated benchmarks of 3
+December 2026 (E-043), the level of the expected numbers (E-042), the rate per building (E-060) and dropping the range (E-064).
+Methods beyond the course, such as SHAP and the cluster bootstrap, each got a written reason.
 
 ### Sources tested but not used
 
@@ -190,31 +212,31 @@ profile.
 ### Expected numbers
 
 An independent test of the app showed that the two ways of computing expected numbers can disagree for the same area, so the
-area forecast now appears only on Areas, under its own name. The level is the calendar year 2025. A rule written before the
-test would have raised the numbers while the market fell, so we chose the full year and recorded this as a deviation from the
-plan.
+area forecast now appears only where whole areas are compared, on Areas and in the area tiles of the marketing home, under its
+own name. The level is the calendar year 2025. A rule written before the test would have raised the numbers while the market
+fell, so we chose the full year and recorded this as a deviation from the plan.
 
 ### The app's redesigns
 
 Versions 0.1 to 3.8 were built in our project folder between 21 November and 3 December 2026. Version 1 was a full draft with
-every function, version 3 added separate home pages for sales and marketing, and version 3.6 switched from the test year to
-today's stock. Version 4 moved into this repository, dropped the page about the model and starts with demo data. Version 5
-followed a full review: the same number reads the same on every page, the map moved into Leads, and Audiences works like
-Campaigns. Version 5.2 added money to the CRM: each deal is worth the system price at its size by the price study, without VAT,
-until the user enters a figure of their own. We chose what the installer takes in, not the owner's price: the VAT goes to the
-tax office, and the federal one-off payment and the tax saving go to the owner. The calculator keeps the owner's view. The sales
-home now shows the value won by month and the sales velocity (open deals from Contacted to Negotiation × win rate × average won
-deal ÷ days to win), the marketing home the spend by month and each campaign's cost against the value of the deals its
-recipients opened. Version 5.3 made the campaign page simpler: it shows the potential contacts of the chosen target next to the
-contacts the budget buys, offers eight channels with a starting cost each (five of them from public prices, three our own
-assumptions), and drops the control group. After launch the app follows the planned recipients as if they were the buildings
-reached, which for flyers, ads and bill inserts is a simplification. Every tooltip now says only what a figure means or where it
-comes from. Version 5.4 followed a further review by the project owner: no ranges around expected numbers, a calendar as the
-first view of the agenda, 25 leads per page, and three larger tiles in the campaign plan, among them the cost per potential
-customer. Version 5.5 dropped the choice to compare a territory's leads with the whole canton and renamed the campaign plan's
-expected number to potential customers reached, with a tooltip that names the classes behind the adoption rates. It no longer
-computes the ranges it had stopped showing. A second review round brought further fixes, listed at the top of `app.py`, and made
-this document and the README consistent with the notebooks.
+every function, version 3 added separate home pages for sales and marketing, and version 3.6 switched from the test year to the
+stock of 31 December 2025. Version 4 moved into this repository, dropped the page about the model and starts with demo data, and
+version 4.2 switched to today's buildings. Version 5 followed a full review: the same number reads the same on every page, the
+map moved into Leads, and Audiences works like Campaigns. Version 5.2 added money to the CRM: each deal is worth the system
+price at its size by the price study, without VAT, until the user enters a figure of their own. We chose what the installer
+takes in, not the owner's price: the VAT goes to the tax office, and the federal one-off payment and the tax saving go to the
+owner. The calculator keeps the owner's view. The sales home now shows the value won by month and the sales velocity (open deals
+from Contacted to Negotiation × win rate × average won deal ÷ days to win), the marketing home the spend by month and each
+campaign's cost against the value of the deals its recipients opened. Version 5.3 made the campaign page simpler: it shows the
+potential contacts of the chosen target next to the contacts the budget buys, offers eight channels with a starting cost each
+(five of them from public prices, three our own assumptions), and drops the control group. After launch the app follows the
+planned recipients as if they were the buildings reached, which for flyers, ads and bill inserts is a simplification. Every
+tooltip now says only what a figure means or where it comes from. Version 5.4 followed a further review by the project owner: no
+ranges around expected numbers, a calendar as the first view of the agenda, 25 leads per page, and three larger tiles in the
+campaign plan, among them the cost per potential customer. Version 5.5 dropped the choice to compare a territory's leads with
+the whole canton and renamed the campaign plan's expected number to potential customers reached, with a tooltip that names the
+classes behind the adoption rates. It no longer computes the ranges it had stopped showing. A second review round brought
+further fixes, listed at the top of `app.py`, and made this document and the README consistent with the notebooks.
 
 Before each version we tested the app in two ways: an automated test that opens every page in about 200 situations with
 Streamlit's own test runner and checks, among other things, that the same figure reads the same on every page, and a separate
@@ -224,13 +246,12 @@ so this repository keeps only the check of the data file (`tests/check_data.py`)
 ### Publishing
 
 The app and its data file are public, without names and without address text. The file holds each building's official number
-(EGID) and coordinates and, for buildings without PV, the estimated probability, rank, class and reasons. Number and
-coordinates are themselves public in the open building register (GWR), where an address can be looked up, so the app is in
-effect a public map of estimates per building. We chose this openness for the course and kept the building level, not the
-hectare, because a lead list needs the building. Use in production would need a login with access rights, a data-protection
-check under the Swiss Federal Act on Data Protection (FADP, in German DSG), and respect for "no advertising" stickers and for
-owners who opt out. On every page, the box "About the data" under the menu says that the app knows buildings, not owners, and
-names the sources of the data.
+(EGID) and coordinates and, for buildings without PV, the estimated probability, rank, class and reasons. Number and coordinates
+are themselves public in the open building register (GWR), where an address can be looked up, so the app is in effect a public
+map of estimates per building. We chose this openness for the course and kept the building level, not the hectare, because a
+lead list needs the building. Use in production would need a login with access rights and a data-protection check under the
+Swiss Federal Act on Data Protection (FADP, in German DSG). On every page, the box "About the data" under the menu says that the
+app knows buildings, not owners, and names the sources of the data.
 
 ## Limits, improvement potential and why the model performs as it does
 
@@ -267,18 +288,21 @@ app shows no range. The one we computed was narrower than the true uncertainty: 
 random lists of 500 buildings but for only 69% of the areas with 300 or more buildings, because the market fell below the years
 the range spans. Heating, a recently added heat pump and solar panels on the same plot are not in the model. A filter on them
 changes which buildings count, not their rates, although in the final test buildings with a recent heat pump got a first system
-at 5.4 per 100 against 1.99 on average. The app says so where it shows these numbers. The heat-pump signal is the year the heat
-pump was entered in the building register, not the year it was installed, so a municipality's register update can show as a
-batch: in Wettswil am Albis about a fifth of the leads carry the signal, against 2.7% in the canton.
+at 5.4 per 100 against 1.99 on average (project run). The app says so where it shows these numbers. The heat-pump signal is the
+year the heat pump was entered in the building register, not the year it was installed, so a municipality's register update can
+show as a batch: in Wettswil am Albis about a fifth of the leads carry the signal, against 2.7% in the canton.
 
 The calculator on the building page gives the owner a first estimate, not an offer. Its payback is simple: the net investment
 divided by the yearly saving, without discounting, degradation of the panels or a value over the system's lifetime. A payback
-of 25 years or more is marked as longer than a system's life of 25 to 30 years. The user can change every default:
+of 25 years or more is marked as longer than a system's life of 25 to 30 years, and a range whose middle reaches 25 years as one
+that may exceed it. The user can change every default:
 
 | Input | Default | Source |
 |---|---|---|
 | Price | the lower of CHF 1'628 × kWp + 5'278 and CHF 681 × kWp + 76'265 (the second from about 75 kWp), plus 8.1% VAT | price monitoring study 2025, EnergieSchweiz |
 | Federal one-off payment | by power share: CHF 360 per kW up to 30 kW, CHF 300 from 30 to 100 kW and CHF 250 above; the help notes CHF 400 and 340 for the first two shares of systems commissioned from 1 April 2027 (above 100 kW unchanged) | Energy Promotion Ordinance, Annex 2.1; [Federal Council decision of 25 Nov 2026](https://www.admin.ch/de/newnsb/5aKhPwpNDa3M) and [SFOE explanatory report](https://pubdb.bfe.admin.ch/de/publication/download/12571); [Pronovo](https://pronovo.ch/de/foerderinstrumente/neuerungen-einmalverguetung-photovoltaik/) |
+| Electricity price | the building's household tariff for 2027 (category H4) plus 8.1% VAT, because the owner pays the electricity they buy with VAT | ElCom |
+| Feed-in remuneration | 8 Rp/kWh, our assumption between the two largest grid operators: EKZ pays the market price, at least 6 Rp/kWh for systems under 30 kW, plus up to 3 Rp for guarantees of origin; ewz pays 12.91 Rp on average; both without VAT | Energy Ordinance, Art. 12a; [EKZ feed-in tariffs 2027](https://www.ekz.ch/dam/ekz/angebote/strom/tarife/tarife-2027/ekz-rueckliefertarife-2027.pdf); [pv magazine, 19 Nov 2026](https://www.pv-magazine.de/2026/11/19/ewz-bietet-1291-rappen-pro-kilowattstunde-fuer-ueberschusseinspeisung-aus-photovoltaik-anlagen-ab-2027/) |
 | Self-consumption | 35% for one or two dwellings, 47% for larger buildings, which assumes a self-consumption community (ZEV or LEG); lower when the system is larger than the suggested size | Swiss Federal Office of Energy |
 | Tax deduction | 0, until the user enters the owner's marginal tax rate | Zurich tax manual |
 | Running cost | 1% of the gross investment a year | our assumption |

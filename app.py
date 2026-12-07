@@ -286,7 +286,10 @@ Version
                        links; "Back to customer" works; importing a workspace resets the controls and reads files with a byte order
                        mark. "Today" is Zurich time on any server. Texts: the heat-pump signal says that the model does not count it,
                        "Revenue by month" is "Won value by month", the value tooltips say turnover without VAT, and demo deals say they
-                       are invented.
+                       are invented. After a counter-check: flyers, ads and bill inserts take a random pick of the target as their
+                       contacts in every figure, in the export and at launch. The calculator adds VAT to the electricity price, explains
+                       the feed-in default for 2027 with its sources, and notes a payback that may exceed a system's life. The letter's
+                       default says that it is a full cost.
 """
 # Type hints such as `str | None` stay text and are not evaluated when the file runs.
 from __future__ import annotations
@@ -302,6 +305,7 @@ import string
 import sys
 import time
 import uuid
+import zlib
 from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
@@ -605,9 +609,12 @@ CHANNEL_COST = {"Letter": 2.5, "Flyer": 0.2, "Door to door": 12.0, "Event": 20.0
 CHANNEL_UNIT = {"Letter": "per letter", "Flyer": "per flyer", "Door to door": "per visit", "Event": "per guest", "Social media ads": "per ad view",
                 "Search ads": "per click", "Newspaper ad": "per reader", "Bill insert": "per insert", "Phone": "per call"}
 CHANNEL_PRICED = {"Flyer", "Social media ads", "Search ads", "Newspaper ad", "Bill insert"}
+# What a default covers, where the channel name alone does not say it, for the help of the cost field. The letter is a full cost: postage alone
+# is less (Swiss Post, B mail in bulk from 350 letters: CHF 0.63 for a standard letter up to 100 g).
+CHANNEL_NOTE = {"Letter": "It is the full cost of one letter: printing, envelope, addressing and postage (Swiss Post B mail in bulk alone from CHF 0.63)."}
 # Channels that cannot be aimed at single buildings: PromoPost flyers go to every letterbox of an area, ads to whoever sees or clicks
-# them, bill inserts to every customer of the utility. For these channels a campaign plan counts the potential customers of a random
-# pick of as many buildings. Counting the best-ranked buildings would credit these channels with an aim they do not have.
+# them, bill inserts to every customer of the utility. For these channels a campaign plan takes a random pick of the target as its contacts
+# (page_campaigns). Taking the best-ranked buildings would credit these channels with an aim they do not have.
 CHANNEL_UNTARGETED = {"Flyer", "Social media ads", "Search ads", "Newspaper ad", "Bill insert"}
 NEW_BUILD_YEARS = 3    # a building counts as a new build if it was built in the last three years before the reference date
 ROOF_FACTOR = 2.0      # roof data above this multiple of the footprint probably include neighbouring roofs (assumption)
@@ -624,7 +631,11 @@ SOURCES = {"subsidy": "**Default:** the federal one-off payment in force today, 
                   "A larger system than suggested lowers the default, because the building uses about the same electricity. Higher with a heat pump, a battery or an electric car.\n\n"
                   "**Source:** Swiss Federal Office of Energy, report on the Energy Ordinance, 19 Feb 2025.",
            "cost": "**Default:** CHF 1'628 per kW plus CHF 5'278, for large systems at most CHF 681 per kW plus CHF 76'265, plus 8.1 % VAT.\n\n**Source:** price monitoring study 2025, EnergieSchweiz, 3 Aug 2026.",
-           "feed_in": "**Assumption:** between the legal minimum of 6 Rp/kWh and the 2026 tariff of ewz, 9.5 to 13.5 Rp/kWh.\n\n**Source:** Energy Ordinance, Art. 12.",
+           "feed_in": "**Default:** 8 Rp/kWh, an assumption for 2027 that lies between what the two largest grid operators pay. EKZ, which supplies more "
+                      "than half of the canton's residential buildings, pays the market price, at least the legal minimum of 6 Rp/kWh for systems under "
+                      "30 kW (from 30 kW with self-consumption 180 ÷ kW, e.g. 3 Rp at 60 kW), plus up to 3 Rp in winter and 0.5 Rp in summer for the "
+                      "guarantees of origin. ewz in the city of Zurich pays 12.91 Rp on average. All without VAT. Enter your grid operator's rate if you know it.\n\n"
+                      "**Source:** Energy Ordinance, Art. 12a; EKZ feed-in tariffs 2027; ewz feed-in remuneration 2027 (pv magazine, 19 Nov 2026).",
            "tax": "**Tax rate:** the owner's marginal rate. In the canton of Zurich the investment after the subsidy is deductible. Enter 0 to leave it out.\n\n**Source:** Zurich tax manual 30.4 and 30.8."}
 # Two more defaults of the calculation: the feed-in remuneration in Rp/kWh (its source is SOURCES["feed_in"]) and the yearly running
 # cost as a percentage of the investment.
@@ -2852,7 +2863,7 @@ def talking_points(row: pd.Series) -> list[str]:
         out.append(f"{100 * share:.0f} % of the residential buildings in {row['municipality']} already have solar panels.")
     if known(row["tariff_rp_kwh"]):
         # price_change() adds the change against one and three years before, e.g. ": 5 % more than in 2025".
-        out.append(f"Electricity costs {row['tariff_rp_kwh']:.1f} Rp/kWh here (household tariff {c.meta['tariff']['category']}, {c.meta['tariff']['year']})" + price_change(row, c.meta["tariff"]["year"]) + ".")
+        out.append(f"Electricity costs {row['tariff_rp_kwh']:.1f} Rp/kWh here without VAT (household tariff {c.meta['tariff']['category']}, {c.meta['tariff']['year']})" + price_change(row, c.meta["tariff"]["year"]) + ".")
     if row["listed"]:
         out.append("Heritage-protected: ask what the permit allows before you make an offer.")
     # At most six, in the order above.
@@ -4304,8 +4315,12 @@ def calculation(row: pd.Series, title: str) -> None:
                            help=f"**Default:** {typical} kWp, the median first system on buildings of this type in {c.meta['typical_kwp_year']} (PV register), at most the roof's {fmt_int(room)} kWp.")
     # Default self-consumption: 35 % for 1–2 dwellings, 47 % otherwise (SOURCES["own"]), lower for a larger system (own_default).
     own = c1.slider("Self-consumption (%)", 0, 100, key=sticky(f"own_{egid}", own_default(size)), help=SOURCES["own"])
-    # The building's tariff, else 25 Rp/kWh as an assumption (the help says which).
-    price = c2.number_input("Electricity price (Rp/kWh)", min_value=0.0, max_value=500.0, step=0.5, key=sticky(f"price_{egid}", float(tariff if tariff is not None else 25.0)), help="**Default:** the tariff of this building's grid operator (ElCom)." if tariff is not None else "**Default:** an assumption, because no tariff was found for this building.")
+    # The building's tariff plus VAT, else 27 Rp/kWh with VAT as an assumption (the help says which). The ElCom tariffs in the data file are
+    # without VAT, while the owner pays the electricity they buy with VAT, as they pay the system with VAT.
+    price = c2.number_input("Electricity price (Rp/kWh)", min_value=0.0, max_value=500.0, step=0.5, key=sticky(f"price_{egid}", float(round(tariff * VAT, 2)) if tariff is not None else 27.0),
+                            help=(f"**Default:** the {c.meta['tariff']['year']} household tariff of this building's grid operator (ElCom, category {c.meta['tariff']['category']}), "
+                                  f"{tariff:.2f} Rp/kWh, plus 8.1 % VAT, because the owner pays the electricity they buy with VAT." if tariff is not None
+                                  else "**Default:** 27 Rp/kWh with VAT, an assumption, because no tariff was found for this building."))
     feed_in = c2.number_input("Feed-in remuneration (Rp/kWh)", min_value=0.0, max_value=500.0, step=0.5, key=sticky(f"feed_{egid}", float(a["feed_in_rp"])), help=SOURCES["feed_in"])
     cost = c3.number_input("Investment (CHF per kWp)", min_value=0.0, max_value=50_000.0, step=100.0, key=sticky(f"cost_{egid}", cost_default(size)), help=SOURCES["cost"])
     subsidy = c3.number_input("One-off subsidy (CHF per kWp)", min_value=0.0, max_value=50_000.0, step=20.0, key=sticky(f"sub_{egid}", subsidy_default(size)), help=SOURCES["subsidy"])
@@ -4337,10 +4352,12 @@ def calculation(row: pd.Series, title: str) -> None:
         text = (f"{years[0]:.0f} year{'' if f'{years[0]:.0f}' == '1' else 's'}" if f"{years[0]:.0f}" == f"{years[-1]:.0f}"
                 else f"{years[0]:.0f}–{years[-1]:.0f} years")
     # A payback beyond the usual life of a system (25 to 30 years, an assumption) means it does not pay back; a note says so, e.g. under
-    # "155–346 years".
+    # "155–346 years". If only part of the range reaches 25 years, the middle value (the chosen self-consumption) decides: "22–31 years"
+    # with a middle of 26 years may exceed the system's life.
     beyond = years[0] != float("inf") and years[0] >= 25
+    maybe = not beyond and years[0] != float("inf") and years[1] >= 25
     # The saving per year uses the chosen self-consumption, the same formula as payback().
-    facts([("Payback", text, "longer than a system's life of 25 to 30 years" if beyond else "self-consumption ±10 points"), ("Production", f"{fmt_int(production)} kWh", "per year"), ("Net investment", f"CHF {fmt_int(invest)}", "after subsidy" + (" and tax saving" if tax else "")),
+    facts([("Payback", text, "longer than a system's life of 25 to 30 years" if beyond else ("may exceed a system's life of 25 to 30 years" if maybe else "self-consumption ±10 points")), ("Production", f"{fmt_int(production)} kWh", "per year"), ("Net investment", f"CHF {fmt_int(invest)}", "after subsidy" + (" and tax saving" if tax else "")),
            ("Saving per year", f"CHF {fmt_int(production * (own / 100 * price + (1 - own / 100) * feed_in) / 100 - running)}", "after running cost")])
     # Where the defaults and the two rates behind production and saving come from, in the (i) box of the heading.
     with heading:
@@ -5141,7 +5158,7 @@ def page_areas() -> None:
                     # A typographic minus sign (−) instead of the hyphen of Python's format.
                     return "±0.0 %" if shown in ("+0.0", "-0.0") else shown.replace("-", "−") + " %"
 
-                facts([(f"Electricity price {year_}", f"{part['tariff_rp_kwh'].median():.1f} Rp/kWh", f"{c.meta['tariff']['category']} tariff, median"),
+                facts([(f"Electricity price {year_}", f"{part['tariff_rp_kwh'].median():.1f} Rp/kWh", f"{c.meta['tariff']['category']} tariff without VAT, median"),
                        (f"Against {year_ - 1}", change(one), ""), (f"Against {year_ - 3}", change(three), "")])
             election = c.meta.get("election")
             # Party shares of the area's municipality (the municipality of its first building).
@@ -5395,7 +5412,8 @@ def page_audiences() -> None:
 #                     (campaign_since(), stage_from()). "Reopen planning" drops the recipients and sets the campaign back to Draft.
 # A campaign stores building numbers only; labels, areas and stages are looked up in the data file and the workspace on every run.
 def scenario(pool: pd.DataFrame, budget: float, cost: float) -> dict | None:
-    """What a budget buys: the best-ranked buildings first. Counted in Rappen, so that 5 francs at 10 Rappen are 50 contacts
+    """What a budget buys: the first buildings of `pool` in its order, i.e. the best-ranked first, or for a channel that cannot be aimed at
+    buildings the random order the campaign page gives the target. Counted in Rappen, so that 5 francs at 10 Rappen are 50 contacts
     (in francs, 5 // 0.1 gives 49 in floating point, because 0.1 has no exact binary form). Returns None if the budget buys no
     contact, else a dict:
     top (the buildings bought), reach (their number), pool (the target's size), expected (expected(): the potential customers
@@ -5406,7 +5424,7 @@ def scenario(pool: pd.DataFrame, budget: float, cost: float) -> dict | None:
     reach = int(min(len(pool), int(round(budget * 100)) // rp))
     if reach == 0:
         return None
-    # The best-ranked `reach` buildings and their expected number.
+    # The first `reach` buildings of the pool and their expected number.
     top = pool.head(reach)
     e = expected(top)
     # random: what a random pick of as many buildings without PV in the territory would expect (contacts × random_rate(); decision
@@ -5554,6 +5572,7 @@ def page_campaigns() -> None:
             st.session_state.setdefault(f"k_cost_{kid}", float(k["cost"]))
             fields["cost"] = e5.number_input("Cost per contact (CHF)", min_value=0.01, max_value=1_000_000.0, step=0.05, format="%.2f", key=f"k_cost_{kid}", disabled=launched,
                                              help=f"**Default:** CHF {CHANNEL_COST[k['channel']]:.2f} {CHANNEL_UNIT[k['channel']]}, " + ("from public prices." if k["channel"] in CHANNEL_PRICED else "an assumption of ours.")
+                                                  + (f" {CHANNEL_NOTE[k['channel']]}" if k["channel"] in CHANNEL_NOTE else "")
                                                   + " Overwrite it with yours." if k["channel"] in CHANNEL_COST else None)
             start = e6.date_input("Start", value=dt.date.fromisoformat(k["start"]) if k.get("start") else None, format="DD.MM.YYYY", key=f"k_start_{kid}")
             end = e7.date_input("End", value=dt.date.fromisoformat(k["end"]) if k.get("end") else None, format="DD.MM.YYYY", key=f"k_end_{kid}")
@@ -5645,6 +5664,14 @@ def page_campaigns() -> None:
             launch_by_hand(k)
         # Before launch: what the budget buys.
         else:
+            # Flyers, ads and bill inserts cannot be aimed at single buildings (CHANNEL_UNTARGETED): their contacts are a random pick of
+            # the target, not its best-ranked buildings. The target is shuffled once, in an order that stays the same on every run of this
+            # campaign (the seed comes from its id), and the budget takes the first buildings of that order. So the key figures, "Compare
+            # budgets", "Where the contacts go", the export and the recipients that Launch freezes all count the same buildings. The curve
+            # keeps the ranked order (`ranked`) to show what a channel aimed at buildings would reach.
+            untargeted, ranked = k["channel"] in CHANNEL_UNTARGETED, pool
+            if untargeted:
+                pool = pool.sample(frac=1.0, random_state=zlib.crc32(kid.encode()))
             # What the budget buys from the pool; None if it buys not one contact.
             s = scenario(pool, k["budget"], k["cost"])
             if s is None:
@@ -5654,10 +5681,9 @@ def page_campaigns() -> None:
                 # Buildings added by hand (from the lead list): extra, those not already among the budget's buildings, and absorbed, how many
                 # of them are among those buildings anyway.
                 in_top = set(s["top"]["egid"])
-                # Flyers, ads and bill inserts reach everyone in the area, not the best-ranked buildings first: their potential customers
-                # are those of a random pick of as many buildings (see CHANNEL_UNTARGETED).
-                untargeted = k["channel"] in CHANNEL_UNTARGETED
-                e, extra = (s["random"] if untargeted else s["expected"]), [x for x in k.get("manual", []) if x in c.df.index and x not in in_top]
+                # Potential customers reached: the expected first installations of the budget's buildings, best-ranked first or, for an
+                # untargeted channel, the random pick above.
+                e, extra = s["expected"], [x for x in k.get("manual", []) if x in c.df.index and x not in in_top]
                 absorbed = sum(1 for x in k.get("manual", []) if x in c.df.index and x in in_top)
                 # What the buildings added by hand expect on top (Launch counts them in its expected number; ninth app test). The heritage-
                 # protected buildings the target lost are named by "Potential contacts" above (protected_left_out()).
@@ -5694,23 +5720,23 @@ def page_campaigns() -> None:
                              + ("It adds" if one else "They add") + (f" about {fmt_count(by_hand)}" if by_hand >= 0.05 else " less than 0.1")
                              + f" potential customers, which the figures here leave out. Launch adds {'it' if one else 'them'} to the recipients.{among}</p>")
                 kpis([("Contacts in budget", fmt_int(s["reach"]), "", "",
-                       "<p><b>Contacts in budget:</b> budget ÷ cost per contact" + ("" if k["channel"] in CHANNEL_UNTARGETED else ", best-ranked potential contacts first") + ".</p>" + hand_),
+                       "<p><b>Contacts in budget:</b> budget ÷ cost per contact" + (", a random pick of the potential contacts" if untargeted else ", best-ranked potential contacts first") + ".</p>" + hand_),
                       ("Potential customers reached", fmt_count(e), "", "model",
                        about_expected("contact")
-                       + ("<p><b>Untargeted:</b> flyers, ads and bill inserts reach everyone in the area, not the best-ranked buildings first, so this "
-                          "counts what a random pick of as many buildings expects.</p>" if untargeted else "")),
+                       + ("<p><b>Untargeted:</b> flyers, ads and bill inserts reach everyone in the area, not the best-ranked buildings first, so the "
+                          "contacts are a random pick of the target's buildings and this counts what they expect.</p>" if untargeted else "")),
                       ("Cost per potential customer", f"CHF {fmt_amount(s['spent'] / e)}" if e > 0 else "–", "", "model",
                        "<p><b>Formula:</b> campaign cost ÷ potential customers reached.</p>")])
                 g1, g2 = st.columns([1.3, 1], gap="medium")
                 with g1, st.container(border=True):
                     section("Potential customers by number of contacts")
-                    upto = int(min(len(pool), max(4 * s["reach"], 1000)))   # the part of the curve around the budget, not the whole territory
+                    upto = int(min(len(ranked), max(4 * s["reach"], 1000)))   # the part of the curve around the budget, not the whole territory
                     # Potential customers (cumulative expected first installations) down the ranked pool against a straight line for a random
                     # pick; the yellow point marks the budget.
                     # About 100 points of the curve between 1 and `upto` contacts (np.unique drops repeated points).
                     idx = np.unique(np.linspace(1, upto, 100).astype(int))
                     # Cumulative sum of the adoption rates down the ranked pool: expected installations after n contacts.
-                    cum = pool["rate"].cumsum().to_numpy()
+                    cum = ranked["rate"].cumsum().to_numpy()
                     # Two lines: best-ranked first (the cumulative sum at n) and a random pick in the territory (n × random_rate(), as the key figure).
                     curve = pd.concat([pd.DataFrame({"contacts": idx, "customers": cum[idx - 1], "pick": "Best-ranked first"}), pd.DataFrame({"contacts": idx, "customers": idx * random_rate(), "pick": "Random pick"})])
                     # Solid blue for best-ranked, dashed grey for random.
@@ -5718,7 +5744,8 @@ def page_campaigns() -> None:
                                                                             color=alt.Color("pick:N", scale=alt.Scale(domain=["Best-ranked first", "Random pick"], range=[ACCENT[c.theme], GREY]), legend=alt.Legend(orient="top", title=None)),
                                                                             tooltip=[alt.Tooltip("pick:N", title="Order"), alt.Tooltip("contacts:Q", title="Contacts", format=",.0f"),
                                                                                      alt.Tooltip("customers:Q", title="Potential customers", format=".1f")])
-                    # The yellow point: this budget's contacts and potential customers, with the names of the two tiles in its tooltip.
+                    # The yellow point: this budget's contacts and potential customers, with the names of the two tiles in its tooltip. For an
+                    # untargeted channel it lies near the random line, as the contacts are a random pick.
                     mark = alt.Chart(pd.DataFrame({"contacts": [s["reach"]], "customers": [e]})).mark_point(size=120, filled=True, color=SUN, stroke=TOKENS[c.theme]["card"], strokeWidth=2).encode(
                         x="contacts:Q", y="customers:Q", tooltip=[alt.Tooltip("contacts:Q", title="Contacts in budget", format=",.0f"), alt.Tooltip("customers:Q", title="Potential customers reached", format=".1f")])
                     chart(lines + mark, 280)
@@ -5772,7 +5799,8 @@ def page_campaigns() -> None:
                 # date has come (or none is set), else Planned.
                 b1, b2, b3 = st.columns(3)
                 if b1.button("Launch", type="primary", width="stretch", icon=":material/rocket_launch:", help="**Launch:** freezes the recipients. From then on the campaign shows what became of them."):
-                    # The budget's contacts from the top of the target, then those added by hand that are not among them.
+                    # The budget's contacts, the first of the target's order (best-ranked, or the random order of an untargeted channel), then
+                    # those added by hand that are not among them.
                     top_ = [int(x) for x in pool["egid"].head(s["reach"])]
                     sent = top_ + [int(x) for x in k.get("manual", []) if x in c.df.index and int(x) not in set(top_)]
                     # Freeze the recipients, the expected number at launch, the date and the status.

@@ -5,7 +5,7 @@ Solarfinder is a Streamlit app for the sales and marketing teams of solar instal
 buildings without solar panels by how likely they are to get a first PV system in the next 12 months, and turns that ranking
 into lead lists, maps, a sales pipeline and campaign plans. It uses open government data only.
 
-**Live app:** _add the link here after deploying (see [Deploy](#deploy-on-streamlit-community-cloud))_
+**Live app:** [solarfinder-zurich.streamlit.app](https://solarfinder-zurich.streamlit.app/)
 
 Group project of group 2 in *Business Analytics & Data Science Applications* (University of St. Gallen, autumn 2026). How we
 built it, how good the model is and where its limits are: [docs/project_documentation.md](docs/project_documentation.md).
@@ -192,7 +192,7 @@ nine themes. It holds no names and no address text. The building number (EGID) a
 the open building register (GWR), where an address can be looked up, so the app is in effect a public map of estimated
 likelihoods to install. We chose to publish it this way for the course, and the app says on every page what the estimates are
 and are not. We keep the building level, not the hectare, because a lead list needs the building. Use in production would need
-a login with access rights, a data-protection check under the Swiss Federal Act on Data Protection (FADP, in German DSG), and
-respect for "no advertising" stickers and for owners who opt out. `.gitignore` keeps files with "address", "adress", "_local"
+a login with access rights and a data-protection check under the Swiss Federal Act on Data Protection (FADP, in German DSG).
+`.gitignore` keeps files with "address", "adress", "_local"
 or "_lokal" in their name and saved workspaces out of git, and the data check (`tests/check_data.py`) refuses a data file with
 a column that could hold addresses.
