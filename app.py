@@ -366,6 +366,9 @@ REQUIRED_META = (
 # ---- constants: lead strength classes and help texts
 # The five lead strength classes, strongest first. class_of() turns a building's percentile within its building type into one of them.
 CLASSES = ["Top 1%", "Top 5%", "Top 10%", "Top 20%", "Other"]
+# STRENGTHS: the percentile limit of each choice of a "Lead strength" control. A filter keeps the buildings at or below its limit
+# (lead_filters(), which audiences use as well, and the nearby leads of the building page), so each choice includes the stronger
+# classes; "All" (1.0) keeps every ranked building.
 STRENGTHS = {"Top 1%": 0.01, "Top 5%": 0.05, "Top 10%": 0.10, "Top 20%": 0.20, "All": 1.0}   # cumulative: Top 10% contains Top 5% and Top 1%
 # Help of every "Lead strength" control (decision E-055). The class a list shows ranks the buildings compared with (ranks(): the territory
 # or the canton, new builds only if included); a building's adoption rate uses class_segment, the class among all buildings of its type in the
@@ -867,7 +870,8 @@ def fmt_amount(x: float) -> str:
     75 -> "75", 3'701.2 -> "3'701"."""
     # In whole francs the cheap channels read "Cost 0" and "CHF 0 per likely installer" (independent test of App 5.3.0, U3).
     v = float(x)
-    # round(v, 2) != round(v): rounded to Rappen, the amount is not a whole franc; true for 2.5, false for 75.0 and 74.999.
+    # round(v, 2) != round(v): rounded to Rappen, the amount is not a whole franc. Both sides are rounded, so an amount less than
+    # half a Rappen from a whole franc counts as whole.
     if math.isfinite(v) and abs(v) < 100 and round(v, 2) != round(v):
         return f"{v:.2f}"
     return fmt_int(v)
@@ -878,7 +882,7 @@ def rappen(chf: float) -> int:
     # The field shows two decimals, but a typed 0.011 or an imported 0.025 kept its third decimal: scenario() counted the contacts
     # with the rounded cost and added up the exact one, so CHF 100 at 0.011 bought 10'000 contacts for CHF 110 (independent test of
     # App 5.3.0, U2). Counting and spending now use the same Rappen.
-    # f"{…:.2f}" writes the amount with two decimals, as the field shows it (0.011 -> "0.01"); float() reads that text back and
+    # f"{…:.2f}" writes the amount with two decimals, as the field shows it; float() reads that text back and
     # × 100 turns francs into Rappen; max(1, …) keeps at least one Rappen.
     return max(1, round(float(f"{float(chf):.2f}") * 100))
 
@@ -1030,6 +1034,10 @@ def sticky(key: str, default):
     Why without value=: the widget then takes its value from st.session_state[key] alone. A widget that got a default through
     value= and a value through the session state as well makes Streamlit log a warning (the project's page test fails on it). To set a
     widget from another page, use preset(), which writes into the same store."""
+    # The steps over a page switch: while the page is shown, Streamlit has already put the user's latest value into
+    # st.session_state[key] when the run starts, and the copy below (store[key] = …) keeps it. On another page the widget is
+    # not drawn, and Streamlit forgets its key. When the page draws the widget again, the key is missing and is filled from the
+    # store, so the widget shows the last value. sticky() runs before the widget is drawn, while its key may still be set.
     # _sticky: a plain dict in the session state. Streamlit clears widget keys when it switches pages, but not this dict.
     store = st.session_state.setdefault("_sticky", {})
     # The widget's key is gone (first run, or cleared by a page switch): restore the last value from the store, else the default.
@@ -1044,6 +1052,8 @@ def sticky(key: str, default):
 def app_flag(key: str) -> bool:
     """The value of a switch that holds for the whole app (key of a sticky() widget), read before the page draws it: the widget's own
     state if this run has it (the user just switched it), else the value kept by sticky(), else off."""
+    # Needed because the shell builds the pool, which depends on both switches, before the page draws them; on a page without the
+    # switches their keys are missing, and the value kept by sticky() still holds.
     # Two lookups, each with a fallback: .get(key, other) returns `other` when the key is missing.
     return bool(st.session_state.get(key, st.session_state.get("_sticky", {}).get(key, False)))
 
@@ -1062,6 +1072,7 @@ def expected(frame: pd.DataFrame) -> float:
     This is the one expected number of the app on every page except whole areas, which use the area forecast (area_table). Until
     App 5.4.0 it also returned a range; since App 5.5.0 there is none (decisions E-064 and E-065)."""
     # e.g. three buildings with rates 0.02, 0.05 and 0.01 -> 0.08 expected installations.
+    # sum() skips missing values: a building without a rate adds nothing instead of making the whole sum missing.
     return float(frame["rate"].sum())
 
 
@@ -1081,6 +1092,8 @@ def random_rate() -> float:
     is expected to bring. Every comparison with a random pick uses it (decision E-058, D-4), so that "Against a random pick" means
     the same on Leads, Audiences and Campaigns, whatever the selection or the campaign's target. Because it averages the same pool
     the pages count, all buildings of the territory together read exactly 1.0× (the project's page test checks that)."""
+    # n buildings drawn at random from the pool expect n times this mean, so kpi_random() and the campaign plan set a selection
+    # of n buildings against n × random_rate(). An empty pool gives 0, and kpi_random() then shows "–" instead of dividing by 0.
     return float(CTX.pool["rate"].mean()) if len(CTX.pool) else 0.0
 
 
@@ -1179,6 +1192,17 @@ def meta_problems(meta: dict) -> list[str]:
     return problems
 
 
+# load() prepares what every page reads; the shell keeps its three results as CTX.df, CTX.meta and CTX.extras. The steps:
+#   1. Check the file before using it: a readable parquet file, Solarfinder metadata, the schema version, the data contract
+#      (REQUIRED_COLUMNS, REQUIRED_META) and the metadata values the app computes with (meta_problems()). The first check that
+#      fails raises ValueError; the shell shows its message and stops, so no page runs on a broken file.
+#   2. One row per building, with its unique building number as the index, a label and a lower-case text for the search.
+#   3. Columns derived once for the whole canton: new build, the adoption rate of each building (class rate × own share × level,
+#      see below), construction period, likelihood × roof, doubtful roof, listed, covered and set back.
+#   4. extras: figures of the whole canton that several pages read (the PV share per municipality, the median yield per kWp and
+#      others).
+# None of this depends on the territory or the two switches, so one cached result serves every visitor and every setting; ranks()
+# and the pool add what does depend on them.
 # cache_resource: read once per data file and kept for all visitors; the spinner text shows while it runs.
 @st.cache_resource(show_spinner="Loading data …")
 def load(path: str, modified: float) -> tuple[pd.DataFrame, dict, dict]:
@@ -1240,7 +1264,7 @@ def load(path: str, modified: float) -> tuple[pd.DataFrame, dict, dict]:
     frame["new_build"] = (year > ref_year - meta.get("new_build_years", NEW_BUILD_YEARS)).fillna(False).to_numpy()
     # Each building's class rate in the year of the expected numbers: the rate of its segment and class, separately for new builds where
     # the file has that, else the rate of the whole class. Buildings with PV have no segment and get NaN.
-    # keys: one (segment, class, new build) triple per building, in row order, e.g. ("1–2 dwellings", "Top 5%", False).
+    # keys: one (segment, class, new build) triple per building, in row order.
     keys = list(zip(frame["segment"], frame["class_segment"], frame["new_build"]))
     # The rate of (segment, class, year, new build) first, then the rate of the whole class (None); NaN if neither exists (buildings
     # with PV). e.g. a new build of class "Top 5%" takes the new-build rate of that class where the file has one.
@@ -1256,8 +1280,8 @@ def load(path: str, modified: float) -> tuple[pd.DataFrame, dict, dict]:
     # area forecast on Areas (notebook 04, section 12).
     # own_rate: True where the data file has a separate rate for the building's class and its new-build status.
     own_rate = np.array([(s, c, year_e, bool(n)) in rates for s, c, n in keys])
-    # same_rate: a text label per building that names the group sharing one rate, e.g. "1–2 dwellings|Top 5%|all", or with
-    # "True" or "False" at the end where new builds and the other buildings have rates of their own.
+    # same_rate: a text label per building that names the group sharing one rate: segment and class, then "all", or "True" or
+    # "False" where new builds and the other buildings have rates of their own.
     same_rate = frame["segment"].astype(str) + "|" + frame["class_segment"].astype(str) + "|" + np.where(own_rate, frame["new_build"].astype(str), "all")
     p_ = frame["p_expected"].astype("float64")
     # groupby(same_rate).transform("mean"): the mean probability of each building's group, written into every row of the group
@@ -1265,6 +1289,9 @@ def load(path: str, modified: float) -> tuple[pd.DataFrame, dict, dict]:
     mean_p = p_.groupby(same_rate).transform("mean")
     # A building without a probability, or a group whose probabilities are all zero, keeps the plain class rate (share 1).
     frame["rate_share"] = (p_ / mean_p).where(mean_p > 0).fillna(1.0)
+    # The shares are formed once over the whole canton, so a building's rate does not change with the territory or the switches.
+    # Within each group they add up to the group's number of buildings (a building without a probability counts 1), so the group's
+    # total stays what its measured class rate gives for that many buildings.
     # The adoption rate behind every expected number of lists, maps, audiences and campaigns: the class rate of the chosen year, times
     # the building's share of it, times the level.
     frame["rate"] = class_rate * frame["rate_share"] * level
@@ -1300,6 +1327,13 @@ def load(path: str, modified: float) -> tuple[pd.DataFrame, dict, dict]:
     return frame, meta, extras
 
 
+# ranks() gives the lead strength its reference. Notebook 03 ranked every building without PV of the canton within its building
+# type (pct_segment: the smaller, the more likely). The app ranks again, because the buildings it compares differ: new builds
+# count only while the user includes them, and a chosen territory is ranked on its own. Per building type: order the buildings
+# by pct_segment, number them 1, 2, 3 … (ties in file order, so every rank occurs once and no class gets more than its share),
+# and divide each rank by the number of buildings of the type, which gives the percentile that class_of() cuts into classes.
+# Heritage-protected buildings are ranked whatever their switch says (counted() drops them later), so the switch does not change
+# any building's class. with_ranks() then takes the territory or the canton columns, whichever CTX.scope names.
 # cache_resource, not cache_data: the result is shared by all visitors and only read, so no run gets its own copy. Copies per run let
 # the server's memory grow with every visit (measured 3.12.2026: about 150 MB more per new browser session).
 @st.cache_resource(show_spinner=False, max_entries=12)
@@ -1343,6 +1377,10 @@ def class_of(pct: pd.Series) -> np.ndarray:
 def with_ranks(frame: pd.DataFrame) -> pd.DataFrame:
     """Adds the rank the user works with: `pct`, `rank`, `size` and `cls` refer to the territory or to the canton (CTX.scope), next
     to pct_canton, pct_terr and `strong`. Returns a new frame; buildings without a rank (PV, new builds left out) get NaN and no class."""
+    # Used for the pool (ranked_pool()), for one building (one()) and for any other buildings a page ranks. A building outside
+    # the ranking of this run (with PV, or a new build while they are left out) gets NaN in every rank column. In a territory a
+    # building outside it gets NaN in pct, rank and size too, because it has no territory rank. NaN gets no class and is no strong
+    # lead (NaN <= 0.05 is False).
     # The ranks of this run (shell: ranks() for the chosen territory), aligned to the frame's buildings; missing ones become NaN.
     r = CTX.ranks.reindex(frame.index)
     # local: a territory is chosen in the sidebar, so ranks and classes compare within it (decision E-065).
@@ -1366,6 +1404,8 @@ def room_ranks(path: str, modified: float, column: str, chosen: tuple) -> pd.Dat
     two types are those the model ranks separately (1–2 dwellings, the rest), so that houses are not crowded out by large roofs.
     Heritage-protected buildings are ranked too, as in ranks(); the pages leave them out afterwards unless the user includes them."""
     frame = load(path, modified)[0]
+    # The model scores only buildings without PV, so these buildings are ranked by their unused roof instead, in the same steps as
+    # ranks() but the largest first. Less than ROOM_MIN kWp unused, or doubtful roof data, keep a building out.
     base = frame[(frame["stage"] == "has_pv") & (frame["expansion_kwp"] >= ROOM_MIN) & ~frame["doubtful_roof"]]
     # The model's segment from the building type (buildings with PV have no segment in the data file): 1 or 2 dwellings, or the rest.
     seg = pd.Series(np.where(base["building_type"].isin(TYPES[:2]), 0, 1), index=base.index)
@@ -1470,12 +1510,14 @@ def pv_power(row: pd.Series) -> tuple[str, str]:
 
 def default_size(row: pd.Series) -> float:
     """A typical system for this building: the median first installation of its type, at most what the roof carries."""
+    # The suggested size of a deal (deal_kwp(), and through it the suggested deal value), the size in the deal form until the user
+    # types one, and the starting size of the owner's calculation. The median first system of the type is the typical choice of
+    # owners of such buildings; the room on the roof caps it.
     # The median first installation of this building type from the data file; 12 kWp if the file has none for the type.
     typical = CTX.meta["typical_kwp"].get(row["building_type"], {}).get("median_kwp", 12.0)
     # Room on the roof: the unused part for buildings with PV, the roof potential otherwise, the typical size if roof data are missing.
     room = float(row["expansion_kwp"]) if row["stage"] == "has_pv" and known(row["expansion_kwp"]) else (float(row["roof_potential_kwp"]) if known(row["roof_potential_kwp"]) else typical)
     # At least 1 kWp, rounded to 0.1 kWp.
-    # e.g. roof 8.34 kWp and typical 12 -> 8.3; roof 40 and typical 12 -> 12; roof 0.4 -> 1.0.
     return float(max(1.0, min(round(room, 1), typical)))
 
 
@@ -1501,7 +1543,7 @@ def system_price(size: float) -> float:
     The suggested value of a deal (decision E-062, owner's decision of 4.12.2026). Without VAT, since the installer passes the VAT on
     to the tax office. The owner's net investment is lower still by the federal one-off payment and the tax saving, but both go to the
     owner, so they are no part of the installer's revenue. The calculator keeps the owner's view, VAT included (price_study)."""
-    # round(…, -2) rounds to the nearest hundred, e.g. 24'814 -> 24'800.
+    # round(…, -2) rounds to the nearest hundred.
     return float(round(study_total(size), -2)) if size > 0 else 0.0
 
 
@@ -1569,6 +1611,9 @@ def _some_of(options):
 def workspace_rules(heating: list[str]) -> dict:
     """For each part of the workspace: the fields the app reads, each with its default (used if the field is missing) and its check.
     `heating` lists the heating groups of the data file, which saved audiences and views may name."""
+    # One table for every check: clean_workspace() walks it record by record. The defaults let a file of an older version, which
+    # lacks newer fields, load complete; the choices come from the same lists the widgets offer (STAGES, KINDS, CHANNELS …), so a
+    # choice made in the app always passes.
     # Shorthands: (default, check) pairs that many fields share.
     text, date, flag = ("", _is_text), ("", _is_date), (False, lambda v: isinstance(v, bool))
     # A list of building numbers (hand-picked buildings and recipients of a campaign).
@@ -1613,6 +1658,17 @@ SETTING_RULES = {"me": _is_text, "scope": _among(["My territory", "Canton"]), "p
                  "demo": lambda v: isinstance(v, bool)}
 
 
+# clean_workspace() is the gate for every workspace from outside: the import in the sidebar and the file named with --workspace
+# (ws()) both pass it before anything is used. Pages read most fields directly (a deal's stage, an activity's date), without
+# checks of their own, so the checks happen once, here. The steps:
+#   1. The data must be a dict with customers, deals and activities, else it is not a workspace.
+#   2. Every record of every part: its key must be valid (a deal under its building number in digits, an id equal to its key, a
+#      campaign id of the app's form); every known field it has must pass its check (workspace_rules()); a missing field gets
+#      its default, except the optional ones; fields the app does not know stay as they are.
+#   3. Saved views named like a built-in view get a new name; the settings the app reads are checked, the others kept.
+# The first failed check raises ValueError and nothing is taken over: an import keeps the current workspace, and a workspace file
+# that fails is renamed if possible (ws()) and the session starts empty. The incoming data are not changed; the result is built
+# anew.
 def clean_workspace(data, heating: list[str]) -> dict:
     """Checks a workspace from outside and returns it complete: every part present, every record with the fields the app reads (missing ones
     take their default). Raises ValueError, naming the first problem, if anything has a wrong type or value; nothing is then changed."""
@@ -1629,7 +1685,7 @@ def clean_workspace(data, heating: list[str]) -> dict:
             raise ValueError(f"'{part}' is not a set of entries")
         for key, record in records.items():
             # Keys: a deal is filed under its building number, written as digits; customers, activities and campaigns also carry their key as "id".
-            # A deal key must be digits only and without a leading zero: str(int("0123")) is "123", so "0123" fails.
+            # A deal key must be digits only and without a leading zero: str(int(key)) drops leading zeros, so such a key fails.
             if not isinstance(record, dict) or not _is_text(key) or (part == "deals" and not (key.isascii() and key.isdecimal() and str(int(key)) == key)):
                 raise ValueError(f"an entry in '{part}' is not valid")
             if part in ("customers", "activities", "campaigns") and record.get("id", key) != key:
@@ -1685,6 +1741,8 @@ def workspace_path() -> Path | None:
 
 def ws() -> dict:
     """The workspace of this browser session, created on first use: from the workspace file if one is named and readable, else empty."""
+    # Every function that reads or changes entries gets the workspace through ws(), so it exists before its first use. All changes
+    # go into this one dict in the session state; save() only copies it into the file, where one is named.
     # st.session_state lives as long as the browser session; the workspace is created once per session.
     if "ws" not in st.session_state:
         path, stored = workspace_path(), None
@@ -1716,8 +1774,7 @@ def save() -> None:
     try:
         # Write a temporary file first and then replace the old file in one step, so an interrupted write cannot leave a broken workspace file.
         tmp = path.with_suffix(".tmp")
-        # ensure_ascii=False writes umlauts as they are, e.g. "ü" and not the code "\u00fc"; indent=1 puts each entry on a line
-        # of its own.
+        # ensure_ascii=False writes umlauts as they are instead of as codes; indent=1 puts each entry on a line of its own.
         tmp.write_text(json.dumps(ws(), ensure_ascii=False, indent=1), encoding="utf-8")
         os.replace(tmp, path)
         # A write that worked clears an earlier error message.
@@ -1922,7 +1979,7 @@ def alerts() -> list[dict]:
         if days > stall:
             out.append({"id": f"s{e}", "type": "stalled", "egid": egid, "customer": d.get("customer", ""), "title": f"{days} days in {d['stage']}", "when": d["stage"], "sort": "9999"})
     # Overdue activities first, by date; then deals without a next step ("9998"), then stalled deals ("9999").
-    # The sort compares text: an ISO date such as "2026-12-03" comes before "9998", because "2" comes before "9".
+    # The sort compares text: an ISO date starts with its year, so every dated alert sorts before "9998" and "9999".
     return sorted(out, key=lambda x: x["sort"])
 
 
@@ -1995,6 +2052,14 @@ def load_demo() -> bool:
     The running campaign ends and the planned one starts within the next seven days, so that the campaign alerts show both kinds
     (owner's question of 4.12.2026: the marketing alerts of the demo were always empty). In a small territory it leaves out the audiences that hold no building and the campaigns aimed at them. Returns False, and loads
     nothing, in a territory with fewer than 6 buildings without PV."""
+    # The steps: remove old demo entries; make up to 18 sales deals on leads of the pool that have no deal yet, with their
+    # customers, history and planned activities; save the audiences that hold buildings here; draw the recipients of the
+    # running campaign first, then make the finished campaign from other buildings with the deals it brought in, then the
+    # running one with its first replies; add the planned and the draft campaign. The finished, the running and the draft
+    # campaign are left out where the territory lacks the buildings for them. At the end, set the demo flag and save once.
+    # Why it fits the data: every building comes from CTX.pool (this territory, both switches as set), the campaigns draw through
+    # campaign_pool() as "Launch" does, their expected numbers are sums of `rate`, and every date counts from today, so the demo
+    # reads as current on any day.
     # Start without demo entries, so that loading twice does not double them.
     remove_demo(store=False)
     # w: the workspace; t: today, from which every demo date is counted.
@@ -2104,6 +2169,8 @@ def load_demo() -> bool:
             made[i] = customer(i)
         return made[i]
 
+    # taken: the buildings the demo already uses (the sales deals here, the finished campaign's recipients below); the replies
+    # to the running campaign skip them, so no reply overwrites a deal made before.
     taken = {int(e) for e in w["deals"]}
     # The draw of the running campaign (described below) comes first, so that the campaign that ran earlier can leave its buildings out:
     # a deal on a building in both would count for both campaigns. Both campaigns are drawn the way "Launch" draws: campaign_pool()
@@ -2132,8 +2199,7 @@ def load_demo() -> bool:
                    ("Contacted", -8, ""), ("Lost", -50, "Demo: not now"), ("Lost", -44, "Demo: chose another offer"), ("Lost", -31, "Demo: not now"),
                    ("Lost", -27, "Demo: no reply"), ("Contacted", -17, "")]
         step = max(1, len(sent_done) // len(results))
-        # sent_done[::step] takes every step-th recipient (with 400 letters and 12 results, every 33rd), so the results spread
-        # over the list; zip stops after the 12 results.
+        # sent_done[::step] takes every step-th recipient, so the results spread over the list; zip stops after the 12 results.
         for j, (egid, (stage, since, lost)) in enumerate(zip(sent_done[::step], results)):
             # Customers only for deals that went beyond the first contact; a lost or merely contacted owner stays without one.
             cid = extra(j) if stage in ("Won", "Negotiation", "Offer", "Site visit") else ""
@@ -2447,6 +2513,11 @@ def got(result, name: str):
             return None
 
 
+# How a list reports back (the other four components report in the same way): rows() hands the rows to the browser as `data`,
+# and ROWS_JS draws them. A click there calls setTriggerValue or setStateValue, Streamlit runs the script again, and in that run
+# C_ROWS returns what was reported; rows() passes it on as pick, act and checked, and the page acts on it (opens a building,
+# marks an activity done). A click (pick, act) comes back in that one run only; the ticks (checked) stay until they change. The
+# key ties the list to its state: the same key keeps the ticks across runs, a new key (a page's nonce) starts without ticks.
 def rows(key: str, items: list[dict], selected=None, checks: bool = False, actions: tuple = (), empty: str = "Nothing here yet.", dense: bool = False, keep_bar: bool = False) -> SimpleNamespace:
     """A designed list. Returns what the user did in this run: `pick` (id of a clicked row), `act` ({id, a} of a clicked action),
     `checked` (ids with a tick). `keep_bar`: the bar stays in a narrow column too, where it is the row's main figure (Audiences)."""
@@ -2476,6 +2547,8 @@ def signals(row: pd.Series) -> list[str]:
             out.append("Probably covered")
         elif row.get("pv_on_parcel", False):
             out.append("PV on the same plot")
+        # This test leaves out a square whose only PV is this year's: it is no longer new ground, and "Neighbour got PV" below
+        # names it.
         elif known(row["pv_in_hectare"]) and (int(row["pv_in_hectare"]) > 0 or not new_pv):
             out.append("PV next door" if int(row["pv_in_hectare"]) > 0 else "No PV nearby yet")
         if new_pv:
@@ -2629,8 +2702,8 @@ def activity_dialog(aid: str | None = None, egid: int | None = None, customer: s
     b1, b2 = st.columns(2)
     # Save: collect the fields; update the activity, or add a new one.
     if b1.button("Save", type="primary", width="stretch"):
-        # isoformat() and strftime("%H:%M") turn the chosen date and time into the text the workspace stores, e.g. "2026-12-03"
-        # and "09:30"; empty text if none was chosen.
+        # isoformat() and strftime("%H:%M") turn the chosen date and time into the text the workspace stores (YYYY-MM-DD and
+        # HH:MM); empty text if none was chosen.
         fields = {"kind": kind, "title": title.strip(), "date": day.isoformat() if day else "", "time": time.strftime("%H:%M") if time else "", "customer": who, "note": note.strip(), "done": is_done}
         if aid:
             # An activity saved without a building takes the one chosen now, the building whose deal the dialog creates.
@@ -2713,6 +2786,11 @@ def timeline(items: list[dict], limit: int = 12) -> None:
 # trip worth it" of the building page, and Areas.
 #
 # ---- maps and charts: maps (pydeck)
+# How a click on a map reaches the page: deck() draws the map with on_select=on_map_pick. On a click Streamlit stores the clicked
+# object under the map's key and calls on_map_pick() at the start of the next run, before the page is drawn. It hands the object
+# to the page's handler (a building to remember("peek", …) for the quick view, or to open_building()) and counts the click. When
+# the page then draws the map, deck() gives the layers new ids with that count, so the browser drops its own highlight, and the
+# page marks the chosen building itself (selected_layer()).
 def on_map_pick(key: str, how: dict) -> None:
     """A click on a map: `how` says what to do with a building ('egid'), a 100 m square ('ha') or an area ('area'). The counter
     makes the map forget its own selection afterwards (see deck)."""
@@ -2863,6 +2941,9 @@ def composition(a: pd.DataFrame, b: pd.DataFrame) -> list[tuple[str, float, floa
 def go(page: str, **state) -> None:
     """Switch to another page from inside a page: `page` is a key of PAGES, `state` sets session values for it (e.g. the campaign
     to open). The rerun lets the shell do the switch before anything is drawn."""
+    # The same request as open_building() and open_customer(): "goto" names the page. The next time the shell runs (after
+    # st.rerun() here, or right after the callback where a button calls open_building()), it pops "goto" and calls
+    # st.switch_page() before the sidebar or any page is drawn.
     st.session_state.update(goto=page, **state)
     # st.rerun() ends this run at once (nothing after it is drawn) and starts a new run from the top of the file.
     st.rerun()
@@ -3076,6 +3157,10 @@ def lead_pills(row: pd.Series) -> str:
 def one(egid: int) -> pd.Series:
     """One building with its rank. A building outside the chosen territory has no rank in it: it gets its rank in the canton, and
     `outside` says so, so that the page names the right reference."""
+    # The building page and the quick view use it; both can show any building, also one outside the chosen territory (found by
+    # the search, or a customer's building). In a territory such a building has no rank there (pct is NaN), so it takes its rank
+    # and class in the canton, and lead_pills() names the canton. A building without any rank (with PV, or a new build while they
+    # are left out) keeps NaN; the pages then say that it is not ranked, or show "Has PV".
     # with_ranks() on a one-row frame; .copy() so that the row can be changed.
     # loc[[egid]] (a list) keeps a table, which with_ranks() needs; .iloc[0] then takes its only row as a Series.
     row = with_ranks(CTX.df.loc[[egid]]).iloc[0].copy()
@@ -3113,6 +3198,8 @@ def stage_control(egid: int, key: str, container=st) -> None:
 # ---- building: quick view
 def preview(egid: int, key: str) -> None:
     """The quick view next to a list or a map: the essentials and the next action, without leaving the page."""
+    # Leads draws it beside its list and its map, for the building chosen there; one() supplies the rank, of the territory or, for
+    # a building outside it, of the canton.
     row = one(egid)
     # Header: label, place, type and year, then the pills.
     st.markdown(f"**{row['label']}**")
@@ -3183,6 +3270,9 @@ def my_deals() -> dict[int, dict]:
 def tile_pipeline() -> None:
     """Tile "Sales pipeline": strong leads not yet in the pipeline, the open stages with their deals and kWp, and won and lost this year.
     A click on the pool opens the lead list on untouched Top 5 % leads; a click on a stage or box opens the pipeline."""
+    # How the figures are made: the pool counts strong leads without a deal; each open stage counts its deals and adds up their
+    # values (deal_value(): the value typed on the deal, else the system price for its size); the boxes Won and Lost count only
+    # the deals that entered that stage in the current calendar year (stage_since), as their labels say.
     c, deals = CTX, my_deals()
     # Title only, without an (i) box: each step and each box carries the note of its stage (STAGE_NOTES) as a tooltip.
     section("Sales pipeline")
@@ -3207,7 +3297,7 @@ def tile_pipeline() -> None:
         if not mine:
             fact = "none yet this year"
         elif stage == "Lost" and len(reasons):
-            # The top reason with a small first letter, e.g. "Price too high" -> "most often: price too high (3 of 5)".
+            # The top reason with a small first letter, and how many of this year's lost deals gave it.
             fact = f"most often: {reasons.index[0][:1].lower() + reasons.index[0][1:]} ({reasons.iloc[0]} of {len(mine)})"
         else:
             fact = f"last: {fmt_date(deals[mine[0]].get('stage_since', ''))} · {c.df.at[mine[0], 'municipality']}"
@@ -3268,7 +3358,8 @@ def tile_agenda() -> None:
               "items": [{"id": a["id"], "time": a["time"], "title": a["title"] or a["kind"], "color": activity_colour(a), "done": False, "late": False,
                          "tip": " · ".join(x for x in (a["time"], a["kind"], a["title"], str(CTX.df.at[a["egid"], "label"]) if a["egid"] in CTX.df.index else "", customer_name(a["customer"])) if x)} for a in items if a["date"] == d.isoformat()]}
              for i, d in enumerate(days)]
-    # "weekdays": each day's short name (f"{d:%a}", e.g. "Mon"), because the strip starts today, not on a Monday.
+    # "weekdays": each day's short name (f"{d:%a}" writes the weekday's abbreviation), because the strip starts today, not on a
+    # Monday.
     r = C_CAL(key="h_agenda_cal", data={"days": cells, "weekdays": [f"{d:%a}" for d in days], "mode": "Strip", "max": 5}, on_day_change=_noop, on_item_change=_noop)
     # A click on an entry opens it; a click elsewhere in a day opens a new activity on that date.
     if got(r, "item") in ws()["activities"]:
@@ -3283,6 +3374,9 @@ def tile_next() -> None:
     c = CTX
     section("Next best leads")
     # The pool is best-ranked first: leave out buildings with a deal and set-back ones, then take five.
+    # The filters keep the pool's order (percentile within the building type, both types interleaved), so head(5) takes the five
+    # best that are left. Set-back buildings (PV already on the same parcel or, for larger buildings, in the same building complex)
+    # installed less often; this tile leaves them out, while the lead list keeps them and can move them to its end.
     free = c.pool[~c.pool["egid"].isin([int(e) for e in ws()["deals"]]) & ~c.pool["set_back"]].head(5)
     r = rows("h_next", lead_rows(free, cols=("Type and year", "Roof")), actions=(("add", "Add to pipeline"),), empty="No untouched lead left in this territory.", dense=True)
     # "Add to pipeline" creates the deal; a click on a row opens the building.
@@ -3314,6 +3408,8 @@ def tile_alerts() -> None:
     # Alerts about buildings of the territory, and those without a building: the same list the key figure "Alerts" counts.
     items = open_alerts()
     section("Alerts")
+    # alerts() sorts overdue activities first (the oldest first), then deals without a next step, then stalled deals, so the eight
+    # rows shown start with the overdue activities. One deal can appear twice: without a next step and stalled.
     r = rows("h_alerts", alert_rows(items[:8]), empty="Nothing needs your attention.", dense=True)
     # Look up an alert by its row id.
     by_id = {x["id"]: x for x in items}
@@ -3350,10 +3446,11 @@ def campaign_stats(k: dict) -> dict:
     qualified (Qualified to Won), won, and the expected number stored at launch. Only deals opened since the campaign started count
     (campaign_since, stage_from). Also used by the Campaigns page."""
     since = campaign_since(k)
+    # One entry per recipient: the stage of its deal if that deal was opened on or after `since`, else None (stage_from()).
     stages = [stage_from(e, since) for e in k.get("recipients", [])]
     # Contacted: in any stage after "New" (lost deals included); qualified: from "Qualified" to "Won".
-    # sum() over True and False counts the True ones, e.g. sum([True, False, True]) = 2. A recipient without a deal opened since
-    # the start (None) counts in none of them.
+    # sum() over True and False counts the True ones (True counts as 1). A recipient without a deal opened since the start (None)
+    # counts in none of them.
     return {"recipients": len(stages), "contacted": sum(s in STAGES[1:] for s in stages), "qualified": sum(s in QUALIFIED_OR_FURTHER for s in stages), "won": sum(s == "Won" for s in stages), "expected": float(k.get("expected") or 0.0)}
 
 
@@ -3473,8 +3570,8 @@ def installations_per_year(buildings: pd.DataFrame) -> pd.DataFrame:
     # First-installation years of the buildings with PV.
     seen = buildings.loc[buildings["stage"] == "has_pv", "pv_first_year"].dropna().astype(int)
     # Count per year, put onto the ten years with 0 for years without any, as a frame with the columns year and installations.
-    # e.g. last = 2025: value_counts() gives {2019: 40, 2023: 55, …}; reindex() puts it onto the years 2016 to 2025, 0 where a
-    # year is missing; reset_index() turns the years into the column "year".
+    # value_counts() counts the buildings per year; reindex() puts the counts onto the ten years up to `last`, 0 where a year is
+    # missing, and drops years outside them; reset_index() turns the years into the column "year".
     return seen.value_counts().reindex(pd.RangeIndex(last - 9, last + 1, name="year"), fill_value=0).reset_index(name="installations")
 
 
@@ -3536,8 +3633,9 @@ def months_around(back: int, ahead: int = 0) -> list[str]:
     2027 with back=5: "2026-09" to "2027-02"."""
     first = dt.date.today().replace(day=1)
     # Month number counted from year 0 (year × 12 + month − 1), shifted by i and split back into year and month.
-    # `//` divides and drops the remainder, `%` gives the remainder. e.g. December 2026: 2026 × 12 + 11 = 24'323; one month later
-    # 24'324 // 12 = 2027 and 24'324 % 12 = 0, so month 0 + 1: "2027-01".
+    # `//` divides and drops the remainder, `%` gives the remainder: the quotient is the year and the remainder + 1 the month,
+    # so a count past December goes on with January of the next year, and a count back past January with December of the year
+    # before.
     return [f"{(first.year * 12 + first.month - 1 + i) // 12}-{(first.year * 12 + first.month - 1 + i) % 12 + 1:02d}" for i in range(-back, ahead + 1)]
 
 
@@ -3566,6 +3664,8 @@ def tile_revenue() -> None:
     won = {e: d for e, d in my_deals().items() if d["stage"] == "Won"}
     section("Won value by month", about=ABOUT_VALUE)
     # Value of the deals won per month, by the month of stage_since; a month without a win shows 0.
+    # stage_since is the day a deal entered its current stage, so each won deal counts once, in the month it was marked won, at
+    # its value today (deal_value()).
     data = pd.DataFrame({"month": [month_label(ym) for ym in months_around(5)], "CHF": [sum(deal_value(e) for e, d in won.items() if str(d.get("stage_since", ""))[:7] == ym) for ym in months_around(5)]})
     bars_with_labels(data, "month", "CHF", colour=STAGE_COLOURS["Won"])
 
@@ -3592,8 +3692,12 @@ def sales_velocity(deals: dict[int, dict]) -> dict | None:
         return None
     # Open deals count from Contacted on: a deal in New is only a lead put on the list, and a click on "Add to pipeline" for 200 leads
     # would make the figure ten times larger. Same stages as the KPI "Deals in progress".
+    # rate: won deals ÷ closed deals (won and lost) of the last 365 days; average: the mean value of those won deals
+    # (deal_value()).
     out = {"open": sum(d["stage"] in OPEN_STAGES[1:] for d in deals.values()), "won": len(won), "closed": len(closed), "rate": len(won) / len(closed),
            "average": float(np.mean([deal_value(e) for e in won])), "days": float(np.mean(days))}
+    # open × rate × average is the value the open deals are expected to win; ÷ days spreads it over the days a win takes, and × 30
+    # turns that value per day into a value per month.
     out["month"] = out["open"] * out["rate"] * out["average"] / out["days"] * 30
     return out
 
@@ -3608,7 +3712,7 @@ def tile_velocity() -> None:
         return
     # The result, then the four figures with the operators between them (class sf-formula); they wrap onto two lines in a narrow column.
     # The result rounded to CHF 100: it is an estimate from averages, so single francs would claim too much.
-    # round(x, -2) rounds to whole hundreds, e.g. 162'340 -> 162'300.
+    # round(x, -2) rounds to whole hundreds.
     st.html(f"<div class='sf-velo'><div class='v'>{fmt_chf(round(v['month'], -2))}</div><div class='s'>expected won value a month from the open deals</div></div>"
             "<div class='sf-formula'>"
             f"<div class='sf-fact'><div class='l'>Open deals</div><div class='v'>{fmt_int(v['open'])}</div></div><span class='op'>×</span>"
@@ -3728,15 +3832,17 @@ def campaign_cost(k: dict) -> float:
 
 def tile_spend() -> None:
     """Tile "Marketing spend by month" (owner's wish of 4.12.2026, decision E-062): the cost of the campaigns per month, from three months
-    back to two ahead, launched campaigns in blue and those not launched yet (drafts and planned ones) in grey. A campaign's cost is spread evenly over the days
+    back to two ahead, launched campaigns in blue and those not launched yet (drafts, and planned ones before their launch) in grey. A campaign's cost is spread evenly over the days
     from its start to its end (all on its start day without an end), so a campaign over two months counts in both. Campaigns without a
     start date have no month and are named in a note."""
     months = months_around(3, 2)
     section("Marketing spend by month", about="<p><b>Cost:</b> recipients × cost per contact once launched, else the budget, spread evenly "
                                              "from start to end.</p>")
-    # CHF per month and kind, e.g. {("2026-12", "Launched"): 757.5, …}; "Not launched" holds the budgets of drafts and planned campaigns.
+    # CHF per month and kind, e.g. {("2026-12", "Launched"): 757.5, …}; "Not launched" holds the budgets of the campaigns
+    # not launched yet (drafts, and planned ones before their launch).
     spend: dict[tuple[str, str], float] = {}
     undated = 0
+    # A dated campaign is spread over all of its days, whatever the window; only the six months of `months` are drawn below.
     for k in ws()["campaigns"].values():
         # A launched campaign without a start date counts from its launch day.
         first = k.get("start") or k.get("launched")
@@ -3746,16 +3852,17 @@ def tile_spend() -> None:
         start = dt.date.fromisoformat(first)
         # The last day: the end date if it is set and not before the start, else the start day.
         end = max(start, dt.date.fromisoformat(k["end"])) if k.get("end") else start
-        # Both the first and the last day count (+ 1), e.g. 20.11. to 10.12. are 21 days.
+        # Both the first and the last day count (+ 1).
         days, kind = (end - start).days + 1, "Launched" if k.get("launched") else "Not launched"
-        # Each day gets an equal part, added to its month (isoformat()[:7], e.g. "2026-11"): CHF 620 over those 21 days are CHF
-        # 29.52 a day, 11 days in November (CHF 324.76) and 10 in December (CHF 295.24).
+        # Each day gets an equal part of the cost, added to the day's month (isoformat()[:7] is the year and month of its ISO
+        # date), so a campaign over two months counts in each with the share of its days that fall there.
         for i in range(days):
             ym = (start + dt.timedelta(days=i)).isoformat()[:7]
             spend[(ym, kind)] = spend.get((ym, kind), 0.0) + campaign_cost(k) / days
     kinds = ["Launched", "Not launched"]
     data = pd.DataFrame([{"month": month_label(ym), "kind": x, "CHF": spend.get((ym, x), 0.0)} for ym in months for x in kinds])
-    # Totals per month for the labels; sort=False keeps the months in time order (as text, "01.2027" sorts before "12.2026").
+    # Totals per month for the labels; sort=False keeps the months in time order (sorted as text, the labels "MM.YYYY" would mix
+    # up the years).
     totals = data.groupby("month", sort=False, as_index=False)["CHF"].sum()
     # Stacked bars (launched below, not launched on top), the month's total above each bar.
     x = alt.X("month:N", sort=[month_label(ym) for ym in months], title=None, axis=alt.Axis(labelAngle=0))
@@ -3774,6 +3881,8 @@ def campaign_value(k: dict) -> dict:
     # Only buildings in the data file: a recipient that a newer data file no longer has has no size to value (independent test of
     # 4.12.2026: KeyError), as the campaign page leaves such buildings out too.
     stages = {e: stage_from(e, campaign_since(k)) for e in k.get("recipients", []) if e in CTX.df.index}
+    # Won and open deals count at their value (deal_value()); lost deals and deals opened before the start (None) count in
+    # neither.
     return {"won": sum(deal_value(e) for e, s in stages.items() if s == "Won"), "open": sum(deal_value(e) for e, s in stages.items() if s in OPEN_STAGES),
             "deals": sum(s == "Won" for s in stages.values())}
 
@@ -3859,7 +3968,7 @@ def home(sales: bool) -> None:
         # "next": the first appointment from now on, else one for all day, so that in the afternoon the morning's appointments do not
         # show as next.
         clock = dt.datetime.now().strftime("%H:%M")
-        # Times are "HH:MM" text, which compares correctly, e.g. "09:30" < "14:00". next(…, default) returns the first appointment
+        # Times are "HH:MM" text with leading zeros, which compares correctly. next(…, default) returns the first appointment
         # ahead that has a time, else the first one left (all day), else None.
         ahead = [x for x in now if not x["time"] or x["time"] >= clock]
         nxt = next((x for x in ahead if x["time"]), ahead[0] if ahead else None)
@@ -3966,6 +4075,8 @@ def lead_filters(base: pd.DataFrame, f: dict, ranked: bool = True) -> pd.DataFra
     """Applies the lead filters `f` (values by widget key, see LEAD_DEFAULTS) to `base` and returns the matching rows. With
     ranked=False the strength filter is skipped: a lead listed by its stage never disappears. Heritage-protected buildings are not a
     filter of this list: the pool leaves them out for the whole app unless the user includes them (counted())."""
+    # Each filter keeps some of the rows in their order, so a frame sorted best first stays sorted, and the order of the filters
+    # does not change the result.
     if ranked:
         # Strength: percentile at or below the class share, e.g. "Top 5%" keeps pct <= 0.05, the Top 1 % included.
         # base[condition] keeps the rows where the condition is True; each filter below narrows `base` further.
@@ -4096,6 +4207,9 @@ def page_leads() -> None:
     cols, per_page = setting("lead_cols", LEAD_COLUMNS), LEAD_PAGE
     # Buildings that are in the pipeline already (they have a deal).
     touched = [int(e) for e in w["deals"]]
+    # cand: the matching buildings in the order the list shows them; key figures, list, map and export all read it. It comes
+    # from one of three sources: buildings with PV (the expansion view), the deals of one stage or of the whole pipeline (status
+    # filter), or the ranked pool.
     # Best leads for PV expansion: buildings with PV and room to expand (room_pool(), the most room first within each building type), the
     # chosen share of them, type, period, heating and roof potential. The signal filters do not apply to them. Heritage-protected buildings
     # follow the switch of the whole app (counted()), as everywhere.
@@ -4110,6 +4224,7 @@ def page_leads() -> None:
     else:
         cand = lead_filters(c.pool[~c.pool["egid"].isin(touched)] if f["l_status"] == "Untouched" else c.pool, f)
         # "Rank overall": the model's rank among all buildings of the canton, both types together. "Likelihood × roof": expected kWp first.
+        # The first order, "Rank in building type", keeps the order of the pool.
         if f["l_order"] == ORDERS[1]:
             cand = cand.sort_values("rank_canton")
         elif f["l_order"] == ORDERS[2]:
@@ -4131,7 +4246,7 @@ def page_leads() -> None:
         # matches. It now offers the next lead strength. It does not blame the territory, because narrow filters empty the list in
         # Zurich too (independent app test of 4.12.2026, A-08).
         # Not with a stage filter, where the strength control is greyed out (independent test of App 5.4.0, N4).
-        # The next entry of STRENGTHS, e.g. "Top 1%" -> "Top 5%"; None for "All" and while a stage filter is on.
+        # The next, wider entry of STRENGTHS; None for "All" (nothing is wider) and while a stage filter is on.
         wider = list(STRENGTHS)[list(STRENGTHS).index(f["l_strength"]) + 1] if f["l_strength"] in STRENGTHS and f["l_strength"] != "All" and not by_stage else None
         st.warning("No building matches these filters." + (f" A wider lead strength than the {f['l_strength']} may find some." if wider else ""))
         if wider and st.button(f"Show {wider}", key="l_wider"):
@@ -4163,7 +4278,7 @@ def page_leads() -> None:
     if st.session_state.get("l_page", page) != page:
         st.session_state.pop("l_page")   # fewer pages than before: the control starts again, on the last page (its default)
     store["l_page"] = page
-    # e.g. page 3 with 25 rows per page: iloc[50:75], the rows 50 to 74 (iloc counts from 0 and leaves the end out).
+    # The rows of the current page: iloc counts positions from 0 and leaves the end out, so each row belongs to exactly one page.
     top = cand.iloc[(page - 1) * per_page: page * per_page]
     # The buildings of this page are the worklist: Previous and Next on the building page step through them.
     st.session_state["worklist"] = [int(e) for e in top["egid"]]
@@ -4232,6 +4347,7 @@ def page_leads() -> None:
             # meets the minimum, so that the legend can say when only the fullest 600 are drawn.
             # agg(name=(column, function)) makes one column per pair; "first" takes the value of the square's first building (the
             # centre is the same for all of them).
+            # The squares count every match in `cand` (in the chosen area), not only the buildings of this page.
             g = cand.groupby("ha_id").agg(n=("egid", "size"), lon=("ha_lon", "first"), lat=("ha_lat", "first"), area=("area", "first"))
             full = g[g["n"] >= minimum]
             hot = full.sort_values("n", ascending=False).head(600)   # a limit of our own for a readable map; the legend says when it applies
@@ -4244,8 +4360,8 @@ def page_leads() -> None:
             ramp, cuts, dlat = RAMP[c.theme], [minimum + d for d in (1, 2, 4, 7)], 50 / 111_195
             # One dict per square: id, tooltip, fill colour by step (alpha 225), centre and four corners; `for dl in [...]` computes the half
             # width in degrees of longitude once per square.
-            # np.searchsorted(cuts, n, side="right") counts the cuts at or below n, which is the colour step: e.g. 5 matches with
-            # cuts [4, 5, 7, 10] -> step 2.
+            # np.searchsorted(cuts, n, side="right") counts the cuts at or below n, which is the colour step: 0 below the first
+            # cut, 4 from the last cut on, one step for each of the five colours of RAMP.
             squares = [{"ha": int(i), "name": f"{r.area}: {fmt_n(int(r.n), 'matching building')} in this square", "fill": rgb(ramp[int(np.searchsorted(cuts, r.n, side='right'))]) + [225], "centre": [r.lon, r.lat],
                         "polygon": [[r.lon - dl, r.lat - dlat], [r.lon + dl, r.lat - dlat], [r.lon + dl, r.lat + dlat], [r.lon - dl, r.lat + dlat]]}
                        for i, r in zip(hot.index, hot.itertuples()) for dl in [50 / (111_195 * math.cos(math.radians(r.lat)))]]
@@ -4384,6 +4500,8 @@ def trip(row: pd.Series) -> None:
                 st.rerun()
             if b3.button("Plan route", width="stretch", icon=":material/route:"):
                 # Nearest stop first, then always the nearest of those left: short, not necessarily the shortest.
+                # The tour starts at this building, measures straight lines (distance_km()), visits only the ticked rows and does
+                # not come back; each stop keeps the length of the leg that leads to it, and the route's total adds them up.
                 left_over, at, order = shown[shown["egid"].isin(picked)], (float(row["lat"]), float(row["lon"])), []
                 while len(left_over):
                     # Distance from the current stop to every stop left; take the nearest, note the leg, go on from there.
@@ -4428,6 +4546,10 @@ def trip(row: pd.Series) -> None:
 def calculation(row: pd.Series, title: str) -> None:
     """Is an installation worth it for the owner? A simple payback; every default names its source. Draws its own heading (`title`),
     because the heading's (i) box names figures that follow from the inputs below it."""
+    # The calculation in steps: how large a system fits (room) and what one kWp yields here (per_kwp); the inputs, whose defaults
+    # follow the size until the user types own figures (size_changed); production, running cost and net investment; the payback
+    # for the chosen self-consumption and for 10 points less and more, shown as a range of years; and a note where the payback
+    # reaches 25 years, the low end of a system's usual life.
     c, a = CTX, ASSUMPTIONS
     heading = st.container()   # the heading goes here, above the inputs, once its (i) box is known
     # Room for a system: the unused roof for buildings with PV, the roof potential otherwise. Below 1 kWp there is nothing to calculate.
@@ -4466,7 +4588,8 @@ def calculation(row: pd.Series, title: str) -> None:
         """The default self-consumption in % for size `z`: 35 % (1–2 dwellings) or 47 % (SOURCES["own"]) up to the starting size, and above
         it lower in proportion, because the building uses about the same electricity while the system produces more. With a fixed share
         a larger system would pay back sooner than a smaller one."""
-        # e.g. 35 % at a starting size of 10 kWp gives 25 % at 14 kWp (35 × 10 ÷ 14); below the starting size it stays at 35 %.
+        # Above the starting size the share falls in proportion to start ÷ z, as the use stays the same; up to it min(1.0, …)
+        # keeps the full share. A size of 0 or less also keeps it, so that nothing divides by 0.
         return int(round((35 if small else 47) * min(1.0, start / z))) if z > 0 else (35 if small else 47)
 
     def size_changed() -> None:
@@ -4501,7 +4624,8 @@ def calculation(row: pd.Series, title: str) -> None:
     # Production per year; running cost per year as a share of the gross investment; net investment after subsidy and tax saving.
     # e.g. 10 kWp × 1'000 kWh per kWp = 10'000 kWh a year; running cost 1 % of 10 kWp × the cost per kWp.
     production, running = size * per_kwp, size * cost * a["operating_share"] / 100
-    # e.g. 10 kWp at CHF 2'500 per kWp, CHF 400 subsidy and a tax rate of 20 %: 10 × 2'100 × 0.8 = CHF 16'800.
+    # Net investment: size × (cost − subsidy per kWp, at least 0) × (1 − tax rate). The investment after the subsidy is deductible
+    # (SOURCES["tax"]), so the owner saves the marginal tax rate on it.
     invest = size * max(cost - subsidy, 0.0) * (1 - tax / 100)
 
     def payback(share: float) -> float:
@@ -4513,6 +4637,8 @@ def calculation(row: pd.Series, title: str) -> None:
 
     # Payback with the chosen self-consumption and with 10 points less and more, shown as a range of years.
     # min and max keep each share between 0 and 1.
+    # sorted(), because which end is the shorter payback depends on whether the electricity price is above the feed-in
+    # remuneration; an infinite payback (no positive benefit) sorts last.
     years = sorted(payback(min(1.0, max(0.0, own / 100 + d))) for d in (-0.10, 0.0, 0.10))
     # Whole years; a range that rounds to one number is shown once, and under half a year (a tiny net investment) as "under 1 year".
     if years[0] == float("inf"):
@@ -4522,7 +4648,7 @@ def calculation(row: pd.Series, title: str) -> None:
     elif years[-1] < 0.5:
         text = "under 1 year"
     else:
-        # One number if both ends round to the same year, singular for 1 (e.g. 1.4 years -> "1 year"); else a range.
+        # One number if both ends round to the same year, in the singular if that number is 1; else a range.
         text = (f"{years[0]:.0f} year{'' if f'{years[0]:.0f}' == '1' else 's'}" if f"{years[0]:.0f}" == f"{years[-1]:.0f}"
                 else f"{years[0]:.0f}–{years[-1]:.0f} years")
     # A payback beyond the usual life of a system (25 to 30 years, an assumption) means it does not pay back; a note says so, e.g. under
@@ -4964,6 +5090,7 @@ def page_pipeline() -> None:
         move, opened = got(r, "move"), got(r, "open")
         # A card dropped on another column changes the stage; the board then gets a new key and is drawn from the new data.
         # The checks ignore a drop on the card's own column and anything that is not a deal of this board.
+        # set_deal() then restarts the deal's days in stage and writes the change of stage into the building's timeline.
         if move and move.get("to") in STAGES and int(move["id"]) in deals and deals[int(move["id"])]["stage"] != move["to"]:
             set_deal(int(move["id"]), stage=move["to"])
             st.session_state["p_nonce"] = st.session_state.get("p_nonce", 0) + 1
@@ -5067,7 +5194,7 @@ def page_calendar() -> None:
         start = anchor.replace(day=1)
         first = start - dt.timedelta(days=start.weekday())
         days, title = [first + dt.timedelta(days=i) for i in range(42)], f"{anchor:%B %Y}"
-        # days[35] is the Monday of the sixth week (5 × 7 = 35 days after the first Monday).
+        # Six weeks are the most a month can touch. days[35] is the Monday of the sixth week, five weeks after the first Monday.
         if days[35].month != anchor.month:
             days = days[:35]
     if mode == "Agenda":
@@ -5081,6 +5208,7 @@ def page_calendar() -> None:
             # setdefault() puts an empty list under a new date and returns the date's list, so the activity is added in one step.
             by_day.setdefault(a["date"], []).append(a)
     # Agenda: activities from today on, plus older ones that are still open; at most 60.
+    # activities() is sorted by date and time, so the overdue entries come first, then those of today and later.
     if mode == "Agenda":
         ahead = [a for a in items if a["date"] and (a["date"] >= t.isoformat() or not a["done"])][:60]
         handle_activity(rows("cal_agenda", [activity_row(a) for a in ahead], empty="Nothing planned. Add an appointment below or from a building."))
@@ -5146,6 +5274,9 @@ def area_table() -> pd.DataFrame:
     # class adoption rates, with the same setting for new builds. e.g. an area with 2 % of the probabilities gets 2 % of the canton's number.
     # canton: buildings without PV of the whole canton (new builds as the switch of the whole app says); weight: the sum of their probabilities.
     canton = no_pv(c.df)
+    # The canton's sums, not the territory's: each area gets its share of the whole canton's number, so the areas of any
+    # territory add up to that territory's share of it. canton and pool follow the same two switches, so both sides count the
+    # same buildings.
     weight = float(canton["p_expected"].astype("float64").sum())
     # Without probabilities (weight 0) the sum of adoption rates from above stays.
     t["expected"] = pool.groupby("area")["p_expected"].sum().astype("float64").reindex(t.index) / weight * float(canton["rate"].sum()) if weight > 0 else t["expected"]
@@ -5194,6 +5325,7 @@ def opportunity_matrix(t: pd.DataFrame, chosen: str) -> None:
         x=x, y=y, size=alt.Size("buildings:Q", legend=None, scale=alt.Scale(range=[30, 600])), color=alt.condition("datum.chosen", alt.value(SUN), alt.value(ACCENT[c.theme])), order=alt.Order("chosen:Q"),
         tooltip=["area:N", alt.Tooltip("share_pv:Q", format=".1f", title="Already with PV (%)"), alt.Tooltip("per_100:Q", format=".1f", title="Expected per 100"), alt.Tooltip("buildings:Q", format=",.0f", title="Buildings without PV")])
     # Dashed lines at the medians split the chart into four fields, named in the corners.
+    # The medians are those of the areas shown (the areas with a forecast), so each dashed line splits them into two halves.
     rules = alt.Chart(pd.DataFrame({"x": [float(data["share_pv"].median())]})).mark_rule(color=GREY, strokeDash=[4, 3]).encode(x="x:Q") + alt.Chart(pd.DataFrame({"y": [float(data["per_100"].median())]})).mark_rule(color=GREY, strokeDash=[4, 3]).encode(y="y:Q")
     # The corners for the four labels: lowest and highest PV share, highest and lowest rate.
     lo, hi, bottom, top = float(data["share_pv"].min()), float(data["share_pv"].max()), float(data["per_100"].min()), float(data["per_100"].max())
@@ -5211,6 +5343,8 @@ def page_areas() -> None:
     """Page "Areas": the areas of the territory ranked for campaigns, as a map or an opportunity matrix, with the profile of one area,
     a ranked list and an export."""
     c = CTX
+    # The page in steps: the area table (area_table()), ordered by the chosen measure with the small areas last; the key figures;
+    # the map (coloured by rank groups) or the opportunity matrix; the profile of the chosen area on the right; the ranked list.
     head("Areas", about="<p><b>Area:</b> a municipality, in Zurich and Winterthur a city district.</p>")
     # `full`: all areas of the territory (decision E-058, D-8: no size filter any more, areas under 300 buildings stay grey at the end);
     # `t`: the same areas in the chosen order.
@@ -5261,6 +5395,8 @@ def page_areas() -> None:
     ranked = big
     groups = min(5, len(ranked))
     # qcut on the ranks (method "first" breaks ties) gives groups 0 to groups − 1 of equal size.
+    # qcut needs distinct cut points: on the values themselves, ties could make two cut points equal and stop the page with an
+    # error; ranks without ties always give distinct ones.
     step = pd.qcut(ranked[column].rank(method="first"), groups, labels=False) if groups else pd.Series(dtype=float)
     # Colour per area, e.g. with three groups the RAMP steps 2, 3 and 4; areas outside the ranking grey and mostly transparent.
     # `|` joins the two dicts. The fourth number of a colour is its opacity, from 0 (invisible) to 255 (solid).
@@ -5278,7 +5414,8 @@ def page_areas() -> None:
         show = st.segmented_control("Show", ["Map", "Opportunity matrix"], key=sticky("a_show", "Map"), required=True, label_visibility="collapsed")
         if show == "Map":
             # Layers: the coloured areas (clickable) and the yellow edge; framed by every n-th building of the territory.
-            # iloc[::n] takes every n-th building, e.g. 23'000 buildings -> every 4th, about 5'750 points to frame the map.
+            # iloc[::n] takes every n-th building, n chosen so that fewer than 10'000 points frame the map (every building of a
+            # territory with fewer than 10'000).
             deck([pdk.Layer("GeoJsonLayer", {"type": "FeatureCollection", "features": features}, id="areas", stroked=True, filled=True, get_fill_color="properties.fill", get_line_color=rgb(TOKENS[c.theme]["surface"]), line_width_min_pixels=1, pickable=True),
                   pdk.Layer("GeoJsonLayer", {"type": "FeatureCollection", "features": edge}, id="chosen", stroked=True, filled=False, get_line_color=rgb(SUN), line_width_min_pixels=3, pickable=False)],
                  c.territory.iloc[:: max(1, len(c.territory) // 5000)], "{name}\n{value}", "map_areas", 440, {"area": partial(remember, "a_area")})
@@ -5303,6 +5440,8 @@ def page_areas() -> None:
         forecast_areas = full[~full["small"]]
         base = 100 * float(forecast_areas["expected"].sum()) / float(forecast_areas["buildings"].sum()) if len(forecast_areas) else None
         # The (i) box of that fact names its basis: the area forecast per 100 buildings without PV (decision E-046).
+        # So both numbers of the fact "Per 100 buildings", the area's and the territory's, are area forecasts and compare like
+        # with like.
         about_per_100 = "<p><b>Basis:</b> the area forecast per 100 buildings without solar panels.</p>"
         section(str(chosen))
         # Planned residential buildings come from the building register of today; they are not part of the model. How the area forecast
@@ -5344,7 +5483,7 @@ def page_areas() -> None:
                     app test)."""
                     if not known(v):
                         return "–"
-                    # "+.1f" writes the sign and one decimal, e.g. 4.23 -> "+4.2", -0.5 -> "-0.5".
+                    # "+.1f" writes the number with one decimal and always with its sign, "+" included.
                     shown = f"{float(v):+.1f}"
                     # A typographic minus sign (−) instead of the hyphen of Python's format.
                     return "±0.0 %" if shown in ("+0.0", "-0.0") else shown.replace("-", "−") + " %"
@@ -5400,7 +5539,7 @@ def page_areas() -> None:
     # One row per area: rank, name, size and PV share; a bar of the ranking measure (or "no forecast"); the expected number with
     # the forecast on the right, without range since App 5.4.0 (decision E-064; independent test of App 5.4.0, U1). fmt_n writes "1
     # building" and "1 strong lead" for a single one.
-    # getattr(x, column) reads the column whose name is in `column` from the row, e.g. x.per_100 for "per_100".
+    # getattr(x, column) reads from the row the column whose name the variable `column` holds (the measure chosen to rank by).
     r = rows("a_rows", [{"id": a, "n": (page - 1) * per + i + 1, "title": a, "sub": f"{fmt_n(x.buildings, 'building')} without PV · {x.share_pv:.0f} % already have PV · {fmt_n(x.strong, 'strong lead')}",
                          "bar": [0.0, "no forecast"] if x.small else [float(getattr(x, column)) / max(top, 0.01), f"{getattr(x, column):.1f} per 100" if column == "per_100" else fmt_count(float(getattr(x, column)))],
                          "right": "too small for a forecast" if x.small else f"{fmt_count(x.expected)} forecast"} for i, (a, x) in enumerate(zip(part.index, part.itertuples()))], selected=chosen, dense=True)
@@ -5447,7 +5586,8 @@ def suggested_audiences(pool: pd.DataFrame, limit: int = 5) -> list[dict]:
     ok = pool[pool["built_band"].isin(BUILT[1:]) & pool["building_type"].isin(TYPES[:3]) & pool["heating_group"].isin(CTX.meta["heating_groups"][:6])]
     # Per combination: number of buildings and average adoption rate.
     g = ok.groupby(["building_type", "built_band", "heating_group"], observed=True).agg(n=("egid", "size"), rate=("rate", "mean"))
-    # e.g. a pool of 40'000 buildings: at least max(50, 120) = 120 buildings per suggestion.
+    # int(0.003 * len(pool)) is 0.3 % of the pool, rounded down; max() takes the larger of the two minimums. Then the highest
+    # average rate first, and the first `limit` of them.
     g = g[g["n"] >= max(50, int(0.003 * len(pool)))].sort_values("rate", ascending=False).head(limit)
     # Each suggestion: a name, its filters by widget key, its size and its rate.
     # The index of g holds the three grouping values of each row; (bt, bb, hg) unpacks them: type, period and heating.
@@ -5621,7 +5761,8 @@ def scenario(pool: pd.DataFrame, budget: float, cost: float) -> dict | None:
     is smaller)."""
     # e.g. CHF 20'000 at CHF 8.00 per contact -> 2'500 contacts.
     rp = rappen(cost)
-    # In Rappen: 2'000'000 // 800 = 2'500 (`//` divides and drops the remainder); at most as many as the pool holds.
+    # In Rappen: the budget × 100 divided by the cost in Rappen (`//` divides and drops the remainder); at most as many as the
+    # pool holds.
     reach = int(min(len(pool), int(round(budget * 100)) // rp))
     if reach == 0:
         return None
@@ -5630,12 +5771,15 @@ def scenario(pool: pd.DataFrame, budget: float, cost: float) -> dict | None:
     e = expected(top)
     # random: what a random pick of as many buildings without PV in the territory would expect (contacts × random_rate(); decision
     # E-058, D-4), the same comparison as on Leads and Audiences, whatever the target.
+    # spent counts in the same whole Rappen as the contacts, so that cost and number of contacts always agree.
     return {"top": top, "reach": reach, "pool": len(pool), "expected": e, "random": reach * random_rate(), "spent": reach * rp / 100}
 
 
 def launch(k: dict, sent: list[int]) -> None:
     """Launch: freezes the recipients `sent`, the expected number of that moment, the date and the status (Running if the start date has
     come or none is set, else Planned), saves and draws again."""
+    # expected: the sum of the recipients' adoption rates at this moment, kept with the campaign. ISO dates compare as text, so
+    # `start <= today()` means the start date has come.
     k.update(recipients=sent, expected=float(CTX.df.loc[sent, "rate"].sum()), launched=today(), status="Running" if not k.get("start") or k["start"] <= today() else "Planned")
     save()
     st.rerun()
@@ -5660,6 +5804,8 @@ def campaign_pool(k: dict, with_deals: bool = False, with_campaigns: bool = Fals
     Buildings that another launched campaign has sent to and that is not done yet are left out too: otherwise a deal on such a building
     would count as a success of both campaigns, and a second campaign with the same target would draw the same buildings again.
     `with_campaigns=True` keeps them, to count how many the target lost."""
+    # The steps: set-back buildings to the end, buildings with a deal out, the recipients of other launched campaigns out, then
+    # the target (areas, audience or everything). Each removal can be skipped, so that the page can count what each one removed.
     # A stable sort keeps the rank order within both parts.
     pool = CTX.pool.sort_values("set_back", kind="stable")
     if not with_deals and ws()["deals"]:
@@ -5880,6 +6026,8 @@ def page_campaigns() -> None:
             if untargeted:
                 # sample(frac=1.0) returns all rows in a random order; zlib.crc32() turns the campaign id into a fixed number, the
                 # seed of that order, so it is the same on every run.
+                # Python's own hash() of a text changes with every start of the server; crc32 does not. The order stays the same
+                # as long as the target holds the same buildings.
                 pool = pool.sample(frac=1.0, random_state=zlib.crc32(kid.encode()))
             # What the budget buys from the pool; None if it buys not one contact.
             s = scenario(pool, k["budget"], k["cost"])
@@ -5939,9 +6087,13 @@ def page_campaigns() -> None:
                 g1, g2 = st.columns([1.3, 1], gap="medium")
                 with g1, st.container(border=True):
                     section("Potential customers by number of contacts")
+                    # upto: four times the budget's contacts, at least 1'000, never more than the target holds.
                     upto = int(min(len(ranked), max(4 * s["reach"], 1000)))   # the part of the curve around the budget, not the whole territory
                     # Potential customers (cumulative expected first installations) down the ranked pool against a straight line for a random
                     # pick; the yellow point marks the budget.
+                    # Best-ranked first, the curve rises steeply and then flattens, as the buildings further down mostly have
+                    # lower rates; the random line rises evenly by the average rate. The gap between the two lines is what the
+                    # ranking adds.
                     # About 100 points of the curve between 1 and `upto` contacts (np.unique drops repeated points).
                     idx = np.unique(np.linspace(1, upto, 100).astype(int))
                     # Cumulative sum of the adoption rates down the ranked pool: expected installations after n contacts.
@@ -5967,6 +6119,8 @@ def page_campaigns() -> None:
                 # Half, this and twice the budget side by side.
                 with st.expander("Compare budgets"):
                     # Scenarios for half, this and twice the budget (None where one buys nothing).
+                    # All three take the first buildings of the same order (ranked, or shuffled for an untargeted channel): a
+                    # smaller budget stops earlier in it, a larger one goes further.
                     options_ = [(name_, scenario(pool, k["budget"] * f_, k["cost"])) for name_, f_ in (("Half the budget", 0.5), ("This budget", 1.0), ("Twice the budget", 2.0))]
                     # Half or twice the budget that buys the same contacts as this budget (it covers the whole target either way) would
                     # repeat its row, so it is left out (independent app test of 4.12.2026, A-22: three rows of CHF 462'605).
@@ -5993,7 +6147,7 @@ def page_campaigns() -> None:
                         # deals: whole deals needed to cover the cost (a part of a deal cannot be won); the three figures below all use
                         # this number, so that they agree with "Deals to break even" (until App 5.5.0 the shares took the fraction, and
                         # 0.2 deals read "0.00 %" next to "1"). of_likely: that number as a share of the potential customers reached.
-                        # math.ceil() rounds up, e.g. CHF 5'000 ÷ CHF 3'000 per deal = 1.7 -> 2 deals.
+                        # math.ceil() rounds up to the next whole number.
                         deals = math.ceil(s["spent"] / worth)
                         # Shares under 1 % keep one decimal, so that 2 deals of 401 potential customers read 0.5 %, not 0 % (independent
                         # test of App 5.5.0, K4).
@@ -6106,10 +6260,14 @@ PAGES = {"home": st.Page(page_home, title="Home", icon=":material/dashboard:", u
 # The menu in the sidebar: page keys under their headings.
 NAV = [("Sales", ["home", "leads", "customers", "pipeline", "calendar"]), ("Marketing", ["mhome", "areas", "audiences", "campaigns"])]
 # Streamlit's own menu is hidden; the sidebar draws the menu of NAV instead.
-# st.navigation() registers the pages and returns the one the browser asks for (its address, e.g. /leads); current.run() at the
+# st.navigation() registers the pages and returns the one the browser asks for (by its address, url_path); current.run() at the
 # end of the file draws it.
 current = st.navigation(list(PAGES.values()), position="hidden")
 # A page asked to switch (go, open_building, open_customer): switch before anything is drawn.
+# How the switch works: those functions store the key of the target page under "goto", next to the values that page needs. go()
+# then reruns at once; the other two run as callbacks of buttons and maps (Streamlit runs a callback before the next run of this
+# file) or are followed by st.rerun() on the page. Either way the next run reaches this line before the sidebar or any page is
+# drawn.
 goto = st.session_state.pop("goto", None)
 if goto:
     # st.switch_page() stops this run and starts a new one on that page. "goto" was removed with pop() first, so it switches once.
@@ -6127,7 +6285,8 @@ with st.sidebar:
     st.html("<div class='sf-brand'><span class='sf-logo'></span>Solarfinder</div>")
     # Territory: whole canton, municipalities or grid operator areas. Municipalities can also come from the link (?m=…, repeated).
     # Only names that occur in the data file.
-    # e.g. the link …/leads?m=Uster&m=Dübendorf gives ["Uster", "Dübendorf"].
+    # get_all("m") returns every value of the parameter m in the link, as a list (empty without one). The names only fill the
+    # defaults of the two boxes below, which sticky() uses only while the session has no stored choice yet.
     given = [x for x in st.query_params.get_all("m") if x in set(df["municipality"])]
     # Default: municipalities if the link names some, else the whole canton.
     kind = st.selectbox("Territory", ["Whole canton", "Municipalities", "Grid operator area"], key=sticky("t_kind", "Municipalities" if given else "Whole canton"))
@@ -6196,7 +6355,8 @@ with st.sidebar:
                 # Forms that show workspace values (campaigns, home tiles, lead columns) keep their old values under their widget keys and
                 # would write them back over the imported ones, e.g. turn an imported budget of 9'000 into the old 3'000. Dropping these
                 # keys makes them read the imported workspace.
-                # startswith() with a tuple is True if the key starts with any of these prefixes, e.g. "k_budget_k3f9a01bc".
+                # startswith() with a tuple is True if the key starts with any of these prefixes (the fields of the campaign page
+                # start with "k_").
                 for key in [x for x in st.session_state if isinstance(x, str) and x.startswith(("k_", "h_tiles", "h_stall", "l_cols"))]:
                     del st.session_state[key]
                 for key in [x for x in st.session_state.get("_sticky", {}) if x.startswith(("k_", "h_tiles", "h_stall", "l_cols"))]:
