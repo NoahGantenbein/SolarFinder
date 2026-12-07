@@ -4,8 +4,9 @@ Group 2, Business Analytics & Data Science Applications, University of St. Galle
 
 This document explains what we built, how, what we found and where the limits are. The [README](../README.md) covers running the
 app and the notebooks, updating them for a new year, the data sources and privacy. Every number here comes from a file our code
-wrote: the notebook outputs, the tables in `notebooks/reference/` and `notebooks/results/`, and the chart data in
-`docs/figures/`. The few figures that come from our project run instead are marked as such.
+wrote: the notebook outputs, the data file `data/solarfinder.parquet`, the tables in `notebooks/reference/` and
+`notebooks/results/`, and the chart data in `docs/figures/`. The few figures that come from our project run instead are marked
+as such.
 
 ## What we built and for whom
 
@@ -97,13 +98,13 @@ on the installations of 2023, 2.49 on those of 2024 and 2.82 on those of 2025.
 *Fresh*: the models learned up to 2023, the year before the ranking. The AUC, the chance that a building that installed is
 ranked above one that did not, was 0.69 for our model and 0.68 for the logistic regression.
 
-What we learned: the model clearly beats every simple rule. The logistic regression of the course, our linear baseline, comes
-close on H. The difference of 0.12 ranges from −0.27 to 0.39, so on H we cannot call our model better. Over all buildings the
-lift difference is 0.53 (0.28 to 0.75) in our favour. The first 1'000 buildings of the canton's list, without new builds, held
-71 first installations in 2025, 3.6 times a random pick. In the app's real situation the model is one year older, because the PV
-register reports late, and H drops to 2.54 (2.18 to 2.89). The logistic regression then reaches 2.53, level with our model, and
-without new builds it is ahead, 2.56 against 2.46. Our model's clear advantage is the one list for the whole canton (the order
-"Rank overall" in the app), where its lift stays 0.33 higher one year old (0.02 to 0.58).
+What we learned: the model clearly beats every simple rule we tested. The logistic regression of the course, our linear
+baseline, comes close on H. The difference of 0.12 ranges from −0.27 to 0.39, so on H we cannot call our model better. Over all
+buildings the lift difference is 0.53 (0.28 to 0.75) in our favour. The first 1'000 buildings of the canton's list, without new
+builds, held 71 first installations in 2025, 3.6 times a random pick. In the app's real situation the model is one year older,
+because the PV register reports late, and H drops to 2.54 (2.18 to 2.89). The logistic regression then reaches 2.53, level with
+our model, and without new builds it is ahead, 2.56 against 2.46. Our model's clear advantage is the one list for the whole
+canton (the order "Rank overall" in the app), where its lift stays 0.33 higher one year old (0.02 to 0.58).
 
 The expected numbers were weaker. Each lead-strength class gets the adoption rate it had in an earlier year: the share of its
 buildings that got a first PV system from any installer. In the app's situation, 85 first installations happened in 2025 for
@@ -161,9 +162,10 @@ Start from the decision, not from the model. Thinking the interface through befo
 and measures per building type, observed adoption rates instead of raw probabilities, and new builds kept but marked.
 
 Fix the rules before you look. We froze a model plan with target, split, main measure, benchmarks and a budget before computing
-results, and V22 was fixed before the final test. After the test we used 2025 again, openly: for a fourth round with a
-challenger whose rule was fixed in advance (it failed, and V22 stayed), for the repeated benchmarks, the level of the expected
-numbers, the rate per building and the decision to drop the range. So 2025 is no longer an untouched test year.
+results, and V22 was fixed before the final test. After the test we used 2025 again, openly: for the repeated benchmarks, the
+level of the expected numbers, the rate per building and the decision to drop the range. A fourth model round also ran with the
+test result known; like all rounds it validated on 2021 to 2023 only, and its challenger, whose rule was fixed in advance,
+failed, so V22 stayed. So 2025 is no longer an untouched test year.
 
 More was not better. New features, a search over settings, mixtures of models and stacking did not beat the plain average of
 two tree ensembles by a margin we could trust. With a rare event and features about buildings rather than owners, the signal
@@ -199,10 +201,11 @@ round compared decision trees, random forests and gradient boosting within a fix
 forest and the best boosting model. A second plan, shaped by the interface, led to V22 with 55 features. A third round tested
 new features under a stricter rule, and none was accepted. In the final test on 1 December 2026 V19 scored slightly higher on H
 than V22, but the plan's rule had fixed V22 before the test, so we kept it. Afterwards we lifted the lock for the final model
-and the app, and used 2025 again: for a fourth round in which no challenger qualified (E-045), the repeated benchmarks of 3
-December 2026 (E-043), the level of the expected numbers (E-042), the rate per building (E-060) and dropping the range (E-064).
-Methods beyond the course, such as SHAP and the cluster bootstrap, each got a written reason. Every round with its candidates,
-settings and results is listed in [notebooks/modelling_process.md](../notebooks/modelling_process.md).
+and the app, and used 2025 again: for the repeated benchmarks of 3 December 2026 (E-043), the level of the expected numbers
+(E-042), the rate per building (E-060) and dropping the range (E-064). A fourth model round ran with the test result known but
+validated, like all rounds, on 2021 to 2023 only; no challenger qualified (E-045). Methods beyond the course, such as SHAP and
+the cluster bootstrap, each got a written reason. Every round with its candidates, settings and results is listed in
+[notebooks/modelling_process.md](../notebooks/modelling_process.md).
 
 ### Sources tested but not used
 
@@ -227,17 +230,18 @@ map moved into Leads, and Audiences works like Campaigns. Version 5.2 added mone
 price at its size by the price study, without VAT, until the user enters a figure of their own. We chose what the installer
 takes in, not the owner's price: the VAT goes to the tax office, and the federal one-off payment and the tax saving go to the
 owner. The calculator keeps the owner's view. The sales home now shows the value won by month and the sales velocity (open deals
-from Contacted to Negotiation × win rate × average won deal ÷ days to win), the marketing home the spend by month and each
-campaign's cost against the value of the deals its recipients opened. Version 5.3 made the campaign page simpler: it shows the
-potential contacts of the chosen target next to the contacts the budget buys, offers eight channels with a starting cost each
-(five of them from public prices, three our own assumptions), and drops the control group. After launch the app follows the
-planned recipients as if they were the buildings reached, which for flyers, ads and bill inserts is a simplification. Every
-tooltip now says only what a figure means or where it comes from. Version 5.4 followed a further review by the project owner: no
-ranges around expected numbers, a calendar as the first view of the agenda, 25 leads per page, and three larger tiles in the
-campaign plan, among them the cost per potential customer. Version 5.5 dropped the choice to compare a territory's leads with
-the whole canton and renamed the campaign plan's expected number to potential customers reached, with a tooltip that names the
-classes behind the adoption rates. It no longer computes the ranges it had stopped showing. A second review round brought
-further fixes, listed at the top of `app.py`, and made this document and the README consistent with the notebooks.
+from Contacted to Negotiation × win rate × average won deal ÷ days to win, for 30 days), the marketing home the spend by month
+and each campaign's cost against the value of the deals its recipients opened. Version 5.3 made the campaign page simpler: it
+shows the potential contacts of the chosen target next to the contacts the budget buys, offers eight channels with a starting
+cost each (five of them from public prices, three our own assumptions), and drops the control group. After launch the app
+follows the planned recipients as if they were the buildings reached, which for flyers, ads and bill inserts is a
+simplification. Every tooltip now says only what a figure means or where it comes from. Version 5.4 followed a further review by
+the project owner: no ranges around expected numbers, a calendar as the first view of the agenda, 25 leads per page, and three
+larger tiles in the campaign plan, among them the cost per potential customer. Version 5.5 dropped the choice to compare a
+territory's leads with the whole canton and renamed the campaign plan's expected number to potential customers reached, with a
+tooltip that names the classes behind the adoption rates. It no longer computes the ranges it had stopped showing. A second
+review round brought further fixes, listed at the top of `app.py`, and made this document and the README consistent with the
+notebooks.
 
 Before each version we tested the app in two ways: an automated test that opens every page in about 200 situations with
 Streamlit's own test runner and checks, among other things, that the same figure reads the same on every page, and a separate
@@ -261,8 +265,8 @@ a few: in the final test, the top 1% of buildings with one or two dwellings inst
 the app's situation. Most contacts will not buy this year, whatever the model says.
 
 The target includes first systems on new builds, where the law often requires solar panels. Of the first installations of 2020
-to 2025 on buildings that stood at the reference date and still stand, about 1.9% came on buildings at most one year old. The
-app leaves new builds out unless the user includes them.
+to 2025 on buildings that stood at the reference date and still stand, about 1.9% (project run) came on buildings at most one
+year old. The app leaves new builds out unless the user includes them.
 
 The data describe buildings, not owners. Money, plans to renovate or sell and convictions are in no open source, and neither is
 ownership. The model ranks well on average but cannot pick single buyers. Our reading is that this is also why a linear model
@@ -320,10 +324,12 @@ among its recipients: a correlation, not what the campaign caused.
 ## Use of AI
 
 The course asks that AI help be cited correctly. We used Claude by Anthropic throughout, mostly in Claude Code on a local Mac:
-the model Fable 5.2 until 2 December 2026 and Opus 5.5 from then on. For developing, evaluating and improving the models we also
-used GPT-6.2 by OpenAI. AI wrote most of the code of the notebooks, the app and its tests, and first drafts of many texts, this
-document included. It ran the computations under our rule that every number must come from code run in the same session.
-Separate AI agents without our session history reviewed code and tested the app.
+the model Fable 5.2 until 2 December 2026 and Opus 5.5 from then on. For developing, evaluating and improving the models, and
+for checking the app, we also used GPT-6.2 Codex by OpenAI. AI wrote most of the code of the notebooks, the app and its tests,
+and first drafts of many texts, this document included. It ran the computations under our rule that every number must come from
+code run in the same session. Separate AI agents without our session history reviewed code and tested the app. Each notebook and
+app.py says this in its introduction, and a comment starting with "AI:" marks where we relied on AI in particular or took its
+code over unchanged.
 
 The decisions are ours. For every entry in the decision log, one of us chose between options the AI laid out with their pros
 and cons, and where we left the details to the AI, the log says so. We checked the results and tested the app ourselves. A log

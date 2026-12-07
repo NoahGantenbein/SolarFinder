@@ -108,9 +108,10 @@ final test, and `column_names.csv` with each column's English and German name) a
 adoption rates per class: counts per outcome year, building type and class, no single building).
 
 **Run time** on a Mac with Apple M4 Pro (14 cores, 24 GB memory), 4 Dec 2026: notebook 01 a few seconds when the files are
-unpacked (unpacking all 8.2 GB about half a minute, a new download about five minutes more); 02 about three minutes with up to
-8 GB of memory; 04 about five minutes; 03 about two minutes with the reasons in the cache, about two hours without (SHAP values
-in 12 processes; the cache keeps one file per block of 1'000 leads and computes a block again only when its inputs change).
+unpacked (unpacking all 8.2 GB about half a minute, a new download about five minutes more); 02 about three minutes with up to 8
+GB of memory; 04 about a quarter of an hour; 03 about two minutes with the reasons in the cache, about two hours without (SHAP
+values in 12 processes; the cache keeps one file per block of 1'000 leads and computes a block again only when its inputs
+change).
 
 **Reproducing our results.** With the files of our retrieval (18 November 2026) in `data/raw/`, every notebook ends with its own
 checks: 01 reports all 76 raw files identical to the recorded fingerprints, 02 rebuilds the feature table exactly, 04 gets
@@ -120,10 +121,11 @@ in columns, types, values and metadata, apart from the time of writing. A new do
 the publishers update most sources, some daily; notebook 02 then reports the differences.
 
 **What comes from the project run.** Notebook 03 computes the model, the ranking, the classes, the expected numbers and the
-reasons itself. It takes over the facts per building the app shows (register, roof, heating, tariff, flags), the area ranges
-and some further facts, which the project run's scripts prepared for the buildings built up to 2025. Those scripts are not in
-this repository. Notebook 03 checks their fingerprints and builds the facts of the buildings built in 2026 itself, with the same
-rules. Notebook 04 reads the recorded predictions of the four benchmarks and the area estimates from `data/evaluation/`.
+reasons itself. It takes over the facts per building the app shows (register, roof, heating, tariff, flags), the area ranges and
+some further facts, which the project run's scripts prepared for the buildings built up to 2025. Those scripts are not in this
+repository. Notebook 03 checks their fingerprints and builds the facts of the buildings built in 2026 itself, with the same
+rules. Notebook 04 reads the recorded predictions of the app's model and the four benchmarks and the area estimates from
+`data/evaluation/`.
 
 ## Update for a new year
 

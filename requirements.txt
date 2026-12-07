@@ -1,6 +1,6 @@
 # Packages of the app only. Streamlit Community Cloud installs this file on every deployment.
 # The pipeline (notebooks) has its own, larger list in notebooks/requirements.txt; keeping it out of here makes deployments
-# fast and avoids system libraries the app does not need (geopandas, xgboost, torch).
+# fast and avoids packages the app does not need.
 # Versions are pinned to the ones the app was tested with (Python 3.12, 3 Dec 2026).
 streamlit==1.67.0
 pandas==3.1.1

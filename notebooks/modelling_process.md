@@ -94,16 +94,18 @@ Search metric: AP per building type, averaged. Rounds 1 to 3 lead by fixed rules
 
 ### Round 1: new feature groups
 
-Model and settings as V22 (RF + GB, soft voting), no tuning. A group is kept if AP lies above V22 on average and in at least two of the three years (plan 12.5).
+Model and settings as V22 (RF + GB, soft voting), no tuning. A group is kept only if both of these hold (plan 12.5, made stricter before the run by its addendum 13): its gain in AP over V22, averaged over the three years, is larger than one standard error of the paired difference to V22, and the gain is positive in at least two of the three years. The standard error comes from a bootstrap over the 234 areas with 1'000 draws. The first condition was added because a review estimated that with five groups about two would pass the old rule (above V22 on average and in two of the three years) by chance alone. The price is that a group with a small real gain can fail.
 
 | ID | Change | Features | AP, mean (2021, 2022, 2023) | H, mean (2021, 2022, 2023) | AUC | Decision |
 |---|---|---|---|---|---|---|
 | V41 | plus G1 plot (parcel size, built share, residential buildings and PV on the same plot) | 59 | 0.0381 (0.0231, 0.0442, 0.0471) | 2.83 (3.09, 2.84, 2.55) ¹ | 0.716 | group kept for rounds 2 to 4, not in the final model |
-| V42 | plus G2 neighbourhood by distance and age of nearby systems | 64 | 0.0374 (0.0230, 0.0438, 0.0453) | 2.79 (3.07, 2.73, 2.56) ¹ | 0.709 | group not kept |
+| V42 | plus G2 neighbourhood by distance and age of nearby systems | 64 | 0.0374 (0.0230, 0.0438, 0.0453) | 2.79 (3.07, 2.73, 2.56) ¹ | 0.709 | group not kept ² |
 | V43 | plus G3 finer hectare data (age groups, household size, recent movers, large flats) | 60 | 0.0371 (0.0225, 0.0441, 0.0448) | 2.81 (3.20, 2.74, 2.50) ¹ | 0.708 | group not kept |
 | V44 | plus G4 ratios at the building (roof and yield per dwelling, flat roof) | 60 | 0.0370 (0.0237, 0.0422, 0.0452) | 2.82 (3.11, 2.81, 2.55) ¹ | 0.709 | group not kept |
 | V45 | plus G5 ownership and property sales in the municipality | 58 | 0.0366 (0.0229, 0.0426, 0.0443) | 2.77 (3.18, 2.75, 2.38) ¹ | 0.710 | group not kept |
 | V46 | plus all kept groups (equals V41) | 59 | – | – | – | not rerun (equals V41) |
+
+² V42 against V22: a gain in AP of +0.00026 (2021 −0.00084, 2022 +0.00066, 2023 +0.00096) with a standard error of 0.00047, so 0.55 standard errors, and a 95 % range of −0.00071 to +0.00112 that includes 0. The second condition holds, the first does not: the gain is too small to tell apart from chance. For comparison, V41 gained +0.00102 with a standard error of 0.00059 (1.74 standard errors). Our reading, not tested: systems nearby are among the strongest signals in the literature, but V22 already knew the neighbourhood per hectare and per municipality, so the new rings by distance probably added little information (report in our project folder).
 
 ### Round 2: hyperparameter search
 
@@ -148,6 +150,8 @@ TabICLv2 reads training rows as context and is not trained on our data. The cont
 ### Model M: expected first installations per area
 
 Model M predicts numbers per area, so H does not apply. The selection metric is the distribution error: half the sum of the absolute differences between predicted and actual share per area, read as the share of installations that fell in other areas than predicted (lower is better). A candidate B replaces A only if it beats A and the best baseline in every year and the 95 % range of the difference excludes 0 (plan 12.11).
+
+Names elsewhere: MA is `model_m` in the reference files of notebook 04, "Sum of probabilities (app)" in notebook 04 and its chart 4, and "Area forecast" in the app and the project documentation. Notebook 04 calls MB-klein "Poisson regression, 2 features", MB-voll "Poisson regression, 7 features" and MC "Gradient boosting, 7 features". The IDs MB-klein (small) and MB-voll (full) keep the German names of the project run, under which `reference/column_names.csv` lists them.
 
 | ID | Model | Hyperparameters | Tuning | Distribution error, mean (2021, 2022, 2023) | Lift of top fifth of areas | Decision |
 |---|---|---|---|---|---|---|

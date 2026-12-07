@@ -31,6 +31,14 @@ Run
     streamlit run app.py -- --data path/to/other.parquet              (another data file, e.g. a local one that has addresses)
     streamlit run app.py -- --workspace data/workspace_local.json     (keep the workspace in a local file; it is git-ignored)
 
+Use of AI
+    Claude by Anthropic, in Claude Code with the models Claude Fable 5.2 and Claude Opus 5.5, wrote most of this code from our
+    decisions, and Claude Fable, Claude Opus and GPT-6.2 Codex by OpenAI checked it throughout. We used them above all to test edge
+    cases, to find bugs, to make the calculations faster and to make the code and its comments clearer. What the app does, and every
+    choice behind it, is ours; we checked its numbers and tested it ourselves ("Use of AI" in docs/project_documentation.md). Where
+    we relied on AI in particular, or took its code over unchanged, a comment starting with "AI:" marks the place, above all where
+    we can follow that the code works but cannot explain every step of why it does.
+
 Pages
     Sales: Home (page_home), Leads (page_leads), Customers (page_customers), Pipeline (page_pipeline) and Calendar
     (page_calendar). Marketing: Home (page_mhome), Areas (page_areas), Audiences (page_audiences) and Campaigns (page_campaigns).
@@ -369,9 +377,10 @@ STRENGTHS = {"Top 1%": 0.01, "Top 5%": 0.05, "Top 10%": 0.10, "Top 20%": 0.20, "
 # municipality as the territory the two differ in both directions by up to three classes (88 leads show "Top 1%" with the class
 # "Top 20%" for the adoption rate, 20 show "Top 10%" with "Top 1%"). The list order is the model's; the adoption rate gives the level.
 # Since each building has its own rate (decision E-060), a lead listed lower can carry a slightly higher rate where two classes meet,
-# because the measured class rates do not join exactly at the class edges: without new builds in 41 of 320 municipality and type
-# groups, by at most 8 % (one rate per class: 0); with new builds in 104 of 320, by up to twice, because new builds have their own
-# rates (one rate per class: 123). Counted with skripte/117 in the project folder, part 6, on 4.12.2026.
+# because the measured class rates do not join exactly at the class edges. Counted on the data file of this repository, within each
+# of the 320 groups of one municipality and one building type: without new builds a lead's rate is at most 8.9 % higher than that of
+# a lead listed above it (such a case occurs in 290 of the groups); with new builds up to about three times as high, because new
+# builds have their own rates.
 # Markdown: one short paragraph per question, so that the tooltip reads in steps; class_help() puts the control's own first line in
 # front and fills in the year. Kept short enough that at desktop width the tooltip box (at most 300 px high in Streamlit 1.67) shows
 # it without scrolling, the first line included. On a phone the box is narrower, the same text runs to more lines and the tooltip
@@ -579,7 +588,7 @@ LEAD_PAGE = 25                            # rows per page of the lead list; olde
 # Optional parts of each row in the lead list; the user picks them under "Columns", and the choice is kept in the workspace.
 LEAD_COLUMNS = ["Type and year", "Roof", "Signals", "Status", "Next step"]
 # On the sales home unless the user changes it: two per row, so the agenda sits above the alerts and the pipeline above the leads, and
-# below them revenue by month and sales velocity (owner's wish of 4.12.2026, decision E-062).
+# below them the won value by month and sales velocity (owner's wish of 4.12.2026, decision E-062).
 SALES_TILES = ["Agenda", "Sales pipeline", "Alerts", "Next best leads", "Won value by month", "Sales velocity"]
 # Further tiles the user can add to the sales home.
 SALES_EXTRA = ["Installations per year", "Leads by strength and type", "Activities per week", "Pipeline value by stage", "Won and lost by month", "Strong leads by area", "Days in stage", "Strong leads by heating"]
@@ -3464,7 +3473,7 @@ def sales_velocity(deals: dict[int, dict]) -> dict | None:
 
 
 def tile_velocity() -> None:
-    """Tile "Sales velocity": the expected revenue a month from the open deals (sales_velocity), with the four figures it is made of, so
+    """Tile "Sales velocity": the expected won value a month from the open deals (sales_velocity), with the four figures it is made of, so
     that the lever is visible: more deals, a higher win rate, larger deals or a shorter cycle."""
     v = sales_velocity(my_deals())
     section("Sales velocity", about="<p><b>Formula:</b> open deals (Contacted to Negotiation) × win rate × average won deal (last 12 months) ÷ days to win, for 30 days.</p>")
@@ -3473,7 +3482,7 @@ def tile_velocity() -> None:
         return
     # The result, then the four figures with the operators between them (class sf-formula); they wrap onto two lines in a narrow column.
     # The result rounded to CHF 100: it is an estimate from averages, so single francs would claim too much.
-    st.html(f"<div class='sf-velo'><div class='v'>{fmt_chf(round(v['month'], -2))}</div><div class='s'>expected revenue a month from the open deals</div></div>"
+    st.html(f"<div class='sf-velo'><div class='v'>{fmt_chf(round(v['month'], -2))}</div><div class='s'>expected won value a month from the open deals</div></div>"
             "<div class='sf-formula'>"
             f"<div class='sf-fact'><div class='l'>Open deals</div><div class='v'>{fmt_int(v['open'])}</div></div><span class='op'>×</span>"
             f"<div class='sf-fact'><div class='l'>Win rate</div><div class='v'>{100 * v['rate']:.0f} %</div><div class='s'>{fmt_int(v['won'])} of {fmt_int(v['closed'])} closed</div></div><span class='op'>×</span>"
