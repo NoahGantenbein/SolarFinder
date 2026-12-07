@@ -16,10 +16,9 @@ reasons behind its rank and a first calculation for the owner, a customer list, 
 calendar. Marketing gets a table of areas with expected first installations, audiences, and campaigns on eight channels with
 the potential customers a budget reaches, their spend by month and their cost against the value of the deals they brought in.
 
-Practitioners we interviewed before our proposal screen buildings by hand, with rules of thumb such as "single-family houses
-first, then the largest footprint". Our professor asked us to design the interface for the most value and to show which model
-serves which part of it. The app uses open government data only and knows buildings, not people: it measures who is likely to
-install, not whether a call changes that.
+Our professor asked us to design the interface for the most value and to show which model serves which part of it. The app
+uses open government data only and knows buildings, not people: it measures who is likely to install, not whether a call
+changes that.
 
 ## How we went about it
 
@@ -56,8 +55,9 @@ years: a walk-forward (time-series) validation over reference dates. The year 20
 1 December 2026. The model had learned from the reference dates 2019 to 2023 and ranked the 195'939 buildings of 31 December
 2024, and we recorded its predictions before looking at the 3'901 first installations of 2025. After the test we used 2025
 again (see the decisions below), so it is no longer an untouched test year. Notebook 04 refits the model, matches the recorded
-predictions exactly and re-scores the recorded predictions of five benchmarks, which were fitted in the project's working
-scripts, not in this repository.
+predictions exactly and re-scores the recorded predictions of four benchmarks, which were fitted in the project's working
+scripts, not in this repository. A fifth benchmark, a rule of thumb from our mini proposal (H 1.59), was removed after the
+test, because the interviews it was attributed to do not support it.
 
 Our main measure H is the lift in the top 5% within each building type (one or two dwellings, three or more dwellings and
 other), averaged over both. Lift says how many times as often the top-ranked buildings installed as an average building, so 1
@@ -70,21 +70,19 @@ installations of 2023, 2.49 on those of 2024 and 2.82 on those of 2025.
 | Solarfinder model (V22) | 2.82 (2.49 to 3.14) | 2.89 (2.62 to 3.17) |
 | Logistic regression | 2.70 | 2.35 |
 | Strongest single feature (zoning) | 1.61 | 1.88 |
-| Rule of thumb from our proposal | 1.59 | 1.23 |
 | Decision tree | 1.42 | 1.89 |
 | Two-feature rule | 1.26 | 1.83 |
 
 *Fresh*: the models learned up to 2023, the year before the ranking. The AUC, the chance that a building that installed is
 ranked above one that did not, was 0.69 for our model and 0.68 for the logistic regression.
 
-What we learned: the model clearly beats every simple rule, our own included. The logistic regression of the course, our
-linear baseline, comes close on H. The difference of 0.12 ranges from −0.27 to 0.39, so on H we cannot call our model
-better. Over all buildings the lift difference is 0.53 (0.28 to 0.75) in our favour. The first 1'000 buildings of the canton's
-list, without new builds, held 71 first installations in 2025, 3.6 times a random pick. In the app's real situation the model
-is one year older, because the PV register reports late, and H drops to 2.54 (2.18 to 2.89). The logistic regression then
-reaches 2.53, level with our model, and without new builds it is ahead, 2.56 against 2.46. Our model's clear advantage is the
-one list for the whole canton (the order "Rank overall" in the app), where its lift stays 0.33 higher one year old (0.02 to
-0.58).
+What we learned: the model clearly beats every simple rule. The logistic regression of the course, our linear baseline, comes
+close on H. The difference of 0.12 ranges from −0.27 to 0.39, so on H we cannot call our model better. Over all buildings the
+lift difference is 0.53 (0.28 to 0.75) in our favour. The first 1'000 buildings of the canton's list, without new builds, held
+71 first installations in 2025, 3.6 times a random pick. In the app's real situation the model is one year older, because the PV
+register reports late, and H drops to 2.54 (2.18 to 2.89). The logistic regression then reaches 2.53, level with our model, and
+without new builds it is ahead, 2.56 against 2.46. Our model's clear advantage is the one list for the whole canton (the order
+"Rank overall" in the app), where its lift stays 0.33 higher one year old (0.02 to 0.58).
 
 The expected numbers were weaker. Each lead-strength class gets the adoption rate it had in an earlier year: the share of its
 buildings that got a first PV system from any installer. In the app's situation, 85 first installations happened in 2025 for
