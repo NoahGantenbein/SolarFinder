@@ -3,7 +3,7 @@
 **Which homes in the canton of Zurich will install solar panels next, and where does a campaign pay off?**
 Solarfinder is a Streamlit app for the sales and marketing teams of solar installers and utilities. It ranks the residential
 buildings without solar panels by how likely they are to get a first PV system in the next 12 months, and turns that ranking
-into lead lists, maps, a sales pipeline and campaign plans. It uses open government data only.
+into lead lists, maps, a sales pipeline and campaign plans. It uses open data only.
 
 **Live app:** [solarfinder-zurich.streamlit.app](https://solarfinder-zurich.streamlit.app/)
 
@@ -76,8 +76,9 @@ stored with every output, so they can be read without the data.
 1. Make a separate environment with Python 3.12 and `notebooks/requirements.txt` (its first lines show how).
 2. Notebook 01 needs the program `unzip` for the Sonnendach archive (Deflate64, which Python's `zipfile` cannot read). macOS
    and Linux include it. On Windows, use WSL.
-3. Start Jupyter in the folder `notebooks/`, because every path is relative to it. Run each notebook from top to bottom, in
-   this order:
+3. Run the notebooks from the folder `notebooks/`, because every path is relative to it: in Jupyter, or with
+   `jupyter nbconvert --to notebook --execute --inplace <notebook>` (installed with the pipeline's packages). Run each notebook
+   from top to bottom, in this order:
 
 | Step | Notebook | What it does | Writes |
 |---|---|---|---|
@@ -160,7 +161,8 @@ that blocks force pushes and deletion of `main` keeps its history safe.
 
 ## Data sources
 
-All sources are open government data of Switzerland and the canton of Zurich, used with attribution.
+All sources are open data, used with attribution: from federal offices, the canton of Zurich and ElCom, and the Energie Reporter
+of geoimpact AG and EnergieSchweiz.
 
 | Source | Publisher | Used for | Terms |
 |---|---|---|---|

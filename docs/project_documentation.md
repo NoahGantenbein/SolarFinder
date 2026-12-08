@@ -129,8 +129,8 @@ alone was clearly worse, at 20.0%.
 
 Notebook 03 fits the final model, V22, on the reference dates 2019 to 2024. V22 averages the probabilities of a random forest
 and a gradient boosting model from scikit-learn. It ranks the residential buildings of the building register of 18 November
-2026 that the PV register of 12 November 2026 shows without a system, including the 845 buildings built in 2026, 631 of them
-without PV.
+2026 that the PV register of 12 November 2026 shows without a system, including 631 of the 845 buildings built in 2026 (the
+other 214 already have PV).
 
 Each building gets a rank within its type and a lead-strength class, from Top 1% to Other, and each class gets the adoption
 rate that notebook 04 measured in the app's situation. For every lead the notebook computes reasons with SHAP, a method that
@@ -242,8 +242,7 @@ the project owner: no ranges around expected numbers, a calendar as the first vi
 larger tiles in the campaign plan, among them the cost per potential customer. Version 5.5 dropped the choice to compare a
 territory's leads with the whole canton and renamed the campaign plan's expected number to potential customers reached, with a
 tooltip that names the classes behind the adoption rates. It no longer computes the ranges it had stopped showing. A second
-review round brought further fixes, listed at the top of `app.py`, and made this document and the README consistent with the
-notebooks.
+review round brought version 5.6 with further fixes, and made this document and the README consistent with the notebooks.
 
 Before each version we tested the app in two ways: an automated test that opens every page in about 200 situations with
 Streamlit's own test runner and checks, among other things, that the same figure reads the same on every page, and a separate
@@ -326,7 +325,7 @@ among its recipients: a correlation, not what the campaign caused.
 ## Use of AI
 
 The course asks that AI help be cited correctly. We used Claude by Anthropic throughout, mostly in Claude Code on a local Mac:
-the model Fable 5.2 until 2 December 2026 and Opus 5.5 from then on. For developing, evaluating and improving the models, and
+mostly the model Fable 5.2 until about 2 December 2026 and mostly Opus 5.5 from then on. For developing, evaluating and improving the models, and
 for checking the app and building parts of it, we also used GPT-6.2 Codex by OpenAI. AI wrote most of the code of the notebooks,
 the app and its tests, and first drafts of many texts, this document included. It ran the computations under our rule that every
 number must come from code run in the same session. Separate AI agents without our session history reviewed code and tested the

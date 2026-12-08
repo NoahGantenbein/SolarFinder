@@ -11,14 +11,14 @@ pyarrow==26.0.1        # Parquet files, and the fast reading of the hectare stat
 geopandas==1.2.0
 pyogrio==0.13.0
 shapely==2.2.0
-pyproj==3.8.0          # coordinate systems, used by geopandas
+pyproj==3.8.0          # coordinate systems (directly in notebook 03 and through geopandas)
 
 # Downloading (notebook 01)
 requests==2.34.2
 
 # Model (scikit-learn as in the course)
 scikit-learn==1.9.1
-scipy==1.18.1          # rank correlation in notebooks 03 and 04 (scikit-learn needs it anyway)
+scipy==1.18.1          # spatial index, rank correlation and Poisson ranges in notebooks 03 and 04 (scikit-learn needs it anyway)
 shap==0.54.1           # reasons per building in notebook 03 (SHAP values of the two ensembles)
 joblib==1.6.0          # runs the reasons in several processes (scikit-learn needs it anyway)
 
