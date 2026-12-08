@@ -26,10 +26,12 @@ changes that.
 
 Solar panels have become more and more important in Switzerland in recent years: because of the energy crisis, but also for
 climate protection and the climate targets the country has set itself, among them targets for the emissions of buildings. Many
-companies now offer solar systems in Switzerland and compete in the same market. Interviews from a capstone project showed that
-many installers follow rules of thumb, such as the largest roof first or single-family houses first, and that, by the
-interviewees' own account, these did hardly better than picking houses at random. In a market that is slowly becoming saturated,
-finding qualified leads quickly matters all the more.
+companies now offer solar systems in Switzerland and compete in the same market. Many pick their leads by rules of thumb, such
+as the largest roof first or single-family houses first. In practitioner interviews with utilities, owners and planners, roof
+size came up as the usual way to pre-select buildings, and our mini proposal combined both into one rule: single-family houses
+first, then the largest building footprint. On the validation years, the top 5% of this rule of thumb held 1.41 times as many
+buildings that installed as a random pick, against 2.87 for our model (H, see notebooks/modelling_process.md, B01). In a market
+that is slowly becoming saturated, finding qualified leads quickly matters all the more.
 
 This is where Solarfinder comes in: it tells sales whom to contact first and marketing where a campaign is likely to reach
 buyers. For an installer the business case is simple. A contact pays off when what it is likely to bring is worth more than
