@@ -327,11 +327,11 @@ among its recipients: a correlation, not what the campaign caused.
 
 The course asks that AI help be cited correctly. We used Claude by Anthropic throughout, mostly in Claude Code on a local Mac:
 the model Fable 5.2 until 2 December 2026 and Opus 5.5 from then on. For developing, evaluating and improving the models, and
-for checking the app, we also used GPT-6.2 Codex by OpenAI. AI wrote most of the code of the notebooks, the app and its tests,
-and first drafts of many texts, this document included. It ran the computations under our rule that every number must come from
-code run in the same session. Separate AI agents without our session history reviewed code and tested the app. Each notebook and
-app.py says this in its introduction, and a comment starting with "AI:" marks where we relied on AI in particular or took its
-code over unchanged.
+for checking the app and building parts of it, we also used GPT-6.2 Codex by OpenAI. AI wrote most of the code of the notebooks,
+the app and its tests, and first drafts of many texts, this document included. It ran the computations under our rule that every
+number must come from code run in the same session. Separate AI agents without our session history reviewed code and tested the
+app. Each notebook and app.py says this in its introduction. In app.py, a comment starting with "AI:" marks the passages that AI
+generated; the notebooks, whose code AI took part in throughout, mark no single places.
 
 The decisions are ours. For every entry in the decision log, one of us chose between options the AI laid out with their pros
 and cons, and where we left the details to the AI, the log says so. We checked the results and tested the app ourselves. A log

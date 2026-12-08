@@ -1,5 +1,5 @@
 """
-Solarfinder: a work platform for the sales and marketing teams of solar installers in the canton of Zurich.
+Solarfinder: a work platform for the sales and marketing teams of solar installers and utilities in the canton of Zurich.
 
 What the App does
     Sales sees which residential buildings without solar panels are most likely to install a first PV system within the next
@@ -60,7 +60,7 @@ Structure of this file. A section starts with a long line "# ------…------ nam
 "# ---- section: part". The sections in file order:
     constants                  data file and data contract, lead strength classes with their help texts, choices and defaults
     design                     colours, style sheet, number and date formats, HTML pieces and (i) boxes, escaping, sticky widgets
-    data                       expected numbers and ranges, reading and checking the data file, ranks in the territory, lookups
+    data                       expected numbers, reading and checking the data file, ranks in the territory, lookups
     workspace                  checks for workspaces from outside, storage and settings, deals and activities, demo workspace
     components                 five custom components (HTML, CSS, JavaScript), rows for lists, opening pages, dialogs, timeline
     maps and charts            clickable maps (pydeck), shared chart helpers (Altair), page switches and filter presets
