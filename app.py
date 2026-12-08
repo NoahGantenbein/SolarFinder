@@ -1,115 +1,60 @@
-"""Solarfinder: a work platform for the sales and marketing teams of solar installers and utilities in the canton of Zurich.
+"""
+Solarfinder: a work platform for the sales and marketing teams of solar installers in the canton of Zurich.
 
-What it does
+What the App does
     Sales sees which residential buildings without solar panels are most likely to install a first PV system within the next
-    12 months: leads as a list, a map or both (the map is part of the page Leads), building page, customers, pipeline and calendar.
-    Marketing sees where a campaign is worth it: areas, audiences and campaigns. How good the ranking is, and its limits, is shown
-    in notebook 04 and the project documentation, not in the app: since decision E-050 the app has no page on the model, and the
-    evaluation is kept in one place, the notebook.
+    12 months: leads as a list, a map or both (the map is part of the page Leads). The sales part of the app is built like a
+    CRM: building page, customers, pipeline and calendar.
+    Marketing sees where a campaign is worth it: areas, audiences and campaigns.
 
-How it works
+How the App works
     The app runs no model. Notebook 03 fits the model, ranks every residential building and writes the results into one data
     file, data/solarfinder.parquet: one row per building (no address text) plus metadata (adoption rates per lead-strength class,
     results of the final test, ranges per area, outlines of areas and municipalities). The app reads that file once, keeps it in
-    memory for all visitors (st.cache_resource), and from then on only filters, sums and draws. That keeps it fast for users.
-    `load()` checks the file against the data contract below (REQUIRED_COLUMNS, REQUIRED_META) and stops with a clear message if
-    something is missing. tests/check_data.py runs the same check, and notebook 03 calls it when it writes the file.
+    the cache, and from then on only filters, sums and draws. That keeps it fast for users. After a new year, the data file is
+    updated, and the app is redeployed.
+    Locally, another data file can be given with --data. A new session starts with an invented demo workspace (customers, deals,
+    campaigns), which the sidebar can remove; users can export their own workspace as a JSON file and import it again.
+    Everything above the section "shell" only defines constants, functions and components. The shell then reads the data file
+    (cached, so only the first run pays for it), fills the run context CTX (data, metadata, theme, territory, scope, the two
+    switches of the whole app, ranks and pool), draws the sidebar and finally the chosen page.
 
-    A new year changes the data file, not this code: run the notebooks in the order the README gives (01, 02, 04, then 03, with
-    the facts per building prepared again; "Update for a new year"), commit the new data/solarfinder.parquet to the main branch,
-    and Streamlit Community Cloud redeploys the app with it.
-
-What users enter
-    Customers, deals, activities, campaigns, audiences and saved views form the "workspace". By default it lives in the browser
-    session only, because on a public server all visitors share one file system. The sidebar exports it as a JSON file and imports
-    it again; locally `--workspace <file>` keeps it in a file instead. Every file from outside passes clean_workspace() first.
-    A new session starts with an invented demo workspace (load_demo()), so that the dashboards show at once how the app is used;
-    every demo entry is marked "demo" and the sidebar removes them again (remove_demo()).
-
-Run
-    streamlit run app.py
-    streamlit run app.py -- --data path/to/other.parquet              (another data file, e.g. a local one that has addresses)
-    streamlit run app.py -- --workspace data/workspace_local.json     (keep the workspace in a local file; it is git-ignored)
-
-Use of AI
-    Claude by Anthropic, in Claude Code with the models Claude Fable 5.2 and Claude Opus 5.5, wrote most of this code from our
-    decisions, and Claude Fable, Claude Opus and GPT-6.2 Codex by OpenAI checked it throughout. We used them above all to test edge
-    cases, to find bugs, to make the calculations faster and to make the code and its comments clearer. What the app does, and every
-    choice behind it, is ours; we checked its numbers and tested it ourselves ("Use of AI" in docs/project_documentation.md). Where
-    we relied on AI in particular, or took its code over unchanged, a comment starting with "AI:" marks the place, above all where
-    we can follow that the code works but cannot explain every step of why it does.
+AI Declaration
+    Claude by Anthropic, in Claude Code with the models Claude Fable 5.2 and Claude Opus 5.5, wrote most of our UI code, based on
+    clear decisions. We always checked the results, tested them (AI took over the edge-case testing) and made manual changes where
+    needed. Furthermore we used AI to find bugs, to make the calculations faster (runtime optimisations), to structure the code and
+    to help with syntax. We have separate files that store all relevant decisions and prompt documentations, which can be handed in
+    if needed. In the code, following the HSG AI guidelines, a comment starting with "AI:" marks the passages that AI generated.
 
 Pages
     Sales: Home (page_home), Leads (page_leads), Customers (page_customers), Pipeline (page_pipeline) and Calendar
-    (page_calendar). Marketing: Home (page_mhome), Areas (page_areas), Audiences (page_audiences) and Campaigns (page_campaigns).
+    (page_calendar).
+    Marketing: Home (page_mhome), Areas (page_areas), Audiences (page_audiences) and Campaigns (page_campaigns).
     Two more pages are not in the menu; lists, maps, the search and the calendar open them: Building (page_building) and Customer
-    (page_customer). The map of the territory is part of Leads ("Show as": Split, List or Map; on the map dots or hotspots); since
-    version 5.0.0 there is no separate page Map, and since 4.1.0 no page on the model. The shell at the end of the file registers
-    the pages (PAGES) and draws its own menu (NAV).
+    (page_customer). The map of the territory is part of Leads ("Show as": Split, List or Map; on the map dots or hotspots).
 
-How one run works
-    Streamlit runs this file from top to bottom on every click. Everything above the section "shell" only defines constants,
-    functions and components. The shell then reads the data file (cached, so only the first run pays for it), fills the run
-    context CTX (data, metadata, theme, territory, scope, the two switches of the whole app, ranks and pool), draws the sidebar and
-    finally the chosen page. A page does not switch to another page while it draws: go(), open_building() and open_customer() put
-    the target into st.session_state["goto"], and on the next run the shell switches before anything is drawn.
-
-Session state
-    st.session_state keeps values per browser session across runs. The keys of the app, by group:
-    ws, ws_error            the workspace of this session (ws()), and a problem with the workspace file, shown in the sidebar
-    _sticky                 copies of widget values that survive a page switch (sticky(), preset(), app_flag()); Streamlit itself
-                            forgets the state of every widget when it switches pages
-    goto, here, came_from   the page a page asked for; the key of the page drawn last (Building and Customer excepted); the page
-                            that "Back to …" on the building page returns to
-    egid, customer          the building that page_building() shows, the customer that page_customer() shows
-    worklist                the building numbers that Previous and Next on the building page step through (the list just seen)
-    scroll_top, b_overview  one-off requests to the building page: scroll to the top, start on the section Overview
-    demo_checked, do_demo   this session's first run has looked at the demo workspace; the sidebar asked to load the demo
-    imported                the id of the last imported file, so that one upload is not imported twice
-    q, w_me                 the search field and the field "Your name" in the sidebar
-    t_kind, t_mun, t_grid   the territory chosen in the sidebar (kind, municipalities, grid operator areas)
-    t_new, t_protected      the two switches that hold for the whole app: include new builds, include heritage-protected buildings
-    l_…, peek               Leads: view, filters, layout, page, chosen hotspot square (l_hot); peek is the building in the quick view
-    b_tab, t_radius, t_strength, t_free, t_nonce, route
-                            the building page: its section, and the controls and the planned route of "Make the trip worth it"
-    size_<egid>, cost_<egid>, …  the inputs of the owner's calculation, one set per building
-    c_…, cu_…, p_…, cal_…, h_…  Customers, one customer, Pipeline, Calendar, the two home pages
-    a_…                     Areas: order, map or matrix, chosen area, comparison, page of the list
-    s_…                     Audiences: filters and name, the open audience (s_open), one waiting to be opened (s_pending)
-    k_…                     Campaigns: the open campaign (k_open), a new one handed over by Areas or Audiences (k_new), and the
-                            fields of each campaign, keyed by its id
-    l_nonce, t_nonce, p_nonce  raised after an action, so that a list or the board is drawn again from scratch (no old ticks)
-    <map key>_n             the click counter of a clickable map (deck(), on_map_pick())
-
-How the numbers are made, in plain words
+How the numbers are made:
     Rank and class      Notebook 03 gives every residential building without PV the model's probability of a first PV system
                         in the next 12 months and its percentile within its building type (1–2 dwellings, or larger buildings).
-                        The app ranks again within the territory chosen in the sidebar, or the whole canton if none is chosen
-                        (ranks(), CTX.scope), and cuts the classes Top 1%, Top 5%, Top 10%, Top 20% and Other (class_of()). A
+                        The app ranks again within the territory chosen in the sidebar, or the whole canton if none is chosen,
+                        and cuts the classes Top 1%, Top 5%, Top 10%, Top 20% and Other (class_of()). A
                         class is a rank, not a chance. A "strong lead" is in the Top 5% of that territory or of the canton.
-    Adoption rate       For each class in the canton and building type, notebook 04 counted how many of 100 buildings got a first
-                        PV system in one year; new builds have their own rate where the data file has one. These are the
-                        canton's classes, whatever territory is chosen, so a lead's rate class can differ from the class its list
-                        shows. Each building carries its class's rate weighted by its probability within the class (column
-                        "rate", made in load(); decision E-060): the class keeps its total, and a building with twice the class's
-                        mean probability counts twice.
-    Expected number     "Expected first installations" adds up the adoption rates of a selection (expected()): 1'000 buildings
-                        at 2 in 100 expect 20 first systems in the next 12 months, from any installer. A campaign plan calls the
-                        same sum over its contacts "Potential customers reached" (decision E-065): the likely buyers it reaches,
-                        not the ones it wins over. No page shows a range around it, and since App 5.5.0 none is computed
-                        (decisions E-064 and E-065).
+    Adoption rate       How many of 100 buildings got a first PV system in one year. Notebook 04 measured it only for the
+                        classes in the whole canton (column class_segment, new builds included), not for those of a territory.
+                        A building therefore has two classes: the list class (ranked within the chosen territory) sets its
+                        place in the lists, the canton class sets its adoption rate. The two can differ, even with no territory
+                        chosen, as the lists leave out new builds (no roof data yet) unless they are included. New builds have
+                        their own rate where the data file has one. Within its canton class, a building with a higher
+                        probability gets a higher rate and one with a lower probability a lower rate, so that the class as a
+                        whole keeps its measured rate.
+    Expected number     "Expected first installations" adds up the adoption rates of a selection or territory: the first PV
+                        systems expected in the next 12 months, from any installer. A campaign plan calls the same sum over its
+                        contacts "Potential customers reached": the likely buyers it reaches, not the ones it wins over.
     Against a random pick  The expected number of a selection divided by what as many buildings drawn at random from the
-                        territory's buildings without PV expect (kpi_random(), random_rate()): 2.0× means twice as many.
+                        territory's buildings without PV expect: 2.0× means twice as many.
     Area forecast       Only for whole areas (page Areas, home tiles on areas): the canton's expected number shared out by each
                         area's share of the model's probabilities (area_table()). Areas under the minimum size of the data
                         file (metadata "area_ranges", now 300 buildings without PV) get none.
-    Potential contacts  The buildings without PV a campaign's target holds, without those already in the pipeline: the most
-                        contacts its budget can buy. Until App 5.2 a campaign held back a control group (removed, decision E-063).
-
-Look
-    One style sheet (style()) and five custom components (section components) draw the app; Streamlit draws the widgets. Colours
-    are defined once in section design, each in a light and a dark variant, and follow the viewer's theme. Explanations sit behind
-    a small (i) or in a widget's help, all in one form (short paragraphs, each opened by a bold keyword).
 
 Structure of this file. A section starts with a long line "# ------…------ name", a part of a long section with a short line
 "# ---- section: part". The sections in file order:
@@ -130,174 +75,6 @@ Structure of this file. A section starts with a long line "# ------…------ nam
     Marketing · Audiences      audience filters, key figures and composition; saved and suggested audiences
     Marketing · Campaigns      what a budget buys from the potential contacts, launch, results read from the pipeline
     shell                      page setup and data, run context (CTX), pages, sidebar, ranks and pool, demo workspace, the page
-
-Version
-    4.0.0  2026-12-03  First version in the repository. Slimmed from version 3.8.1 of the project folder: the preview mode for
-                       test-year files and the branches for older data files are gone; the data contract is checked on load;
-                       the workspace stays in the browser session unless a file is named; a notice on every page says what
-                       the app cannot know (decision E-048). Versions 0.1.0 to 3.8.1 (21 Nov to 3 Dec 2026) were built in the
-                       project folder; docs/project_documentation.md summarises them.
-    4.1.0  2026-12-03  No page on the model (decision E-050): how good the ranking is stands in notebook 04. A new session
-                       starts with the demo workspace. Reads data files of schema 8 from notebook 03: no metadata key names
-                       the year of the final test, and the internal names of the area models are English.
-    4.2.0  2026-12-03  Ranks today's buildings (decision E-053): the footer names the date of the building register that was
-                       ranked instead of a 31 December, and the installations per year end with the latest complete year of
-                       the PV register.
-    4.2.1  2026-12-03  After the independent test: the installations per year show years without installations as zero
-                       and say that the current year is still being reported; "Roof" and "Heritage" no longer read as a
-                       reason where the building has no roof data or no protection; no "0 % less" from rounding; the data
-                       contract also checks dates, years and hit rates (meta_problems).
-    4.2.2  2026-12-03  After the follow-up test: the quick view next to lists and maps says when "Roof" rests on missing
-                       roof data; a roof under 1 kWp has its own fact and shows as "under 1 kWp", not rounded up to
-                       1 kWp; the installations per year end with the latest
-                       complete year of the PV register itself (the year before its date); the data contract also checks
-                       the two building types, the new-build window and that hit rates lie between 0 and 100.
-    4.3.0  2026-12-03  Decision E-054. Reads data files of schema 9 from notebook 03. Expected installations use the hit
-                       rates notebook 04 measured in the app's own situation ("one year old": classes formed by a model that
-                       learned up to two years before the ranking). Buildings finished
-                       this year are leads too: their grid operator, tariff and area come from the nearest building, and they
-                       have no roof data yet. A new signal, filter and saved view, "New PV nearby", show leads whose 100 m square
-                       has a first PV system registered this year; the model itself does not use it.
-    4.3.1  2026-12-03  After the test of 4.3.0: in the lead view "Has PV, room to expand" the three signal filters (heating
-                       replaced recently, new ground only, new PV nearby) and "PV next to it: list last" are greyed out and say
-                       that they apply only to buildings without PV; "Hide listed buildings" now applies in that view too.
-    4.3.2  2026-12-04  In the lead view "Has PV, room to expand" the button "Save" is greyed out too: a saved view reopens the
-                       list of buildings without PV with its filters, not this view.
-    4.3.3  2026-12-04  The help of every "Lead strength" control says what a class is compared with (territory or canton, new
-                       builds only if included) and that a building's hit rate comes from its class among all buildings of its
-                       type in the canton, for which the hit rates are measured (decision E-055). On the map, the expected number
-                       of one area says that it is the area estimate. In the lead list, "Lead strength" and "Hide listed
-                       buildings" are greyed out while Status is "In pipeline" or a stage, because they do not apply there.
-    4.3.4  2026-12-04  The help of "Lead strength" in short paragraphs: what "Top 5%" means (a rank, not a chance), what a
-                       building is ranked against, what the hit rate counts (first PV systems from any installer, in the year
-                       of the data file; new builds with their own rate), that class and hit rate can differ in both
-                       directions, which of the two gives the order, and where the building page shows both. The first line
-                       says what the filter includes, or why the control is greyed out (also in "Has PV, room to expand").
-                       It fits the tooltip box without scrolling. Corrects 4.3.3, which read as if a building's hit rate were
-                       that of its whole class, new builds included; the rates are split by new builds where the data file
-                       has both.
-    4.4.0  2026-12-04  "Hit rate" is now "adoption rate" everywhere in the app (decision E-056). The quick view names the class
-                       of its adoption rate (canton-wide). Less visible text: self-evident subtitles and notes are gone, and
-                       explanations moved behind a small (i) next to key figures, facts and headings (an HTML popover; owner's
-                       wish of 4.12.2026). Fixes: the hotspot legend says how many squares meet the condition when only the
-                       fullest 600 are shown; "Installations per year" names the real scope instead of always "your
-                       territory"; the note "Compared with …" no longer shows in "Has PV, room to expand"; a new build
-                       without rank no longer sits under "Why the model ranks it here". The footer names the publishers of
-                       the data (attribution required by their licences). The data contract no longer asks for two metadata
-                       keys the app does not read (area_model, kwp_per_m2).
-                       After the independent test (tester 8): powers under 1'000 kWp show in kWp, counts of one take the singular, the
-                       area notes no longer call large gaps slight and "Per 100 buildings" explains its base, the demo campaigns aim
-                       at their town's areas and at the demo audience, an unranked new build shows "not ranked" in the quick view, the
-                       footer gives the full data attribution, and labels are no longer cut at 1440 px or hidden under the top bar on
-                       phones.
-    4.4.1  2026-12-04  Listed buildings (heritage protection) are left out of every campaign target, not only of audiences:
-                       "Whole territory" and "Areas" counted them (eighth app test, T8-16; owner's decision of 4.12.2026).
-                       Audiences and Campaigns say so in their (i).
-                       After the ninth app test: suggested audiences leave listed buildings out too; "Contacts" says how many
-                       listed buildings the target lost and "Expected first installations" what the buildings added by hand
-                       add; a target with only listed buildings says so; the demo letter campaign's budget buys its 300.
-    5.0.0  2026-12-04  Decision E-058, after the owner's review of 4.4.1 (D-1 to D-10). Heritage-protected buildings and new builds
-                       are left out of every number, list, map and campaign by default; one switch each, under "More" on Leads and
-                       on the marketing pages, brings them back for the whole app. One expected number everywhere, the sum of
-                       adoption rates; the area estimate shows only on Areas, named "Area forecast". "Against a random pick" is
-                       the same figure on every page. Leads has five built-in views; the page Map is gone, and the map of Leads
-                       shows dots or hotspots of the buildings the filters match. Areas has two orders, explained in its help,
-                       and no size filter; Audiences is built like Campaigns. A building always opens on Overview. Texts in short
-                       sentences with explanations in (i) boxes, checked by a text test (kept outside the repository since 5.5.0).
-                       After the tests of step 7: buildings added to a campaign by hand are always contacted, never held back in
-                       its control group (N-1 of the ninth app test); the page of the lead list no longer sets its control twice
-                       (N-4). Tenth app test: a campaign counts only deals that moved since it started, and only a campaign not
-                       yet launched takes buildings from the lead list; a launched one cannot go back to Draft. The area forecast
-                       of several areas still counts the areas too small for a forecast of their own, and its (i) says how many.
-                       A customer without roof data shows "no roof data".
-                       One word, "forecast", for the area estimate; the audiences of an area compare "against a random pick". A
-                       building held back in a control group says so. Texts on missing roof data, protected buildings, the same
-                       complex and the heat pump signal match the data. Phones: the sidebar starts closed, (i) boxes sit under
-                       the top bar, lists, tables and controls wrap or scroll. A campaign on areas names how many it holds.
-    5.0.1  2026-12-04  Owner's review of 5.0.0. Every tooltip, Streamlit's help and the app's (i) boxes, has the same look and the
-                       same form: short paragraphs, each opened by a bold keyword; what every page repeated is gone, and the smoke
-                       test checks the form on every page it opens. A richer demo: more sales activity, five audiences from strong
-                       to as good as chance, and four campaigns, one in each state, among them one that ran two months ago with its
-                       results against its control group.
-    5.0.2  2026-12-04  Independent review and app test before the merge into main. Campaigns: results count only deals opened since
-                       the start, buildings already in the pipeline are not drawn, the control group comes on top of the contacts
-                       the budget buys and is never larger than them, and the box after launch says the control group shows the
-                       effect. The texts on expected numbers say that heating, a recent heat pump and solar panels on the same plot
-                       are outside the model, and the range no longer claims a coverage that was never measured. The federal
-                       subsidy is counted per power share. Text and number fields take the limits of the workspace import, a new
-                       campaign starts at the cost of its channel, a campaign runs only after launch, the agenda has no arrows,
-                       counts have thousands separators, and the demo fits small territories and keeps its dates in order. An
-                       end before the start is named, a saved view or audience is not replaced or deleted without notice, and
-                       the budget comparison repeats no row.
-    5.1.0  2026-12-04  Each building's adoption rate is its class rate weighted by its probability within the class (decision
-                       E-060). The classes keep their totals; within a class the model's order now counts, so audiences, lists
-                       and campaigns name what their buildings are likely to bring, and the sum for an area comes within a few
-                       percent of its area forecast. The building page names its own rate next to its class rate. A campaign
-                       says how many of the buildings added by hand already have solar panels.
-    5.1.1  2026-12-04  The footer of the sidebar is one (i) "About the data" (decision E-061): the note that the app shows
-                       estimates and knows nothing about owners, the date of the data, the version and the sources with their
-                       licences, one click away instead of four lines of small print.
-    5.1.2  2026-12-04  Each key figure of the sales home reads the same list as its tile: "Alerts" the alerts the tile lists,
-                       "Appointments today" the agenda's entries of today. On Pipeline a new deal without a planned first contact
-                       is amber, like every other deal the figure "Without next step" counts. The smoke test compares each figure
-                       with the entries of its list, also after alerts are marked done.
-    5.1.3  2026-12-04  A next step is an activity planned for today or later; an overdue activity no longer counts as one. Its deal
-                       shows as without a next step from the start, so the alerts list both, and marking the overdue activity
-                       done lowers their number instead of bringing up a new alert. Pipeline, lists, customers and the building
-                       page use the same rule and show an overdue activity in red. The tile Alerts lists eight entries, like the
-                       Agenda.
-    5.2.0  2026-12-04  Deals have a value in CHF (decision E-062): the system price at the deal's size by the price study, VAT
-                       included, until the user types an own figure in the deal form. Pipeline, board, customers, the key figures
-                       and the CSV export show it, and "Pipeline value by stage" is in CHF. The sales home gets "Revenue by month"
-                       and "Sales velocity" as default tiles, the marketing home "Marketing spend by month" and "Cost and deal
-                       value by campaign"; its campaign alerts are an option, and the demo now has two of them.
-    5.2.1  2026-12-04  A deal's suggested value is the system price without VAT, what the installer takes in, no longer the price
-                       the owner pays (decision E-062). 12 kWp are worth CHF 24'800 instead of CHF 26'800. The calculator still shows
-                       the owner's price with VAT, the subsidy and the tax saving.
-    5.3.0  2026-12-05  Campaigns (decision E-063): no control group any more. "Potential contacts" shows how many buildings the chosen
-                       target holds and cannot be edited; the key figure below is "Contacts in budget". Eight channels: letter,
-                       flyer, door to door, event, social media ads, search ads, newspaper ad and bill insert, each with a starting
-                       cost per contact (five from public prices, three our own assumptions); phone is gone. Key figure tiles lose
-                       their blue top edge. Every tooltip opens with a keyword and a colon and says only what a figure means or where
-                       it comes from; notes that repeated the title or the (i) are gone. After the independent test: costs count in
-                       whole Rappen for contacts and spending alike, small amounts show Rappen, the channel is locked after launch,
-                       an empty target says when its buildings are all in the pipeline, and a launched campaign that starts later no
-                       longer reads "not launched" among the alerts.
-    5.3.1  2026-12-05  Flyers, ads and bill inserts cannot be aimed at single buildings: for these channels the expected first
-                       installations of a campaign plan read "upper limit for this channel", and the (i) says why.
-    5.4.0  2026-12-05  Owner's review (decision E-064): expected numbers show no range any more, on every page and in the (i) boxes.
-                       The agenda opens as a calendar. The sales home loses (i) paragraphs and notes that said little; the strong
-                       leads not yet in the pipeline sit in a light blue box. The lead list always shows 25 rows per page. A
-                       campaign plan shows three larger tiles without notes: contacts in budget, expected first installations in
-                       the next 12 months and cost per potential customer; a running campaign drops its expected number. The (i)
-                       of roof potential says exactly which buildings lack roof data.
-    5.5.0  2026-12-05  Owner's review (decision E-065): lead strength always compares with the territory chosen in the sidebar, or
-                       with the canton if none is chosen, so the control "Compared with" is gone and the lead filters fit in two
-                       rows. A campaign plan calls its expected number "Potential customers reached", and the (i) names the
-                       classes behind the adoption rates. The page test and the text check moved out of the repository into the
-                       project's working files; tests/check_data.py stays, because notebook 03 runs it. The app no longer
-                       computes the ranges it stopped showing in 5.4.0 (no metadata "rates_range_years" needed).
-                       After the independent test: the Lead strength help says that adoption rates follow the canton's class, the
-                       minimum size of an area comes from the data file everywhere, the campaign curve and "Does it pay off?" name
-                       potential customers, the break-even counts whole deals and shows shares under 1 % with a decimal, the (i) of
-                       the contacts tells what Launch does with buildings added by hand, and the first filter row of Leads no longer
-                       clips.
-    5.6.0  2026-12-06  Second review round. Fixes: "Sales velocity" counts the deals from Contacted to Negotiation, as its tooltip
-                       says. A campaign leaves out the recipients of other running or planned campaigns, and flyers, ads and bill
-                       inserts expect what a random pick of the target brings instead of reading "upper limit". Marking a call, visit,
-                       meeting or letter done moves a new deal to Contacted; notes no longer count as next steps or as overdue. The
-                       calculator uses the price study's second line for large systems, lowers the default self-consumption for larger
-                       systems, counts the federal payment at CHF 250 per kW above 100 kW and marks a payback beyond a system's life.
-                       Searching a number lists the shortest match first; editing an activity keeps its building; "+ more" in the
-                       calendar shows the rest; the pool box of the sales home opens the strong untouched leads; "next" under
-                       "Appointments today" counts from now; a lost reason goes when the stage changes; deleting a customer clears its
-                       links; "Back to customer" works; importing a workspace resets the controls and reads files with a byte order
-                       mark. "Today" is Zurich time on any server. Texts: the heat-pump signal says that the model does not count it,
-                       "Revenue by month" is "Won value by month", the value tooltips say turnover without VAT, and demo deals say they
-                       are invented. After a counter-check: flyers, ads and bill inserts take a random pick of the target as their
-                       contacts in every figure, in the export and at launch. The calculator adds VAT to the electricity price, explains
-                       the feed-in default for 2027 with its sources, and notes a payback that may exceed a system's life. The letter's
-                       default says that it is a full cost.
 """
 # Type hints such as `str | None` stay text and are not evaluated when the file runs.
 from __future__ import annotations
@@ -327,9 +104,9 @@ import pyarrow.parquet as pq
 import pydeck as pdk
 import streamlit as st
 
-# "Today" and "now" are Zurich time, also on a server that runs in UTC (Streamlit Community Cloud), so that the agenda, the alerts and
-# the calendar change day at midnight in Zurich. time.tzset exists on Linux and macOS; on Windows the computer's
-# own time zone stays, because there the TZ variable would need another format.
+# AI: bugfix by Claude Fable 5.2. "Today" and "now" are Zurich time, also on a server that runs in UTC (Streamlit Community
+# Cloud), so that the agenda, the alerts and the calendar change day at midnight in Zurich. time.tzset exists on Linux and macOS;
+# on Windows the computer's own time zone stays, because there the TZ variable would need another format.
 if hasattr(time, "tzset"):
     os.environ["TZ"] = "Europe/Zurich"
     time.tzset()
@@ -338,7 +115,7 @@ if hasattr(time, "tzset"):
 # Fixed settings of the app: version, data file and data contract, the lead strength classes with their help texts, and the
 # choices, defaults and assumptions that pages and the workspace checks use. Nothing here depends on the user.
 #
-# Version shown in the sidebar footer; the version history is in the docstring above.
+# Version shown in the sidebar footer
 APP_VERSION = "5.6.0"
 # The folder of this file; paths to the data file and the workspace file are built from it.
 HERE = Path(__file__).resolve().parent
@@ -366,43 +143,20 @@ REQUIRED_META = (
 # ---- constants: lead strength classes and help texts
 # The five lead strength classes, strongest first. class_of() turns a building's percentile within its building type into one of them.
 CLASSES = ["Top 1%", "Top 5%", "Top 10%", "Top 20%", "Other"]
+
 # STRENGTHS: the percentile limit of each choice of a "Lead strength" control. A filter keeps the buildings at or below its limit
 # (lead_filters(), which audiences use as well, and the nearby leads of the building page), so each choice includes the stronger
 # classes; "All" (1.0) keeps every ranked building.
 STRENGTHS = {"Top 1%": 0.01, "Top 5%": 0.05, "Top 10%": 0.10, "Top 20%": 0.20, "All": 1.0}   # cumulative: Top 10% contains Top 5% and Top 1%
-# Help of every "Lead strength" control (decision E-055). The class a list shows ranks the buildings compared with (ranks(): the territory
-# or the canton, new builds only if included); a building's adoption rate uses class_segment, the class among all buildings of its type in the
-# canton, new builds included, because notebook 04 measures the adoption rates for those classes, and within it the rate of the new builds or
-# of the other buildings where the data file has both (load()). Expected numbers sum these adoption rates on every page; only whole
-# areas (page Areas and the home tiles that rank areas) take the area estimate instead, named "Area forecast" (decisions E-046 and
-# E-058), because that estimate was tested for whole areas. Checked on data version 10 (sixth app test, 4.12.2026,
-# all leads): with the default (canton, no new builds) 2'404 of 188'601 leads show one class higher than class_segment; with one
-# municipality as the territory the two differ in both directions by up to three classes (88 leads show "Top 1%" with the class
-# "Top 20%" for the adoption rate, 20 show "Top 10%" with "Top 1%"). The list order is the model's; the adoption rate gives the level.
-# Since each building has its own rate (decision E-060), a lead listed lower can carry a slightly higher rate where two classes meet,
-# because the measured class rates do not join exactly at the class edges. Counted on the data file of this repository, within each
-# of the 320 groups of one municipality and one building type: without new builds a lead's rate is at most 8.9 % higher than that of
-# a lead listed above it (such a case occurs in 290 of the groups); with new builds up to about three times as high, because new
-# builds have their own rates.
-# Markdown: one short paragraph per question, so that the tooltip reads in steps; class_help() puts the control's own first line in
-# front and fills in the year. Kept short enough that at desktop width the tooltip box (at most 300 px high in Streamlit 1.67) shows
-# it without scrolling, the first line included. On a phone the box is narrower, the same text runs to more lines and the tooltip
-# scrolls (eighth app test, 4.12.2026: about 500 px of text in the 300 px box at 375 px).
-# The writing rules of version 5 (decision E-058), so that a tooltip reads quickly and fits its box: at most four paragraphs with the
-# control's own first line and the last one, each opened by a bold keyword, short whole sentences, no semicolons.
-#
-# Tooltips (owner's review of 4.12.2026, App 5.0.1, tightened in App 5.3.0, decision E-063): every tooltip of the app, Streamlit's
-# `help=` and the app's own (i) boxes, has the same form and look. One to three short paragraphs, each opened by a bold keyword with a
-# colon ("**Which:** …" in Markdown, "<p><b>Which:</b> …</p>" in HTML), drawn in the same box (style(): .sf-infobox and
-# [data-testid="stTooltipContent"]). A tooltip exists only where a field or figure is not self-evident: what it means, from which
-# figures or data it is derived, or what an estimate rests on. It names no pages and repeats nothing the label or the note already
-# says. Before each release, the project's page test checked this form on every page it opens.
+
+# A tooltip exists only where a field or figure is not self-evident: what it means.
 CLASS_HELP = ("**Top 5%:** the 5 % of buildings of its type in your territory, or in the canton if none is chosen, that the model "
               "rates most likely to get solar panels. A rank, not a 5 % chance.\n\n"
               "**Adoption rate:** of 100 buildings of the same type and the same lead strength in the whole canton, how many got a "
               "first solar system in {year}. In a chosen territory this canton class can differ from the one shown.")
 
-
+# AI: the helper and filter functions of this part, from class_help() to ABOUT_REACHED, were written completely by Claude Fable 5.2;
+# we tested their correct implementation in the user interface.
 def class_help(first: str = "") -> str:
     """The help of a "Lead strength" control: its own first line (Markdown, ending in a blank line) and CLASS_HELP with the year of the
     adoption rates from the data file."""
@@ -662,8 +416,10 @@ ASSUMPTIONS = {"feed_in_rp": 8.0, "operating_share": 1.0}
 EMPTY_MAP_STYLE = "data:application/json," + quote(json.dumps({"version": 8, "sources": {}, "layers": []}))
 
 # ----------------------------------------------------------------------------------------------------- design
-# Colours, the style sheet, number and date formats, and small helpers that write pieces of HTML. Every page uses them.
-# Each palette has a light and a dark variant; the shell picks the variant of the viewer's theme.
+# AI: we prompted Claude Fable 5.2 and Opus 5.5 with our design ideas (a separate file with colours, styles, number and date
+# formats and inputs for customisation) and tested the result in the user interface. For UI elements we could not build with
+# Streamlit's own elements, Claude created helpers that write pieces of HTML. Every page uses them.
+# Each palette has a light and a dark variant. The shell picks the variant of the viewer's theme.
 
 # ---- design: colours
 # One blue, dark to light, for everything the model says; grey for context. Checked for both themes.
@@ -698,31 +454,9 @@ SWISS = alt.Locale(number=alt.NumberLocale(decimal=".", thousands="'", grouping=
 
 # ---- design: style sheet
 def style(theme: str) -> None:
-    """Writes the app's style sheet into the page. The shell calls it once per run with the viewer's theme ("light" or "dark")."""
-    # Surfaces, lines and muted text are mixed from the current text colour, so they are right in the light and in the dark theme.
-    # The classes of the style sheet: sf-brand and sf-logo (sidebar title), sf-nav (menu headings), sf-head, sf-title and sf-sub
-    # (page title), sf-pill and sf-dot (labels), sf-kpis and sf-kpi (key figure tiles; .alert, .warn
-    # and .good colour the value; all tiles share one frame since App 5.3.0), sf-h (card heading), sf-facts and sf-fact (fact boxes), sf-point (talking points and reasons),
-    # sf-note and sf-legend (grey notes), sf-table, sf-tl (timeline), lh, sf-i and sf-infobox (the (i) button and its box).
-    # Doubled braces {{ }} are the literal braces of CSS inside the f-string. Where the browser supports CSS anchor positioning
-    # (@supports at the end), the box opens under its (i) button and flips when there is no room; elsewhere it opens centred.
-    # Eighth app test (4.12.2026), at 1440 px with the sidebar open and at 375 px:
-    #   - A key figure's label (.sf-kpi .l) wraps onto a second line instead of ending in "…": labels such as "Cost per likely
-    #     installer" were cut to "COST PER LIKELY …". The (i) button stays next to the label, because .lh keeps both in one flex
-    #     row and the label shrinks first (min-width 0). Values and notes keep the "…": their title attribute shows the full text.
-    #   - The (i) box is at least 260 px wide (never more than the window minus 32 px): next to the right edge of the window it
-    #     shrank to 163–202 px. Its margin keeps 16 px from the window edge on the side it grows towards (the flip mirrors the
-    #     margin), and --sf-screen, the last fallback, places it 16 px from the left edge where neither side has room (phones).
-    #   - At 640 px and less the page starts below Streamlit's top bar (60 px high and opaque there), which otherwise covered the
-    #     page title and its (i) button.
-    #   - Tenth app test (375 px): a tall box of a key figure in the middle of the screen found no room above or below its button and
-    #     opened mostly outside the window. At 640 px and less every box sits fixed under the top bar, as wide as the screen less
-    #     16 px each side, and scrolls if it is taller than the screen. Tables scroll sideways ("Compare budgets" was 363 px wide in
-    #     342 px), and segmented controls wrap (Lead strength hid "All" or "Top 1%").
-    #   - The one box in the sidebar (data sources, in the footer) always opens above its button. The footer is the end of the
-    #     sidebar, so its button sits low in the window and the room is above. The flip does not help there: once the sidebar is
-    #     scrolled, Chrome tests the fallbacks as if it were not, finds no room on either side and keeps the box below the button,
-    #     where it ran 318 px past the bottom of a phone screen (measured 4.12.2026, 375 px).
+    # Writes the app's style sheet into the page. The shell calls it once per run with the viewer's theme ("light" or "dark").
+    # AI: the following HTML UI elements were written completely by Claude Fable 5.2 and were adjusted by testing the UI and
+    # gradually implementing improvements.
     st.html(f"""<style>
     :root {{ --sf-card:color-mix(in srgb, currentColor 2.5%, transparent); --sf-line:color-mix(in srgb, currentColor 15%, transparent); --sf-muted:color-mix(in srgb, currentColor 62%, transparent);
              --sf-soft:color-mix(in srgb, currentColor 6%, transparent); --sf-accent:{ACCENT[theme]}; --sf-accent-ink:{ACCENT_INK[theme]}; --sf-bad:{SIGNAL_PALETTE[theme]['bad']}; --sf-warn:{SIGNAL_PALETTE[theme]['warn']}; --sf-good:{SIGNAL_PALETTE[theme]['good']}; }}
@@ -816,8 +550,8 @@ def style(theme: str) -> None:
 # ---- design: number and date formats
 def fmt_int(x) -> str:
     """Whole number with the Swiss thousands separator, e.g. 9387.4 -> "9'387"; "–" for a missing or infinite value."""
-    # A missing (NaN) or infinite value has no whole number; the independent app test of 4.12.2026 (A-12) crashed the calculator
-    # with an investment of 1.7e308 CHF per kWp, whose net cost overflowed to infinity.
+    # AI: bugfix by Claude Fable 5.2. A missing (NaN) or infinite value has no whole number; the independent app test of 4.12.2026
+    # crashed the calculator with an investment of 1.7e308 CHF per kWp, whose net cost overflowed to infinity.
     v = float(x)
     if not math.isfinite(v):
         return "–"
@@ -1027,6 +761,7 @@ def csv_bytes(frame: pd.DataFrame) -> bytes:
 
 
 # ---- design: widget state
+# AI: the two functions of this part, sticky() and app_flag(), were written by Claude Opus 5.5.
 def sticky(key: str, default):
     """Keeps a widget's value when the user leaves the page and comes back, and when the app itself changes the page
     (st.switch_page clears the state of every widget, those of the sidebar included). Use as key=sticky('name', default), without value=.
@@ -1059,10 +794,12 @@ def app_flag(key: str) -> bool:
 
 
 # ----------------------------------------------------------------------------------------------------- data
-# Reading the data file, and the arithmetic behind expected numbers and ranks. The data file holds the model's results; the app only adds
-# what depends on the user's choices: the rank within the chosen territory and sums of adoption rates over a selection. Every page uses this
-# section. load(), ranks() and ranked_pool() are cached, so the heavy work runs once per data file and once per territory.
-#
+# Reading the data file (parquet), and the arithmetic behind expected numbers and ranks. The data file holds the model's results; the
+# app only adds what depends on the user's choices: the rank within the chosen territory and sums of adoption rates over a selection.
+# Every page uses this section. load(), ranks() and ranked_pool() are cached, so the heavy work runs once per data file and once per
+# territory.
+# AI: this section was created iteratively with AI (Claude Fable 5.2, Claude Opus 5.5 and GPT-6.2 Codex). Small changes were made by
+# hand, and comments were added to really understand the data flow and processing throughout the app.
 # ---- data: expected numbers
 def expected(frame: pd.DataFrame) -> float:
     """Expected first installations in a selection over the next 12 months: each building's adoption rate (its class's observed
@@ -1150,6 +887,7 @@ def meta_problems(meta: dict) -> list[str]:
         except ValueError:
             return False
 
+    # AI: this check was written completely by Claude Fable 5.2 to find problems in the (meta)data, and tested with edge cases.
     # The three dates of the data file: building register (reference_date), PV register, and the facts per building.
     problems = [f"'{k}' is not a date such as 2026-11-18" for k in ("reference_date", "pv_register_as_of", "facts_as_of") if not iso_date(meta.get(k))]
     if not whole(meta.get("outcome_year")):
@@ -1204,6 +942,8 @@ def meta_problems(meta: dict) -> list[str]:
 # None of this depends on the territory or the two switches, so one cached result serves every visitor and every setting; ranks()
 # and the pool add what does depend on them.
 # cache_resource: read once per data file and kept for all visitors; the spinner text shows while it runs.
+# AI: load() was designed iteratively by Claude Fable 5.2, Claude Opus 5.5 and GPT-6.2 Codex; we checked by hand whether the right
+# data was loaded. Caching, as discussed in class, in this case leads to a faster runtime.
 @st.cache_resource(show_spinner="Loading data …")
 def load(path: str, modified: float) -> tuple[pd.DataFrame, dict, dict]:
     """Reads the data file and prepares it for all pages. Returns the buildings (one row per building, index = building number), the
@@ -1336,6 +1076,8 @@ def load(path: str, modified: float) -> tuple[pd.DataFrame, dict, dict]:
 # any building's class. with_ranks() then takes the territory or the canton columns, whichever CTX.scope names.
 # cache_resource, not cache_data: the result is shared by all visitors and only read, so no run gets its own copy. Copies per run let
 # the server's memory grow with every visit (measured 3.12.2026: about 150 MB more per new browser session).
+# AI: ranks() was written by Claude Fable 5.2, and we spot-tested its results. Caching, as discussed in class, in this case leads to
+# a faster runtime.
 @st.cache_resource(show_spinner=False, max_entries=12)
 def ranks(path: str, modified: float, include_new: bool, column: str, chosen: tuple) -> pd.DataFrame:
     """Where a building stands among buildings of its type: in the canton and in the chosen territory. New builds only count
@@ -1396,7 +1138,7 @@ def with_ranks(frame: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
-# Cached and shared like ranks().
+# Cached and shared like ranks(). Caching, as discussed in class, in this case leads to a faster runtime.
 @st.cache_resource(show_spinner=False, max_entries=12)
 def room_ranks(path: str, modified: float, column: str, chosen: tuple) -> pd.DataFrame:
     """Where a building with PV stands by the room left on its roof (decision E-058, D-5): among buildings of its type with at least
@@ -1440,7 +1182,7 @@ def room_pool() -> pd.DataFrame:
     return out.sort_values(["pct", "expansion_kwp"], ascending=[True, False], kind="stable")
 
 
-# Cached like ranks(); max_entries limits how many territories and settings stay in memory.
+# Cached like ranks(); max_entries limits how many territories and settings stay in the cache for a faster runtime.
 @st.cache_resource(show_spinner=False, max_entries=12)
 def ranked_pool(path: str, modified: float, include_new: bool, include_protected: bool, column: str, chosen: tuple, scope: str) -> pd.DataFrame:
     """The pool of the pages (buildings without PV in the territory, with their ranks, best first), built once per data file, territory,
@@ -1548,10 +1290,18 @@ def system_price(size: float) -> float:
 
 
 # ----------------------------------------------------------------------------------------------------- workspace
-# Everything the user enters (the "workspace"). Customers: who decides about a building; one customer can hold several buildings. Deals:
-# the sales case of one building (stage, owner, customer). Activities: calls, visits, meetings, letters, tasks and notes, with date, time
-# and a done mark. Campaigns, audiences, saved views and settings. One dictionary in the browser session (st.session_state); save() also
-# writes it to a JSON file after every change, but only if `--workspace` names one (see workspace_path).
+# We really put effort into creating an app that allows the user to intensely interact with the data in a manner that aligns with
+# our use case (CRM and marketing planning tool/ERP). Because we don't load data live (instead we rely on the parquet file), this
+# adds more interactivity and should increase the usefulness of our app.
+# Everything the user enters forms the "workspace":
+# Customers: who decides about a building; one customer can hold several buildings.
+# Deals: the sales case of one building (stage, owner, customer).
+# Activities: calls, visits, meetings, letters, tasks and notes, with date, time and a done mark.
+# Campaigns, audiences, saved views and settings. One dictionary in the browser session (st.session_state); save() also writes it
+# to a JSON file after every change, but only if `--workspace` names one (see workspace_path).
+# AI: Claude Fable 5.2 and Claude Opus 5.5 wrote most lines of this section. Besides understanding the basic functionality of the
+# code, we primarily tested its effects in the UI and through edge-case testing. The demo data was produced by Opus 5.5 and then
+# altered manually.
 # The empty workspace. ws() and an import start from a deep copy of it, so every part exists even if a file lacks it.
 EMPTY = {"version": 1, "customers": {}, "deals": {}, "activities": {}, "campaigns": {}, "audiences": {}, "views": {}, "settings": {}}
 
@@ -2263,6 +2013,8 @@ def load_demo() -> bool:
 # the calendar, the funnel of a campaign and the pipeline strip of the sales home, and report clicks and drags back. Colours come from
 # the style sheet above, so both themes work. Each component receives one dict (`data`) and answers with setTriggerValue (an event, such
 # as a click, for the run it causes) or setStateValue (a value that stays, such as the ticked rows); Python reads both with got().
+# AI: the custom components of this section were written by Claude Fable 5.2 and Claude Opus 5.5. As we are not really familiar
+# with those languages, we used AI to find mistakes and bugs and tried to understand what the components do.
 #
 # ---- components: CSS and JavaScript of the five components
 # JavaScript helper E(s), included in every component: turns & < > and both kinds of quote marks into HTML entities, so that text from
@@ -2786,6 +2538,8 @@ def timeline(items: list[dict], limit: int = 12) -> None:
 # trip worth it" of the building page, and Areas.
 #
 # ---- maps and charts: maps (pydeck)
+# AI: the interactive map was coded by Claude Fable 5.2 and Claude Opus 5.5. It needed constant adjustments and bug fixes, which we
+# primarily implemented ourselves.
 # How a click on a map reaches the page: deck() draws the map with on_select=on_map_pick. On a click Streamlit stores the clicked
 # object under the map's key and calls on_map_pick() at the start of the next run, before the page is drawn. It hands the object
 # to the page's handler (a building to remember("peek", …) for the quick view, or to open_building()) and counts the click. When
@@ -2979,6 +2733,7 @@ def view_filters(name: str) -> dict:
 # ----------------------------------------------------------------------------------------------------- building: shared pieces
 # Pieces used by the building page and by the quick view next to lists and maps (preview): talking points, the model's reasons,
 # the pills of a building, the rank of one building and the stage control.
+# AI: these reusable pieces were coded primarily by Claude Opus 5.5 and Claude Fable 5.2.
 #
 # ---- building: talking points
 def parcel_rate(segment: str) -> str:
@@ -3252,6 +3007,7 @@ def preview(egid: int, key: str) -> None:
 # ----------------------------------------------------------------------------------------------------- Home
 # Two dashboards: the sales home (page_home) and the marketing home (page_mhome). Each shows four key figures and then tiles the user
 # can choose and order (Customise). A tile is a function without arguments that draws one card; TILES and MTILES map names to them.
+# AI: Claude Fable 5.2 and Claude Opus 5.5 were used heavily in building the customizable home screens step by step.
 #
 # What each stage means: the tooltip of every step and box of the pipeline strip on the sales home (tile_pipeline); the help of the
 # stage box in the deal form names "Qualified".
@@ -6373,7 +6129,7 @@ with st.sidebar:
     # "Data sources", paragraph "Attribution"). The open licences ask for attribution where the data are published (Energie Reporter:
     # CC BY 4.0, which names its authors, geoimpact AG and EnergieSchweiz; swisstopo: "© swisstopo"; opendata.swiss "terms_by"), so the
     # app itself carries it: visitors of the public app may never see the README (eighth app test). The addresses stand as text, not as
-    # links. Three paragraphs and the one list a box may hold (tooltip rule, decision E-063).
+    # links. Three paragraphs and the one list a box may hold.
     stock = f"Buildings as of {fmt_date(meta['reference_date'])}" + (f", PV register of {fmt_date(meta['pv_register_as_of'])}" if meta.get("pv_register_as_of") else "")
     about_data = ("<p><b>Estimates:</b> from open data on buildings, not from the plans or wishes of individual owners.</p>"
                   f"<p><b>Data:</b> {stock}. App v{APP_VERSION}, open data" + ("" if "address" in df.columns else ", no addresses") + ".</p>")
