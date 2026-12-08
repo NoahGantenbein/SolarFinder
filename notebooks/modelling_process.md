@@ -4,7 +4,7 @@ How we chose the app's model, round by round. The final model is fitted in [note
 [notebook 04](04_evaluation.ipynb). Plan sections (e.g. plan 9.5) refer to our written model plan and E-numbers to our decision
 log; both are kept in our project folder, not in this repository.
 
-**AI-Disclaimer:** We used Claude Fable 5.2, Claude Opus 5.5 and GPT-6.2 for developing, evaluating and improving all models. We supervised them, tried to understand all the code and what the model does, and which is best suited for our Solarfinder use case.
+**AI-Disclaimer:** We used Claude Fable 5.2, Claude Opus 5.5 and GPT-6.2 Codex for developing, evaluating and improving all models. We supervised them, tried to understand all the code and what the model does, and which is best suited for our Solarfinder use case.
 
 **Validation (all versions):** time-based, rolling forward. The validation years are the cut-offs on 31 Dec 2021, 2022 and 2023. The target is a first solar system in the following year. Each model trains on all earlier cut-offs from 2019 unless stated otherwise. The final test (cut-off 2024, systems built in 2025) is not part of these rounds.
 
